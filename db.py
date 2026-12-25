@@ -490,3 +490,18 @@ async def get_fsub_channels(only_enabled: bool = True) -> list[aiosqlite.Row]:
     if only_enabled:
         return [r for r in _fsub_cache if r["enabled"] == 1]
     return list(_fsub_cache)
+
+
+async def approve_deposit_if_pending(dep_id: int) -> Optional[aiosqlite.Row]:
+    db = await get_db()
+    cur = await db.execute(
+        "UPDATE deposits SET status = 'approved' WHERE id = ? AND status = 'pending_review'",
+        (dep_id,),
+    )
+    if cur.rowcount == 0:
+        await db.commit()
+        return None
+    cur_d = await db.execute("SELECT * FROM deposits WHERE id = ?", (dep_id,))
+    row = await cur_d.fetchone()
+    await db.commit()
+    return row

@@ -6,10 +6,10 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, get_user_state, set_user_state
-from services import fx
+from services import cheap_api, fx, payments
 from services.payments import build_upi_qr, create_ccpayment_invoice
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -126,12 +126,18 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
 async def cb_add_funds(call: CallbackQuery) -> None:
     uid = call.from_user.id
     clear_user_state(uid)
-    curr = await db.get_user_currency(uid)
+    curr, direct_s = await asyncio.gather(
+        db.get_user_currency(uid),
+        db.get_setting("direct_api_payments", "0"),
+    )
+    direct_on = direct_s == "1"
+    bolt_ico = pe("bolt", "⚡️")
+    route_note = f"\n{spec('Verify', f'{bolt_ico} Instant Auto-Credit')}" if direct_on else ""
     if curr == "USD":
         text = (
             f"{card_head('plus', '➕', 'DEPOSIT FUNDS', 'USD / USDT')}\n"
             f"{DIVIDER}\n"
-            f"<blockquote>{spec('Live FX', f'<code>1 USD = ₹{fx.get_usd_rate():.2f}</code>')}</blockquote>\n"
+            f"<blockquote>{spec('Live FX', f'<code>1 USD = ₹{fx.get_usd_rate():.2f}</code>')}{route_note}</blockquote>\n"
             f"Choose a payment rail below:"
         )
         rows = [
@@ -146,6 +152,7 @@ async def cb_add_funds(call: CallbackQuery) -> None:
         text = (
             f"{card_head('plus', '➕', 'DEPOSIT FUNDS', 'INR')}\n"
             f"{DIVIDER}\n"
+            f"{f'<blockquote>{route_note.lstrip()}</blockquote>' + chr(10) if route_note else ''}"
             f"Choose a payment rail below:"
         )
         rows = [
@@ -163,14 +170,26 @@ async def cb_add_funds(call: CallbackQuery) -> None:
 async def cb_deposit_upi(call: CallbackQuery) -> None:
     uid = call.from_user.id
     s, curr = await asyncio.gather(db.get_all_settings(), db.get_user_currency(uid))
-    upi_min = float(s.get("upi_min", "30"))
-    upi_max = float(s.get("upi_max", "299"))
-    set_user_state(uid, "dep_amount", {"method": "upi", "min": upi_min, "max": upi_max, "input_curr": "INR"})
+    direct_on = s.get("direct_api_payments", "0") == "1"
+    if direct_on:
+        try:
+            w = await cheap_api.get_supplier_wallet()
+            limits = w.get("limits") or {}
+            upi_min = float(limits.get("min_inr") or 50)
+            upi_max = float(limits.get("max_inr") or 50000)
+        except Exception:
+            upi_min, upi_max = 50.0, 50000.0
+    else:
+        upi_min = float(s.get("upi_min", "30"))
+        upi_max = float(s.get("upi_max", "299"))
+
+    set_user_state(uid, "dep_amount", {"method": "upi", "min": upi_min, "max": upi_max, "input_curr": "INR", "direct_api": direct_on})
     fx_note = f"\n<i>Auto-converts to USD at <code>1$ = ₹{fx.get_usd_rate():.2f}</code>.</i>" if curr == "USD" else ""
+    tag = "AUTO-PAY" if direct_on else ""
     text = (
-        f"{card_head('bolt', '⚡️', 'UPI INSTANT')}\n"
+        f"{card_head('bolt', '⚡️', 'UPI INSTANT', tag)}\n"
         f"{DIVIDER}\n"
-        f"<blockquote>{spec('Min', f'<b>₹{upi_min:g}</b>')}\n{spec('Max', f'<b>₹{upi_max:g}</b>')}</blockquote>{fx_note}\n"
+        f"<blockquote>{spec('Min', f'<b>₹{upi_min:g}</b>')}\n{spec('Max', f'<b>₹{upi_max:,g}</b>')}</blockquote>{fx_note}\n"
         f"Send the deposit amount in <b>INR (₹)</b>:"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
@@ -180,19 +199,37 @@ async def cb_deposit_upi(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "deposit:ccpayment")
 async def cb_deposit_ccpayment(call: CallbackQuery) -> None:
     uid = call.from_user.id
-    cmin_inr = float(await db.get_setting("crypto_min", "10"))
-    curr = await db.get_user_currency(uid)
+    s, curr = await asyncio.gather(db.get_all_settings(), db.get_user_currency(uid))
+    direct_on = s.get("direct_api_payments", "0") == "1"
+    net = "bep20"
+    if direct_on:
+        try:
+            w = await cheap_api.get_supplier_wallet()
+            limits = w.get("limits") or {}
+            cmin_inr = float(limits.get("min_inr") or 50)
+            cmax_inr = float(limits.get("max_inr") or 50000)
+            nets = (w.get("methods") or {}).get("crypto", {}).get("networks") or []
+            if nets and nets[0].get("network"):
+                net = str(nets[0]["network"])
+        except Exception:
+            cmin_inr, cmax_inr = 50.0, 50000.0
+    else:
+        cmin_inr = float(s.get("crypto_min", "10"))
+        cmax_inr = 100000.0
+
     if curr == "USD":
         min_usd = max(0.20, round(cmin_inr / fx.get_usd_rate(), 2))
-        set_user_state(uid, "dep_amount", {"method": "ccpayment", "min": min_usd, "max": 2000.0, "input_curr": "USD"})
+        max_usd = round(cmax_inr / fx.get_usd_rate(), 2)
+        set_user_state(uid, "dep_amount", {"method": "ccpayment", "min": min_usd, "max": max_usd, "input_curr": "USD", "direct_api": direct_on, "net": net})
         limit_str = f"<code>${min_usd:g}</code>"
         prompt = "Send the deposit amount in <b>USD ($)</b> (e.g. <code>5</code>):"
     else:
-        set_user_state(uid, "dep_amount", {"method": "ccpayment", "min": cmin_inr, "max": 100000.0, "input_curr": "INR"})
+        set_user_state(uid, "dep_amount", {"method": "ccpayment", "min": cmin_inr, "max": cmax_inr, "input_curr": "INR", "direct_api": direct_on, "net": net})
         limit_str = f"<code>₹{cmin_inr:g}</code>"
         prompt = "Send the deposit amount in <b>INR (₹)</b>:"
+    tag = net.upper() if direct_on else ""
     text = (
-        f"{card_head('coin', '🪙', 'CRYPTO · USDT')}\n"
+        f"{card_head('coin', '🪙', 'CRYPTO · USDT', tag)}\n"
         f"{DIVIDER}\n"
         f"<blockquote>{spec('Min', limit_str)}</blockquote>\n"
         f"{prompt}"
@@ -264,6 +301,65 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
         method = state["data"]["method"]
         s = await db.get_all_settings()
         amt = fx.inr_from_user_amount(amt_raw, input_curr)
+        is_direct = bool(state["data"].get("direct_api")) or (s.get("direct_api_payments", "0") == "1")
+
+        if method == "upi" and is_direct:
+            clear_user_state(uid)
+            try:
+                res = await cheap_api.create_fampay_topup(amt)
+            except Exception as e:
+                await safe_send(
+                    message,
+                    f"{pe('cross', '❌')} Unable to generate payment invoice: <code>{esc(e)}</code>",
+                    kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"])]]),
+                )
+                return True
+            it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+            tid = int(it.get("topup_id") or it.get("id"))
+            ref = str(it.get("reference") or it.get("purpose_code") or f"API{tid}")
+            vpa = str(it.get("vpa") or "")
+            upi_intent = str(it.get("upi_intent") or "")
+            conn = await db.get_db()
+            cur_d = await conn.execute(
+                "INSERT INTO deposits(user_id, method, amount_inr, utr_or_txid, gateway_ref, status, created_at) VALUES (?, 'upi_api', ?, ?, ?, 'pending_review', ?)",
+                (uid, amt, ref, f"cheapapi:{tid}", int(time.time())),
+            )
+            dep_id = cur_d.lastrowid
+            await conn.commit()
+
+            qr_bytes = await cheap_api.fetch_topup_qr_bytes(tid)
+            if not qr_bytes and upi_intent:
+                qr_bytes = payments.render_qr_png(upi_intent)
+
+            usd_eq = fx.fmt_money(amt, "USD")
+            vpa_line = f"\n{spec('UPI ID', f'<code>{esc(vpa)}</code>')}" if vpa else ""
+            link_line = f"\n\n{pe('link', '🔗')} <b>UPI Pay Link:</b>\n<code>{esc(upi_intent)}</code>" if upi_intent else ""
+            caption = (
+                f"{card_head('bolt', '⚡️', 'UPI AUTO-PAY', f'#{dep_id}')}\n"
+                f"{DIVIDER}\n"
+                f"<blockquote>"
+                f"{spec('Amount', f'<b>₹{amt:.2f}</b> (~<b>{usd_eq}</b>)')}{vpa_line}\n"
+                f"{spec('Ref', f'<code>{esc(ref)}</code>')}"
+                f"</blockquote>{link_line}\n\n"
+                f"Scan QR & pay exact amount, then tap <b>Verify Payment</b> for instant credit."
+            )
+            markup = kb([
+                [
+                    btn("Verify Payment", cb=f"dep:apichk:{dep_id}:{tid}", style="success", icon=PACK_ICONS["check"]),
+                    btn("Submit UTR", cb=f"dep:apiutr:{dep_id}:{tid}", style="primary", icon=PACK_ICONS["doc"]),
+                ],
+                [btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])],
+            ])
+            if qr_bytes:
+                await message.answer_photo(
+                    BufferedInputFile(qr_bytes, filename=f"upi_{dep_id}.png"),
+                    caption=caption,
+                    parse_mode="HTML",
+                    reply_markup=markup,
+                )
+            else:
+                await safe_send(message, caption, markup)
+            return True
 
         if method == "upi":
             upi_id = s.get("upi_id", "").strip()
@@ -303,6 +399,55 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
         usd_rate = fx.get_usd_rate()
         usdt_amt = round(amt_raw, 2) if input_curr == "USD" else round(amt / usd_rate, 2)
         amt_disp = f"<b>${usdt_amt:.2f} USDT</b> (<code>₹{amt:.2f}</code>)" if input_curr == "USD" else f"<b>₹{amt:.2f}</b> (~<b>{usdt_amt:.2f} USDT</b>)"
+
+        if method == "ccpayment" and is_direct:
+            net = state["data"].get("net", "bep20")
+            clear_user_state(uid)
+            try:
+                res = await cheap_api.create_crypto_topup(amt, network=net)
+            except Exception as e:
+                await safe_send(
+                    message,
+                    f"{pe('cross', '❌')} Unable to create crypto invoice: <code>{esc(e)}</code>",
+                    kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"])]]),
+                )
+                return True
+            it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+            tid = int(it.get("topup_id") or it.get("id"))
+            ref = str(it.get("reference") or f"API{tid}")
+            c_addr = str(it.get("crypto_address") or "")
+            c_amt = str(it.get("crypto_amount") or "")
+            net_lbl = str(it.get("network") or net).upper()
+            conn = await db.get_db()
+            cur_d = await conn.execute(
+                "INSERT INTO deposits(user_id, method, amount_inr, utr_or_txid, gateway_ref, status, created_at) VALUES (?, 'crypto_api', ?, ?, ?, 'pending_review', ?)",
+                (uid, amt, ref, f"cheapapi:{tid}", int(time.time())),
+            )
+            dep_id = cur_d.lastrowid
+            await conn.commit()
+
+            set_user_state(uid, "dep_api_txid", {"dep_id": dep_id, "tid": tid})
+            send_exact = f"<code>{esc(c_amt)} USDT</code>" if c_amt else amt_disp
+            await safe_send(
+                message,
+                f"{card_head('coin', '🪙', 'CRYPTO DEPOSIT', f'#{dep_id}')}\n{DIVIDER}\n"
+                f"<blockquote>"
+                f"{spec('Amount', amt_disp)}\n"
+                f"{spec('Send Exact', send_exact)}\n"
+                f"{spec('Network', esc(net_lbl))}\n"
+                f"{spec('Address', f'<code>{esc(c_addr)}</code>')}\n"
+                f"{spec('Ref', f'<code>{esc(ref)}</code>')}"
+                f"</blockquote>\n"
+                f"Send USDT and reply with your <b>TXID / Hash</b> (or tap below).",
+                kb([
+                    [
+                        btn("Submit TXID / Hash", cb=f"dep:apitxid:{dep_id}:{tid}", style="success", icon=PACK_ICONS["doc"]),
+                        btn("Check Status", cb=f"dep:apichk:{dep_id}:{tid}", style="primary", icon=PACK_ICONS["refresh"]),
+                    ],
+                    [btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])],
+                ]),
+            )
+            return True
 
         if method == "ccpayment":
             order_ref = f"CC{uid}_{int(time.time())}"
@@ -406,4 +551,176 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
         )
         return True
 
+    if mode == "dep_api_utr":
+        if len(raw) < 6:
+            await safe_send(message, f"{pe('cross', '❌')} UTR must be at least 6 characters.",
+                            kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]))
+            return True
+        dep_id = int(state["data"]["dep_id"])
+        tid = int(state["data"]["tid"])
+        clear_user_state(uid)
+        conn = await db.get_db()
+        await conn.execute("UPDATE deposits SET utr_or_txid = ? WHERE id = ? AND user_id = ?", (raw, dep_id, uid))
+        await conn.commit()
+        try:
+            res = await cheap_api.verify_upi_topup(tid, raw)
+            it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+            st = str(it.get("status") or "").lower()
+            if st == "paid":
+                approved = await db.approve_deposit_if_pending(dep_id)
+                if approved:
+                    amt = float(approved["amount_inr"])
+                    await db.adjust_balance(uid, amt, "deposit", approved["method"], raw, add_deposited=amt)
+                    curr = await db.get_user_currency(uid)
+                    await _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, raw)
+                    await safe_send(
+                        message,
+                        f"{card_head('check', '✅', f'DEPOSIT #{dep_id} CREDITED')}\n{DIVIDER}\n"
+                        f"<blockquote>{spec('Added', f'<b>{fx.fmt_money(amt, curr)}</b>')}\n{spec('UTR', f'<code>{esc(raw)}</code>')}</blockquote>",
+                        kb([
+                            [btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
+                            [btn("Home", cb="menu:main", style="primary", icon=ICONS["back"])],
+                        ]),
+                    )
+                    return True
+            await safe_send(
+                message,
+                f"{pe('clock', '⏳')} UTR submitted (Status: <b>{esc(st.upper() or 'PENDING')}</b>).\nTap <b>Verify Payment</b> in a few seconds.",
+                kb([[btn("Verify Payment", cb=f"dep:apichk:{dep_id}:{tid}", style="success", icon=PACK_ICONS["check"]), btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"])]]),
+            )
+        except Exception as e:
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} Verification error: <code>{esc(e)}</code>",
+                kb([[btn("Verify Payment", cb=f"dep:apichk:{dep_id}:{tid}", style="success", icon=PACK_ICONS["check"]), btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"])]]),
+            )
+        return True
+
+    if mode == "dep_api_txid":
+        if len(raw) < 8:
+            await safe_send(message, f"{pe('cross', '❌')} TXID must be at least 8 characters.",
+                            kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]))
+            return True
+        dep_id = int(state["data"]["dep_id"])
+        tid = int(state["data"]["tid"])
+        clear_user_state(uid)
+        conn = await db.get_db()
+        await conn.execute("UPDATE deposits SET utr_or_txid = ? WHERE id = ? AND user_id = ?", (raw, dep_id, uid))
+        await conn.commit()
+        try:
+            res = await cheap_api.submit_crypto_txid(tid, raw)
+            it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+            st = str(it.get("status") or "pending").lower()
+            if st == "paid":
+                approved = await db.approve_deposit_if_pending(dep_id)
+                if approved:
+                    amt = float(approved["amount_inr"])
+                    await db.adjust_balance(uid, amt, "deposit", approved["method"], raw, add_deposited=amt)
+                    curr = await db.get_user_currency(uid)
+                    await _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, raw)
+                    await safe_send(
+                        message,
+                        f"{card_head('check', '✅', f'CRYPTO #{dep_id} CREDITED')}\n{DIVIDER}\n"
+                        f"<blockquote>{spec('Added', f'<b>{fx.fmt_money(amt, curr)}</b>')}\n{spec('TXID', f'<code>{esc(raw)}</code>')}</blockquote>",
+                        kb([
+                            [btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
+                            [btn("Home", cb="menu:main", style="primary", icon=ICONS["back"])],
+                        ]),
+                    )
+                    return True
+            await safe_send(
+                message,
+                f"{pe('check', '✅')} TXID submitted (<code>{esc(raw)}</code>).\nStatus: <b>{esc(st.upper())}</b> — Tap <b>Check Status</b> once confirmed.",
+                kb([[btn("Check Status", cb=f"dep:apichk:{dep_id}:{tid}", style="success", icon=PACK_ICONS["refresh"]), btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"])]]),
+            )
+        except Exception as e:
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} TXID error: <code>{esc(e)}</code>",
+                kb([[btn("Check Status", cb=f"dep:apichk:{dep_id}:{tid}", style="success", icon=PACK_ICONS["refresh"]), btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"])]]),
+            )
+        return True
+
     return False
+
+
+@router.callback_query(F.data.startswith("dep:apichk:"))
+async def cb_dep_api_check(call: CallbackQuery, bot: Bot) -> None:
+    uid = call.from_user.id
+    _, _, dep_s, tid_s = call.data.split(":")
+    dep_id, tid = int(dep_s), int(tid_s)
+    conn = await db.get_db()
+    cur = await conn.execute("SELECT * FROM deposits WHERE id = ? AND user_id = ?", (dep_id, uid))
+    d = await cur.fetchone()
+    if not d:
+        await safe_answer(call, "Deposit not found.", show_alert=True)
+        return
+    if d["status"] == "approved":
+        await safe_answer(call, "Already credited to your wallet!", show_alert=True)
+        return
+    try:
+        if d["method"] == "upi_api":
+            res = await cheap_api.check_fampay_topup(tid)
+        else:
+            res = await cheap_api.get_supplier_topup(tid)
+        it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+        st = str(it.get("status") or "").lower()
+        if st == "paid":
+            approved = await db.approve_deposit_if_pending(dep_id)
+            if approved:
+                amt = float(approved["amount_inr"])
+                await db.adjust_balance(uid, amt, "deposit", approved["method"], approved["utr_or_txid"], add_deposited=amt)
+                curr = await db.get_user_currency(uid)
+                ref_s = esc(approved["utr_or_txid"])
+                await asyncio.gather(
+                    safe_answer(call, f"Paid! {fx.fmt_money(amt, curr)} credited!", show_alert=True),
+                    _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, approved["utr_or_txid"]),
+                    safe_send(
+                        call.message,
+                        f"{card_head('check', '✅', f'DEPOSIT #{dep_id} CREDITED')}\n{DIVIDER}\n"
+                        f"<blockquote>{spec('Added', f'<b>{fx.fmt_money(amt, curr)}</b>')}\n{spec('Ref', f'<code>{ref_s}</code>')}</blockquote>",
+                        kb([
+                            [btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
+                            [btn("Home", cb="menu:main", style="primary", icon=ICONS["back"])],
+                        ]),
+                    ),
+                )
+            else:
+                await safe_answer(call, "Already credited!", show_alert=True)
+            return
+        note = it.get("note") or res.get("message") or f"Status: {st.upper() or 'PENDING'} — Pay first, then tap Verify again in 5–10s."
+        await safe_answer(call, str(note)[:190], show_alert=True)
+    except Exception as e:
+        await safe_answer(call, f"Check error: {str(e)[:170]}", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("dep:apiutr:"))
+async def cb_dep_api_utr(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    _, _, dep_s, tid_s = call.data.split(":")
+    dep_id, tid = int(dep_s), int(tid_s)
+    set_user_state(uid, "dep_api_utr", {"dep_id": dep_id, "tid": tid})
+    await asyncio.gather(
+        safe_answer(call),
+        safe_send(
+            call.message,
+            f"{card_head('doc', '📝', f'SUBMIT UTR · #{dep_id}')}\n{DIVIDER}\nSend your <b>12-digit UTR / Reference ID</b>:",
+            kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
+        ),
+    )
+
+
+@router.callback_query(F.data.startswith("dep:apitxid:"))
+async def cb_dep_api_txid(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    _, _, dep_s, tid_s = call.data.split(":")
+    dep_id, tid = int(dep_s), int(tid_s)
+    set_user_state(uid, "dep_api_txid", {"dep_id": dep_id, "tid": tid})
+    await asyncio.gather(
+        safe_answer(call),
+        safe_send(
+            call.message,
+            f"{card_head('coin', '🪙', f'SUBMIT TXID · #{dep_id}')}\n{DIVIDER}\nSend your <b>BEP20 Transaction Hash (TXID)</b>:",
+            kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
+        ),
+    )

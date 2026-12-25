@@ -52,7 +52,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
             return "—"
 
     viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
-    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff = await asyncio.gather(
+    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff, direct_pay_s = await asyncio.gather(
         _cnt("SELECT COUNT(*) c FROM users"),
         _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review'"),
         _cnt("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'"),
@@ -61,11 +61,14 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         tg_sessions.get_api_pool(),
         db.is_owner(viewer_uid),
         db.list_staff(),
+        db.get_setting("direct_api_payments", "0"),
     )
+    direct_pay = direct_pay_s == "1"
     api_pool_cnt = len(api_pool)
     o_staff = sum(1 for st in staff if st["role"] == "owner")
     a_staff = sum(1 for st in staff if st["role"] == "admin")
     role_tag = "ROOT OWNER" if db.is_root_owner(viewer_uid) else ("OWNER" if viewer_is_owner else "ADMIN")
+    pay_route_lbl = f"{pe('bolt', '⚡️')} <b>ON (Direct Supplier API)</b>" if direct_pay else f"{pe('lock', '🔑')} Store Credentials"
 
     text = (
         f"{card_head('gear', '⚙️', 'BLAZE CONTROL CENTER', role_tag)}\n"
@@ -77,6 +80,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         f"{spec('Pending Deposits', f'<b>{d_cnt}</b>')}\n"
         f"{spec('Team', f'<b>{o_staff} Owners · {a_staff} Admins</b>')}\n"
         f"{spec('Supplier Wallet', f'<b>{esc(sup_bal)}</b>')}\n"
+        f"{spec('Payment Route', pay_route_lbl)}\n"
         f"{spec('TG API Pool', f'<b>{api_pool_cnt} pairs</b>')}"
         f"</blockquote>"
     )
@@ -97,7 +101,8 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
         ])
         rows.append([
-            btn(f"Top-Up Supplier  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+            btn(f"Top-Up  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+            btn(f"Direct API Pay: {'ON' if direct_pay else 'OFF'}", cb="adm:togdirectpay", style="success" if direct_pay else "danger", icon=PACK_ICONS["bolt"]),
         ])
     rows.extend([
         [
@@ -145,6 +150,18 @@ async def cb_toggle_icons(call: CallbackQuery) -> None:
     set_use_icons(new_val)
     await db.set_setting("use_button_icons", "1" if new_val else "0")
     await _render_admin_home(call.message, edit=True, call=call, answer_text=f"Button icons {'enabled' if new_val else 'disabled'}.")
+
+
+@router.callback_query(F.data == "adm:togdirectpay")
+async def cb_toggle_direct_pay(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Only Owners can change payment routing.", show_alert=True)
+        return
+    cur = await db.get_setting("direct_api_payments", "0")
+    new_val = "0" if cur == "1" else "1"
+    await db.set_setting("direct_api_payments", new_val)
+    msg = "Direct API Pay ON — payments route to Supplier API!" if new_val == "1" else "Direct API Pay OFF — payments route to Store Credentials!"
+    await _render_admin_home(call.message, edit=True, call=call, answer_text=msg)
 
 
 @router.callback_query(F.data == "adm:clearcache")
