@@ -246,7 +246,7 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
             for r in slice_r
         ]
     else:
-        await safe_edit(msg, f"Loading {flag} {esc(cname)}...", None)
+        await safe_edit(msg, f"{pe('clock', '⏳')} Loading {pe_flag(flag)} {esc(cname)}...", None)
         try:
             res = await cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
         except Exception as e:

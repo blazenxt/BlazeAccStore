@@ -9,7 +9,7 @@ from handlers.state import clear_user_state, set_user_state
 from services import cheap_api, tg_sessions
 from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, esc, get_use_icons, kb, mbold, pe, safe_edit, safe_send, set_use_icons
+from ui import DIVIDER, ICONS, btn, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_edit, safe_send, set_use_icons
 
 router = Router()
 
@@ -615,7 +615,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         await safe_send(
             message,
             f"{pe('check', '✅')} <b>{mbold('LOGIN SUCCESSFUL')}</b>\n{DIVIDER}\n"
-            f"Country   : {esc(flag)} {esc(cname)} ({iso}{dial})\n"
+            f"Country   : {pe_flag(flag)} {esc(cname)} ({iso}{dial})\n"
             f"Phone     : <code>{esc(res['phone'])}</code>\n"
             f"Premium   : {'Yes' if res['premium'] else 'No'}\n"
             f"2FA       : {'Yes' if res['twofa'] else 'No'}\n"
@@ -651,7 +651,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         await safe_send(
             message,
             f"{pe('check', '✅')} <b>{mbold('LOGIN SUCCESSFUL')}</b>\n{DIVIDER}\n"
-            f"Country   : {esc(flag)} {esc(cname)} ({iso}{dial})\n"
+            f"Country   : {pe_flag(flag)} {esc(cname)} ({iso}{dial})\n"
             f"Phone     : <code>{esc(res['phone'])}</code>\n"
             f"Premium   : {'Yes' if res['premium'] else 'No'}\n"
             f"2FA       : Yes\n"
@@ -702,7 +702,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         await safe_send(
             message,
             f"{pe('check', '✅')} <b>Account #{mid} Added to Server 3!</b>\n"
-            f"Country : {esc(d['flag'])} {esc(d['cname'])}\n"
+            f"Country : {pe_flag(d['flag'])} {esc(d['cname'])}\n"
             f"Phone   : <code>{esc(d['phone'])}</code>\n"
             f"Price   : <b>₹{price:.2f}</b>  |  Origin: {esc(origin)}",
             kb([[
