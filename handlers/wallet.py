@@ -243,19 +243,20 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
             qr_bytes = build_upi_qr(upi_id, upi_name, amt, note)
             set_user_state(uid, "dep_utr", {"method": "upi", "amount": amt})
             caption = (
-                f"<b>{mbold('UPI PAYMENT')}</b>\n"
+                f"{card_head('bolt', '⚡️', 'UPI PAYMENT')}\n"
                 f"{DIVIDER}\n"
-                f"Amount  :  <b>₹{amt:.2f}</b>\n"
-                f"UPI ID  :  <code>{esc(upi_id)}</code>\n"
-                f"Name    :  {esc(upi_name)}\n"
-                f"{DIVIDER}\n"
-                f"<blockquote>Scan QR or pay to the UPI ID above, then send your <b>12-digit UTR / Transaction ID</b> here to verify.</blockquote>"
+                f"<blockquote>"
+                f"{spec('Amount', f'<b>₹{amt:.2f}</b>')}\n"
+                f"{spec('UPI ID', f'<code>{esc(upi_id)}</code>')}\n"
+                f"{spec('Name', esc(upi_name))}"
+                f"</blockquote>\n"
+                f"Scan QR or pay above, then send your <b>12-digit UTR / Transaction ID</b> here."
             )
             await message.answer_photo(
                 BufferedInputFile(qr_bytes, filename="upi_qr.png"),
                 caption=caption,
                 parse_mode="HTML",
-                reply_markup=kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]),
+                reply_markup=kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
             )
             return True
 
@@ -268,12 +269,14 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                 set_user_state(uid, "dep_utr", {"method": "ccpayment", "amount": amt, "gateway_ref": order_ref})
                 await safe_send(
                     message,
-                    f"<b>{mbold('CRYPTO DEPOSIT')}</b>\n{DIVIDER}\n"
-                    f"Amount   :  <b>₹{amt:.2f}</b>\n"
-                    f"Chain    :  {esc(chain)}\n"
-                    f"Address  :  <code>{esc(addr)}</code>\n{DIVIDER}\n"
-                    f"<blockquote>Send exact amount and reply with your <b>TXID / Hash</b>.</blockquote>",
-                    kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]),
+                    f"{card_head('coin', '🪙', 'CRYPTO DEPOSIT')}\n{DIVIDER}\n"
+                    f"<blockquote>"
+                    f"{spec('Amount', f'<b>₹{amt:.2f}</b>')}\n"
+                    f"{spec('Chain', esc(chain))}\n"
+                    f"{spec('Address', f'<code>{esc(addr)}</code>')}"
+                    f"</blockquote>\n"
+                    f"Send exact amount and reply with your <b>TXID / Hash</b>.",
+                    kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
                 )
                 return True
 
@@ -293,12 +296,14 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
             set_user_state(uid, "dep_utr", {"method": "ccpayment", "amount": amt})
             await safe_send(
                 message,
-                f"<b>{mbold('CRYPTO DEPOSIT')}</b>\n{DIVIDER}\n"
-                f"Amount   :  <b>₹{amt:.2f}</b> (~<b>{usdt_amt:.2f} USDT</b>)\n"
-                f"Network  :  {esc(net)}\n"
-                f"Address  :  <code>{esc(wallet_addr)}</code>\n{DIVIDER}\n"
-                f"<blockquote>Send USDT and reply with your <b>TXID / Hash</b> to verify.</blockquote>",
-                kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]),
+                f"{card_head('coin', '🪙', 'CRYPTO DEPOSIT')}\n{DIVIDER}\n"
+                f"<blockquote>"
+                f"{spec('Amount', f'<b>₹{amt:.2f}</b> (~<b>{usdt_amt:.2f} USDT</b>)')}\n"
+                f"{spec('Network', esc(net))}\n"
+                f"{spec('Address', f'<code>{esc(wallet_addr)}</code>')}"
+                f"</blockquote>\n"
+                f"Send USDT and reply with your <b>TXID / Hash</b> to verify.",
+                kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
             )
             return True
 
@@ -318,11 +323,13 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
             set_user_state(uid, "dep_utr", {"method": "binance", "amount": amt})
             await safe_send(
                 message,
-                f"<b>{mbold('BINANCE PAY  ·  USDT')}</b>\n{DIVIDER}\n"
-                f"Amount      :  <b>₹{amt:.2f}</b> (~<b>{usdt_amt:.2f} USDT</b>)\n"
-                f"Binance ID  :  <code>{esc(bpay_id)}</code>\n{DIVIDER}\n"
-                f"<blockquote>Transfer via Binance Pay and reply with your <b>Binance Order ID</b>.</blockquote>",
-                kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]),
+                f"{card_head('cash', '💵', 'BINANCE PAY · USDT')}\n{DIVIDER}\n"
+                f"<blockquote>"
+                f"{spec('Amount', f'<b>₹{amt:.2f}</b> (~<b>{usdt_amt:.2f} USDT</b>)')}\n"
+                f"{spec('Binance ID', f'<code>{esc(bpay_id)}</code>')}"
+                f"</blockquote>\n"
+                f"Transfer via Binance Pay and reply with your <b>Binance Order ID</b>.",
+                kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
             )
             return True
 

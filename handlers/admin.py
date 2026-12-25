@@ -14,25 +14,26 @@ from ui import DIVIDER, ICONS, btn, card_head, esc, get_use_icons, kb, mbold, pe
 router = Router()
 
 CONFIG_KEYS = [
-    ("cheap_api_key", "Supplier API Key"),
-    ("cheap_api_base", "Supplier API Base URL"),
-    ("cheap_markup_pct", "Price Markup %"),
-    ("cheap_markup_inr", "Flat Markup (₹)"),
-    ("upi_id", "UPI ID"),
-    ("upi_name", "UPI Merchant Name"),
-    ("upi_min", "UPI Min (INR)"),
-    ("upi_max", "UPI Max (INR)"),
-    ("crypto_wallet_address", "Crypto Wallet Addr"),
-    ("ccpayment_app_id", "CCPayment App ID"),
-    ("ccpayment_secret", "CCPayment Secret"),
-    ("usd_to_inr", "USD→INR Rate"),
-    ("binance_pay_id", "Binance Pay ID"),
-    ("referral_reward", "Referral Reward (₹)"),
-    ("support_username", "Support Username"),
-    ("store_name", "Store Name"),
-    ("sales_url", "Sales Channel URL"),
-    ("logs_chat_id", "Logs Channel ID"),
-    ("tg_api_credentials", "TG API Pool (id:hash)"),
+    ("cheap_api_key", "Supplier API Key", "lock"),
+    ("cheap_api_base", "API Base URL", "globe"),
+    ("cheap_markup_pct", "Price Markup %", "chart"),
+    ("cheap_markup_inr", "Flat Markup (₹)", "money"),
+    ("upi_id", "UPI ID", "bolt"),
+    ("upi_name", "UPI Merchant Name", "user"),
+    ("upi_min", "UPI Min (INR)", "plus"),
+    ("upi_max", "UPI Max (INR)", "top"),
+    ("crypto_wallet_address", "Crypto Wallet", "coin"),
+    ("ccpayment_app_id", "CCPayment App ID", "doc"),
+    ("ccpayment_secret", "CCPayment Secret", "lock"),
+    ("usd_to_inr", "USD→INR Rate", "exchange"),
+    ("binance_pay_id", "Binance Pay ID", "cash"),
+    ("referral_reward", "Referral Reward", "gift"),
+    ("support_username", "Support Handle", "chat"),
+    ("founder_username", "Founder Handle", "crown"),
+    ("store_name", "Store Name", "fire"),
+    ("sales_url", "Sales URL", "megaphone"),
+    ("logs_chat_id", "Logs Channel ID", "bell"),
+    ("tg_api_credentials", "TG API Pool", "phone"),
 ]
 
 
@@ -369,7 +370,7 @@ async def cb_adm_stock_add(call: CallbackQuery) -> None:
         f"Send one or more lines in this format:\n"
         f"<code>CC | PriceINR | Origin | LoginData</code>\n\n"
         f"Example:\n<code>IN | 35 | Autoreg | +919876543210 | 2FA: none | session_link</code>",
-        kb([[btn("Cancel", cb="adm:stock", style="danger")]]),
+        kb([[btn("Cancel", cb="adm:stock", style="danger", icon=PACK_ICONS["cross"])]]),
     )
     await call.answer()
 
@@ -454,7 +455,7 @@ async def cb_fsub_add(call: CallbackQuery) -> None:
         f"{pe('plus', '➕')} <b>ADD FORCE-SUB CHANNEL</b>\n{DIVIDER}\n"
         f"Make sure the bot is Admin in that channel, then send:\n"
         f"<code>chat_id | Title | https://t.me/+invite</code>",
-        kb([[btn("Cancel", cb="adm:fsub", style="danger")]]),
+        kb([[btn("Cancel", cb="adm:fsub", style="danger", icon=PACK_ICONS["cross"])]]),
     )
     await call.answer()
 
@@ -464,26 +465,41 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
     s = await db.get_all_settings()
-    lines = [f"{pe('lock', '🔑')} <b>{mbold('API & PAYMENT SETTINGS')}</b>", DIVIDER]
+    lines = [f"{card_head('lock', '🔑', 'API & PAYMENT SETTINGS')}", DIVIDER, "<blockquote>"]
     btns = []
     row = []
-    for key, label in CONFIG_KEYS:
+    btn_icon_map = {
+        "upi_id": ICONS["upi"],
+        "binance_pay_id": ICONS["binance"],
+        "cheap_api_base": PACK_ICONS["link"],
+        "tg_api_credentials": PACK_ICONS["phone"],
+    }
+    ico_fallbacks = {
+        "lock": "🔑", "globe": "🌐", "chart": "📊", "money": "💰",
+        "bolt": "⚡️", "user": "👤", "plus": "➕", "top": "🔝",
+        "coin": "🪙", "doc": "📝", "exchange": "💱", "cash": "💵",
+        "gift": "🎁", "chat": "💬", "crown": "👑", "fire": "🔥",
+        "megaphone": "📣", "bell": "🔔", "phone": "📱",
+    }
+    for key, label, ico_key in CONFIG_KEYS:
         val = s.get(key, "")
         if key == "tg_api_credentials":
             cnt = len(tg_sessions.parse_api_credentials(val))
-            disp = f"{pe('check', '✅')} <code>{cnt} pairs</code>" if cnt else "<code>— Not set</code>"
+            disp = f"{pe('check', '✅')} <code>{cnt} pairs</code>" if cnt else f"{pe('cross', '❌')} <code>Not set</code>"
         elif "token" in key or "secret" in key or "key" in key:
-            disp = f"{pe('check', '✅')} <code>Set</code>" if val else "<code>— Not set</code>"
+            disp = f"{pe('check', '✅')} <code>Set</code>" if val else f"{pe('cross', '❌')} <code>Not set</code>"
         else:
             disp = f"<code>{esc(val or '—')}</code>"
-        lines.append(f"• <b>{label}:</b> {disp}")
-        row.append(btn(label, cb=f"adm:set:{key}", style="primary"))
+        lines.append(f"{pe(ico_key, ico_fallbacks.get(ico_key, '✨'))} <b>{label}</b>  ›  {disp}")
+        b_ico = btn_icon_map.get(key) or PACK_ICONS.get(ico_key) or ICONS.get("orders")
+        row.append(btn(label, cb=f"adm:set:{key}", style="primary", icon=b_ico))
         if len(row) == 2:
             btns.append(row)
             row = []
+    lines.append("</blockquote>")
     if row:
         btns.append(row)
-    btns.append([btn("Back", cb="adm:home", style="success", icon=ICONS["back"])])
+    btns.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
     await safe_edit(call.message, "\n".join(lines), kb(btns))
     await call.answer()
 
@@ -513,7 +529,7 @@ async def cb_adm_bc(call: CallbackQuery) -> None:
     await safe_edit(
         call.message,
         f"{pe('megaphone', '📣')} <b>{mbold('BROADCAST')}</b>\n{DIVIDER}\nSend the message (HTML supported) to broadcast to all users:",
-        kb([[btn("Cancel", cb="adm:home", style="danger")]]),
+        kb([[btn("Cancel", cb="adm:home", style="danger", icon=PACK_ICONS["cross"])]]),
     )
     await call.answer()
 
