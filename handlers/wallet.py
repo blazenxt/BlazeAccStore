@@ -22,7 +22,7 @@ async def _notify_admins_deposit(bot: Bot, dep_id: int, user_id: int, method: st
     u = await db.get_user(user_id)
     uname = f"@{u['username']}" if u and u["username"] else str(user_id)
     text = (
-        f"💳 <b>NEW DEPOSIT REQUEST #{dep_id}</b>\n"
+        f"{pe('cash', '💳')} <b>NEW DEPOSIT REQUEST #{dep_id}</b>\n"
         f"{DIVIDER}\n"
         f"User    :  {esc(uname)} (<code>{user_id}</code>)\n"
         f"Method  :  <b>{esc(method.upper())}</b>\n"
@@ -30,8 +30,8 @@ async def _notify_admins_deposit(bot: Bot, dep_id: int, user_id: int, method: st
         f"UTR/Ref :  <code>{esc(ref)}</code>"
     )
     markup = kb([[
-        btn("✅ Approve", cb=f"adm:dep_ok:{dep_id}", style="success"),
-        btn("❌ Reject", cb=f"adm:dep_no:{dep_id}", style="danger"),
+        btn("Approve", cb=f"adm:dep_ok:{dep_id}", style="success", icon=PACK_ICONS["check"]),
+        btn("Reject", cb=f"adm:dep_no:{dep_id}", style="danger", icon=PACK_ICONS["cross"]),
     ]])
     for aid in admin_ids:
         try:
@@ -203,8 +203,8 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
         try:
             amt = round(float(raw.replace("₹", "").strip()), 2)
         except ValueError:
-            await safe_send(message, "❌ Please enter a valid numeric amount (e.g. <code>50</code>).",
-                            kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]))
+            await safe_send(message, f"{pe('cross', '❌')} Please enter a valid numeric amount (e.g. <code>50</code>).",
+                            kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]))
             return True
 
         dmin = float(state["data"]["min"])
@@ -212,8 +212,8 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
         if amt < dmin or amt > dmax:
             await safe_send(
                 message,
-                f"❌ Amount must be between <b>₹{dmin:g}</b> and <b>₹{dmax:g}</b>.",
-                kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]),
+                f"{pe('cross', '❌')} Amount must be between <b>₹{dmin:g}</b> and <b>₹{dmax:g}</b>.",
+                kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]),
             )
             return True
 
@@ -228,8 +228,8 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                 support = s.get("support_username", "Zucms").lstrip("@")
                 await safe_send(
                     message,
-                    f"⚠ UPI ID is not configured yet. Please contact @{esc(support)} or configure it in /admin.",
-                    kb([[btn("Back", cb="wal:main", style="success")]]),
+                    f"{pe('warning', '⚠️')} UPI ID is not configured yet. Please contact @{esc(support)} or configure it in /admin.",
+                    kb([[btn("Back", cb="wal:main", style="success", icon=ICONS["back"])]]),
                 )
                 return True
 
@@ -278,8 +278,8 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                 support = s.get("support_username", "Zucms").lstrip("@")
                 await safe_send(
                     message,
-                    f"⚠ Crypto wallet / CCPayment is not configured yet. Contact @{esc(support)}.",
-                    kb([[btn("Back", cb="wal:main", style="success")]]),
+                    f"{pe('warning', '⚠️')} Crypto wallet / CCPayment is not configured yet. Contact @{esc(support)}.",
+                    kb([[btn("Back", cb="wal:main", style="success", icon=ICONS["back"])]]),
                 )
                 return True
             usd_rate = float(s.get("usd_to_inr", s.get("lzt_usd_to_inr", "86.0")))
@@ -303,8 +303,8 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                 support = s.get("support_username", "Zucms").lstrip("@")
                 await safe_send(
                     message,
-                    f"⚠ Binance Pay ID is not configured yet. Contact @{esc(support)}.",
-                    kb([[btn("Back", cb="wal:main", style="success")]]),
+                    f"{pe('warning', '⚠️')} Binance Pay ID is not configured yet. Contact @{esc(support)}.",
+                    kb([[btn("Back", cb="wal:main", style="success", icon=ICONS["back"])]]),
                 )
                 return True
             usd_rate = float(s.get("usd_to_inr", s.get("lzt_usd_to_inr", "86.0")))
@@ -322,8 +322,8 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
 
     if mode == "dep_utr":
         if len(raw) < 4:
-            await safe_send(message, "❌ Invalid UTR / Transaction ID. Please send the valid reference ID.",
-                            kb([[btn("Cancel", cb="deposit:cancel", style="danger")]]))
+            await safe_send(message, f"{pe('cross', '❌')} Invalid UTR / Transaction ID. Please send the valid reference ID.",
+                            kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]))
             return True
         method = state["data"]["method"]
         amt = float(state["data"]["amount"])

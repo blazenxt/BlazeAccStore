@@ -104,7 +104,7 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
     if not u:
         return False
     if u["is_banned"]:
-        await safe_send(target, "🚫 Your account has been suspended. Contact support.")
+        await safe_send(target, f"{pe('ban', '🚫')} Your account has been suspended. Contact support.")
         return False
 
     captcha_req = await db.get_setting("captcha_enabled", "1") == "1"
@@ -133,7 +133,7 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
         try:
             await bot.send_message(
                 ref_id,
-                f"🎉 New referral verified! <b>+₹{reward:.2f}</b> credited to your wallet.",
+                f"{pe('gift', '🎉')} New referral verified! <b>+₹{reward:.2f}</b> credited to your wallet.",
                 parse_mode="HTML",
             )
         except Exception:

@@ -131,7 +131,7 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
     except Exception as e:
         text = (
             f"<b>{mbold(store_name)}</b>\n{DIVIDER}\n"
-            f"⚠ Unable to fetch stock right now: <code>{esc(e)}</code>"
+            f"{pe('warning', '⚠️')} Unable to fetch stock right now: <code>{esc(e)}</code>"
         )
         await safe_edit(msg, text, kb([[btn("back", cb="browse:tg", style="success", icon=ICONS["back"])]]))
         return
@@ -252,7 +252,7 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
         except Exception as e:
             await safe_edit(
                 msg,
-                f"⚠ Error loading {esc(cname)}: <code>{esc(e)}</code>",
+                f"{pe('warning', '⚠️')} Error loading {pe_flag(flag)} {esc(cname)}: <code>{esc(e)}</code>",
                 kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]]),
             )
             return
@@ -263,7 +263,7 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
         if not items:
             await safe_edit(
                 msg,
-                f"<b>{flag}  {mbold(cname.upper())}</b>\n{DIVIDER}\n<blockquote>No accounts found with current filters.</blockquote>",
+                f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>\n{DIVIDER}\n<blockquote>No accounts found with current filters.</blockquote>",
                 kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]]),
             )
             return
@@ -1028,7 +1028,7 @@ async def cb_order_session(call: CallbackQuery) -> None:
         raw_bytes, fname = await cheap_api.download_order_session(sup_oid)
         await call.message.answer_document(
             BufferedInputFile(raw_bytes, filename=fname),
-            caption=f"📁 Session file for Order <code>#{oid}</code>",
+            caption=f"{pe('folder', '📁')} Session file for Order <code>#{oid}</code>",
             parse_mode="HTML",
         )
         await call.answer("Session sent!")
@@ -1095,7 +1095,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         )
         rows = await cur.fetchall()
         if len(rows) < qty:
-            msg_txt = f"❌ Only {len(rows)} account(s) available in {flag} {esc(cname)}."
+            msg_txt = f"{pe('cross', '❌')} Only {len(rows)} account(s) available in {pe_flag(flag)} {esc(cname)}."
             markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
             await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
             return
@@ -1139,7 +1139,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         )
 
         out_txt = (
-            f"✅ <b>{mbold('BULK PURCHASE COMPLETE')}</b>\n{DIVIDER}\n"
+            f"{pe('check', '✅')} <b>{mbold('BULK PURCHASE COMPLETE')}</b>\n{DIVIDER}\n"
             f"Order ID : <code>#{oid}</code>  |  Qty: <b>{qty}</b>\n"
             f"Total    : <b>₹{total:.2f}</b>\n{DIVIDER}\n"
             f"<code>{esc(joined)}</code>"
@@ -1153,7 +1153,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         res = await cheap_api.fetch_country_offers(tier, iso, 1, prefs["filters"], per_page=max(16, qty))
         items = res["items"][:qty]
         if len(items) < qty:
-            msg_txt = f"❌ Only {len(items)} account(s) available right now for {flag} {esc(cname)}."
+            msg_txt = f"{pe('cross', '❌')} Only {len(items)} account(s) available right now for {pe_flag(flag)} {esc(cname)}."
             markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
             await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
             return
@@ -1186,7 +1186,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
                 await db.adjust_balance(user_id, it["price_inr"], "refund", "supplier_bulk_fail", it["item_id"], add_spent=-it["price_inr"])
 
         if not bought_lines:
-            msg_txt = "❌ Could not complete bulk purchase. All funds safe."
+            msg_txt = f"{pe('cross', '❌')} Could not complete bulk purchase. All funds safe."
             markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
             await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
             return
@@ -1213,7 +1213,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         )
 
         out_txt = (
-            f"✅ <b>{mbold('BULK PURCHASE COMPLETE')}</b>\n{DIVIDER}\n"
+            f"{pe('check', '✅')} <b>{mbold('BULK PURCHASE COMPLETE')}</b>\n{DIVIDER}\n"
             f"Order ID : <code>#{oid}</code>  |  Bought: <b>{len(bought_lines)}</b>\n"
             f"Total    : <b>₹{spent_actual:.2f}</b>\n{DIVIDER}\n"
             f"<code>{esc(joined)}</code>"
@@ -1221,7 +1221,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         markup = kb([[btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])]])
         await (safe_edit(target, out_txt, markup) if edit else safe_send(target, out_txt, markup))
     except Exception as e:
-        msg_txt = f"⚠ Bulk buy error: <code>{esc(e)}</code>"
+        msg_txt = f"{pe('warning', '⚠️')} Bulk buy error: <code>{esc(e)}</code>"
         markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
         await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
 
@@ -1249,7 +1249,7 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
         try:
             countries = await (_fetch_manual_countries(prefs["filters"]) if tier == "manual" else cheap_api.fetch_countries(tier, prefs["filters"], prefs["sort"]))
         except Exception as e:
-            await safe_send(message, f"⚠ Error: <code>{esc(e)}</code>", kb([[btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]))
+            await safe_send(message, f"{pe('warning', '⚠️')} Error: <code>{esc(e)}</code>", kb([[btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]))
             return True
         matched = [c for c in countries if matches_country_query(c["code"], raw)]
         if not matched:
@@ -1278,14 +1278,14 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
         get_prefs(uid)["filters"]["keyword"] = "" if raw == "-" else raw
         await safe_send(
             message,
-            f"✅ Keyword filter updated to: <code>{esc(get_prefs(uid)['filters']['keyword'] or 'None')}</code>",
+            f"{pe('check', '✅')} Keyword filter updated to: <code>{esc(get_prefs(uid)['filters']['keyword'] or 'None')}</code>",
             kb([[btn("Back to Browse", cb=f"cy:{cc}:1" if cc else "cl:1", style="success", icon=ICONS["back"])]]),
         )
         return True
 
     if mode == "tg_bulk_qty":
         if not raw.isdigit() or not (1 <= int(raw) <= 15):
-            await safe_send(message, "❌ Please enter a number between <b>1</b> and <b>15</b>.")
+            await safe_send(message, f"{pe('cross', '❌')} Please enter a number between <b>1</b> and <b>15</b>.")
             return True
         cc = state["data"].get("cc", "IN")
         await _execute_bulk_buy(message, bot, uid, cc, int(raw), edit=False)

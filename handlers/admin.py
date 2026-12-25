@@ -136,13 +136,13 @@ async def cb_admin_deps(call: CallbackQuery) -> None:
     if not rows:
         await safe_edit(
             call.message,
-            f"💳 <b>{mbold('PENDING DEPOSITS')}</b>\n{DIVIDER}\nNo pending deposits.",
+            f"{pe('cash', '💳')} <b>{mbold('PENDING DEPOSITS')}</b>\n{DIVIDER}\nNo pending deposits.",
             kb([[btn("Back", cb="adm:home", style="success", icon=ICONS["back"])]]),
         )
         await call.answer()
         return
 
-    lines = [f"💳 <b>{mbold('PENDING DEPOSITS')}</b>", DIVIDER]
+    lines = [f"{pe('cash', '💳')} <b>{mbold('PENDING DEPOSITS')}</b>", DIVIDER]
     btns = []
     for d in rows:
         lines.append(
@@ -178,13 +178,13 @@ async def cb_dep_approve(call: CallbackQuery, bot: Bot) -> None:
     try:
         await bot.send_message(
             int(d["user_id"]),
-            f"✅ <b>Deposit #{dep_id} Approved!</b>\n\n<b>₹{amt:.2f}</b> has been added to your wallet.",
+            f"{pe('check', '✅')} <b>Deposit #{dep_id} Approved!</b>\n\n<b>₹{amt:.2f}</b> has been added to your wallet.",
             parse_mode="HTML",
         )
     except Exception:
         pass
     await call.answer(f"Approved ₹{amt:.2f}!", show_alert=True)
-    await safe_edit(call.message, f"✅ Deposit #{dep_id} (₹{amt:.2f}) approved by admin.", kb([[btn("Admin Panel", cb="adm:home", style="primary")]]))
+    await safe_edit(call.message, f"{pe('check', '✅')} Deposit #{dep_id} (₹{amt:.2f}) approved by admin.", kb([[btn("Admin Panel", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])]]))
 
 
 @router.callback_query(F.data.startswith("adm:dep_no:"))
@@ -204,13 +204,13 @@ async def cb_dep_reject(call: CallbackQuery, bot: Bot) -> None:
     try:
         await bot.send_message(
             int(d["user_id"]),
-            f"❌ <b>Deposit #{dep_id} Rejected</b>\n\nReference <code>{esc(d['utr_or_txid'])}</code> could not be verified. Contact support if needed.",
+            f"{pe('cross', '❌')} <b>Deposit #{dep_id} Rejected</b>\n\nReference <code>{esc(d['utr_or_txid'])}</code> could not be verified. Contact support if needed.",
             parse_mode="HTML",
         )
     except Exception:
         pass
     await call.answer("Rejected.", show_alert=True)
-    await safe_edit(call.message, f"❌ Deposit #{dep_id} rejected.", kb([[btn("Admin Panel", cb="adm:home", style="primary")]]))
+    await safe_edit(call.message, f"{pe('cross', '❌')} Deposit #{dep_id} rejected.", kb([[btn("Admin Panel", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])]]))
 
 
 @router.callback_query(F.data == "adm:users")
@@ -220,7 +220,7 @@ async def cb_adm_users(call: CallbackQuery) -> None:
     set_user_state(call.from_user.id, "adm_lookup_user", {})
     await safe_edit(
         call.message,
-        f"👤 <b>{mbold('MANAGE USER')}</b>\n{DIVIDER}\nSend the <b>User ID</b> (e.g. <code>8708907310</code>):",
+        f"{pe('user', '👤')} <b>{mbold('MANAGE USER')}</b>\n{DIVIDER}\nSend the <b>User ID</b> (e.g. <code>8708907310</code>):",
         kb([[btn("Cancel", cb="adm:home", style="danger", icon=PACK_ICONS["cross"])]]),
     )
     await call.answer()
@@ -229,7 +229,7 @@ async def cb_adm_users(call: CallbackQuery) -> None:
 async def _show_admin_user_card(target: Message, target_uid: int, edit: bool = False) -> None:
     u = await db.get_user(target_uid)
     if not u:
-        msg = f"❌ User <code>{target_uid}</code> not found in database."
+        msg = f"{pe('cross', '❌')} User <code>{target_uid}</code> not found in database."
         markup = kb([[btn("Back", cb="adm:home", style="success", icon=ICONS["back"])]])
         if edit:
             await safe_edit(target, msg, markup)
@@ -237,7 +237,7 @@ async def _show_admin_user_card(target: Message, target_uid: int, edit: bool = F
             await safe_send(target, msg, markup)
         return
     text = (
-        f"👤 <b>USER {target_uid}</b>\n{DIVIDER}\n"
+        f"{pe('user', '👤')} <b>USER {target_uid}</b>\n{DIVIDER}\n"
         f"Name      : {esc(u['first_name'])}\n"
         f"Username  : @{esc(u['username'] or '—')}\n"
         f"Balance   : <b>₹{float(u['balance']):.2f}</b>\n"
@@ -301,7 +301,7 @@ async def cb_adm_stock(call: CallbackQuery) -> None:
         "SELECT id, country_code, price_inr, origin FROM manual_accounts WHERE status = 'available' ORDER BY id DESC LIMIT 10"
     )
     rows = await cur.fetchall()
-    lines = [f"📦 <b>{mbold('TELEGRAM STOCK')}</b>", DIVIDER]
+    lines = [f"{pe('box', '📦')} <b>{mbold('TELEGRAM STOCK')}</b>", DIVIDER]
     btns = [[btn("Add Account(s)", cb="adm:stock_add", style="success", icon=PACK_ICONS["plus"])]]
     if not rows:
         lines.append("No accounts in stock.")
@@ -321,7 +321,7 @@ async def cb_adm_stock_add(call: CallbackQuery) -> None:
     set_user_state(call.from_user.id, "adm_stock_add", {})
     await safe_edit(
         call.message,
-        f"➕ <b>ADD TELEGRAM ACCOUNT(S)</b>\n{DIVIDER}\n"
+        f"{pe('plus', '➕')} <b>ADD TELEGRAM ACCOUNT(S)</b>\n{DIVIDER}\n"
         f"Send one or more lines in this format:\n"
         f"<code>CC | PriceINR | Origin | LoginData</code>\n\n"
         f"Example:\n<code>IN | 35 | Autoreg | +919876543210 | 2FA: none | session_link</code>",
@@ -358,7 +358,7 @@ async def cb_adm_fsub(call: CallbackQuery) -> None:
         [btn("Add Channel", cb="adm:fsub_add", style="primary", icon=PACK_ICONS["plus"])],
     ]
     for ch in channels:
-        st = "✅" if ch["enabled"] else "❌"
+        st = pe("check", "✅") if ch["enabled"] else pe("cross", "❌")
         lines.append(f"{st} <b>{esc(ch['title'])}</b> (<code>{ch['chat_id']}</code>)\n{esc(ch['invite_link'])}")
         btns.append([
             btn(f"{ch['title']}", cb=f"adm:fsub_tog:{ch['id']}", style="primary", icon=PACK_ICONS["check"] if ch["enabled"] else PACK_ICONS["cross"]),
@@ -407,7 +407,7 @@ async def cb_fsub_add(call: CallbackQuery) -> None:
     set_user_state(call.from_user.id, "adm_fsub_add", {})
     await safe_edit(
         call.message,
-        f"➕ <b>ADD FORCE-SUB CHANNEL</b>\n{DIVIDER}\n"
+        f"{pe('plus', '➕')} <b>ADD FORCE-SUB CHANNEL</b>\n{DIVIDER}\n"
         f"Make sure the bot is Admin in that channel, then send:\n"
         f"<code>chat_id | Title | https://t.me/+invite</code>",
         kb([[btn("Cancel", cb="adm:fsub", style="danger")]]),
@@ -420,12 +420,12 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
     s = await db.get_all_settings()
-    lines = [f"🔑 <b>{mbold('API & PAYMENT SETTINGS')}</b>", DIVIDER]
+    lines = [f"{pe('lock', '🔑')} <b>{mbold('API & PAYMENT SETTINGS')}</b>", DIVIDER]
     btns = []
     row = []
     for key, label in CONFIG_KEYS:
         val = s.get(key, "")
-        masked = ("✅ Set" if val else "— Not set") if ("token" in key or "secret" in key or "key" in key) else (val or "—")
+        masked = (f"{pe('check', '✅')} Set" if val else "— Not set") if ("token" in key or "secret" in key or "key" in key) else (val or "—")
         lines.append(f"• <b>{label}:</b> <code>{esc(masked)}</code>")
         row.append(btn(label, cb=f"adm:set:{key}", style="primary"))
         if len(row) == 2:
@@ -460,7 +460,7 @@ async def cb_adm_bc(call: CallbackQuery) -> None:
     set_user_state(call.from_user.id, "adm_broadcast", {})
     await safe_edit(
         call.message,
-        f"📣 <b>{mbold('BROADCAST')}</b>\n{DIVIDER}\nSend the message (HTML supported) to broadcast to all users:",
+        f"{pe('megaphone', '📣')} <b>{mbold('BROADCAST')}</b>\n{DIVIDER}\nSend the message (HTML supported) to broadcast to all users:",
         kb([[btn("Cancel", cb="adm:home", style="danger")]]),
     )
     await call.answer()
@@ -475,7 +475,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
 
     if mode == "adm_lookup_user":
         if not raw.isdigit():
-            await safe_send(message, "❌ Send a numeric User ID.")
+            await safe_send(message, f"{pe('cross', '❌')} Send a numeric User ID.")
             return True
         clear_user_state(uid)
         await _show_admin_user_card(message, int(raw), edit=False)
@@ -486,14 +486,14 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
             amt = round(float(raw), 2)
             assert amt > 0
         except Exception:
-            await safe_send(message, "❌ Enter a positive number.")
+            await safe_send(message, f"{pe('cross', '❌')} Enter a positive number.")
             return True
         tuid = int(state["data"]["target_uid"])
         op = state["data"]["op"]
         clear_user_state(uid)
         delta = amt if op == "add" else -amt
         ok = await db.adjust_balance(tuid, delta, "admin_credit" if op == "add" else "admin_debit", "admin", str(uid))
-        await safe_send(message, "✅ Balance updated!" if ok else "❌ Failed (insufficient balance).")
+        await safe_send(message, f"{pe('check', '✅')} Balance updated!" if ok else f"{pe('cross', '❌')} Failed (insufficient balance).")
         await _show_admin_user_card(message, tuid, edit=False)
         return True
 
@@ -517,13 +517,13 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
             )
             added += 1
         await conn.commit()
-        await safe_send(message, f"✅ Added <b>{added}</b> Telegram account(s).", kb([[btn("View Stock", cb="adm:stock", style="primary")]]))
+        await safe_send(message, f"{pe('check', '✅')} Added <b>{added}</b> Telegram account(s).", kb([[btn("View Stock", cb="adm:stock", style="primary", icon=ICONS["orders"])]]))
         return True
 
     if mode == "adm_fsub_add":
         parts = [p.strip() for p in raw.split("|", 2)]
         if len(parts) < 3:
-            await safe_send(message, "❌ Format: <code>chat_id | Title | https://t.me/+invite</code>")
+            await safe_send(message, f"{pe('cross', '❌')} Format: <code>chat_id | Title | https://t.me/+invite</code>")
             return True
         clear_user_state(uid)
         conn = await db.get_db()
@@ -532,7 +532,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
             (int(parts[0]), parts[1], parts[2]),
         )
         await conn.commit()
-        await safe_send(message, "✅ Force-Sub channel added!", kb([[btn("Force-Sub", cb="adm:fsub", style="primary")]]))
+        await safe_send(message, f"{pe('check', '✅')} Force-Sub channel added!", kb([[btn("Force-Sub", cb="adm:fsub", style="primary", icon=ICONS["sales"])]]))
         return True
 
     if mode == "adm_set_key":
@@ -541,7 +541,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         val = "" if raw == "CLEAR" else raw
         await db.set_setting(key, val)
         cheap_api.clear_cache()
-        await safe_send(message, f"✅ Updated <code>{esc(key)}</code>.", kb([[btn("API & Settings", cb="adm:cfg", style="primary")]]))
+        await safe_send(message, f"{pe('check', '✅')} Updated <code>{esc(key)}</code>.", kb([[btn("API & Settings", cb="adm:cfg", style="primary", icon=ICONS["add_funds"])]]))
         return True
 
     if mode == "adm_broadcast":
@@ -557,7 +557,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
             except Exception:
                 failed += 1
             await asyncio.sleep(0.05)
-        await safe_send(message, f"📣 Broadcast complete: <b>{sent}</b> sent, <b>{failed}</b> failed.", kb([[btn("Admin Panel", cb="adm:home", style="primary")]]))
+        await safe_send(message, f"{pe('megaphone', '📣')} Broadcast complete: <b>{sent}</b> sent, <b>{failed}</b> failed.", kb([[btn("Admin Panel", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])]]))
         return True
 
     return False
