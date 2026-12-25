@@ -7,7 +7,7 @@ from aiogram import Bot, F, Router
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
-from handlers.state import clear_user_state, get_prefs, set_user_state
+from handlers.state import clear_user_state, get_prefs, has_prefs, set_user_state
 from services import cheap_api, fx, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
@@ -79,6 +79,19 @@ def _tier_tag(tier: str) -> str:
     }.get(tier, "TIER 1")
 
 
+async def _resolve_tier(user_id: int, explicit_tier: Optional[str] = None) -> str:
+    had = has_prefs(user_id)
+    prefs = get_prefs(user_id)
+    if explicit_tier in ("cheap", "good", "manual"):
+        if prefs["tier"] != explicit_tier or not had:
+            prefs["tier"] = explicit_tier
+            await db.set_user_tier(user_id, explicit_tier)
+        return explicit_tier
+    if not had:
+        prefs["tier"] = await db.get_user_tier(user_id)
+    return prefs["tier"]
+
+
 async def _fetch_manual_countries(filters: dict[str, str]) -> list[dict]:
     conn = await db.get_db()
     sql = "SELECT * FROM manual_accounts WHERE status = 'available'"
@@ -128,9 +141,10 @@ async def _render_country_list(
     page: int = 1,
     call: Optional[CallbackQuery] = None,
     answer_text: Optional[str] = None,
+    explicit_tier: Optional[str] = None,
 ) -> None:
+    tier = await _resolve_tier(user_id, explicit_tier)
     prefs = get_prefs(user_id)
-    tier = prefs["tier"]
     filters = prefs["filters"]
     sort_mode = prefs["sort"]
 
@@ -212,7 +226,7 @@ async def _render_country_list(
             f_eid = flag_icon_id(c["flag"])
             p_lbl = fx.fmt_money(c["min_price_inr"], curr, compact=True)
             lbl = f"{c['code']}{c['dial']} • {p_lbl}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • {p_lbl}"
-            row.append(btn(lbl, cb=f"cy:{c['code']}:1", style="primary", icon=f_eid or None))
+            row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
         rows.append(row)
 
     if total_pages > 1:
@@ -220,17 +234,17 @@ async def _render_country_list(
         end_p = min(total_pages, start_p + 6)
         start_p = max(1, end_p - 6)
         prow = [
-            btn(f"• {p} •" if p == page else str(p), cb=f"cl:{p}", style="danger")
+            btn(f"• {p} •" if p == page else str(p), cb=f"cl:{p}:{tier}", style="danger")
             for p in range(start_p, end_p + 1)
         ]
         rows.append(prow)
 
     rows.append([
-        btn("Find Country", cb="srch:start:0", style="primary", icon=ICONS["search"]),
-        btn("Filters", cb="browse_filters", style="primary", icon=ICONS["filters"]),
+        btn("Find Country", cb=f"srch:start:{tier}", style="primary", icon=ICONS["search"]),
+        btn("Filters", cb=f"browse_filters:{tier}", style="primary", icon=ICONS["filters"]),
     ])
     rows.append([
-        btn(f"Sort: {_sort_label(sort_mode)}", cb="browse_sort", style="success", icon=ICONS["sort"]),
+        btn(f"Sort: {_sort_label(sort_mode)}", cb=f"browse_sort:{tier}", style="success", icon=ICONS["sort"]),
         btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"]),
     ])
     if call is not None:
@@ -246,9 +260,10 @@ async def _render_country_items(
     page: int = 1,
     call: Optional[CallbackQuery] = None,
     answer_text: Optional[str] = None,
+    explicit_tier: Optional[str] = None,
 ) -> None:
+    tier = await _resolve_tier(user_id, explicit_tier)
     prefs = get_prefs(user_id)
-    tier = prefs["tier"]
     filters = prefs["filters"]
     iso, cname, flag, dial = country_info(cc)
     answered = False
@@ -318,7 +333,7 @@ async def _render_country_items(
                 answered = True
         except Exception as e:
             err_txt = f"{pe('warning', '⚠️')} Error loading {pe_flag(flag)} {esc(cname)}: <code>{esc(e)}</code>"
-            err_kb = kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]])
+            err_kb = kb([[btn("Back", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])]])
             if call is not None and not answered:
                 await edit_and_answer(call, err_txt, err_kb, answer_text)
             else:
@@ -331,7 +346,7 @@ async def _render_country_items(
         total_acc = max(total_items, c_stock)
         if not items:
             empty_txt = f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>\n{DIVIDER}\n<blockquote>No accounts found with current filters.</blockquote>"
-            empty_kb = kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]])
+            empty_kb = kb([[btn("Back", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])]])
             if call is not None and not answered:
                 await edit_and_answer(call, empty_txt, empty_kb, answer_text)
             else:
@@ -355,7 +370,7 @@ async def _render_country_items(
         for it in items[i:i + 2]:
             p_lbl = fx.fmt_money(it["price_inr"], curr, compact=True)
             lbl = f"{iso}{dial} • {p_lbl}" if f_eid else f"{flag} {iso}{dial} • {p_lbl}"
-            row.append(btn(lbl, cb=f"ad:{it['item_id']}:{iso}:{page}", style="primary", icon=f_eid or None))
+            row.append(btn(lbl, cb=f"ad:{it['item_id']}:{iso}:{page}:{tier}", style="primary", icon=f_eid or None))
         rows.append(row)
 
     if total_pages > 1:
@@ -363,15 +378,15 @@ async def _render_country_items(
         end_p = min(total_pages, start_p + 6)
         start_p = max(1, end_p - 6)
         prow = [
-            btn(f"• {p} •" if p == page else str(p), cb=f"cy:{iso}:{p}", style="danger")
+            btn(f"• {p} •" if p == page else str(p), cb=f"cy:{iso}:{p}:{tier}", style="danger")
             for p in range(start_p, end_p + 1)
         ]
         rows.append(prow)
 
-    rows.append([btn("Bulk Order (1–15)", cb=f"bk:s:{iso}", style="success", icon=PACK_ICONS["box"])])
+    rows.append([btn("Bulk Order (1–15)", cb=f"bk:s:{iso}:{tier}", style="success", icon=PACK_ICONS["box"])])
     rows.append([
-        btn("Filters", cb=f"cy_filters:{iso}", style="primary", icon=ICONS["filters"]),
-        btn("Regions", cb="cl:1", style="success", icon=ICONS["back"]),
+        btn("Filters", cb=f"cy_filters:{iso}:{tier}", style="primary", icon=ICONS["filters"]),
+        btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"]),
     ])
     if call is not None and not answered:
         await edit_and_answer(call, text, kb(rows), answer_text)
@@ -425,11 +440,10 @@ async def cb_browse_tg(call: CallbackQuery) -> None:
 async def cb_bcat(call: CallbackQuery) -> None:
     uid = call.from_user.id
     tier = call.data.split(":")[1]
-    prefs = get_prefs(uid)
-    prefs["tier"] = tier
+    await _resolve_tier(uid, tier)
 
     if tier == "manual":
-        await _render_country_list(call.message, uid, 1, call=call)
+        await _render_country_list(call.message, uid, 1, call=call, explicit_tier=tier)
         return
 
     u = await db.get_user(uid)
@@ -437,7 +451,7 @@ async def cb_bcat(call: CallbackQuery) -> None:
 
     if tier == "cheap":
         if now - int(u["s1_terms_at"]) < 86400:
-            await _render_country_list(call.message, uid, 1, call=call)
+            await _render_country_list(call.message, uid, 1, call=call, explicit_tier=tier)
             return
         text = (
             f"{card_head('bolt', '⚡️', 'TIER 1 · BUDGET DROPS', 'TERMS')}\n"
@@ -458,7 +472,7 @@ async def cb_bcat(call: CallbackQuery) -> None:
 
     if tier == "good":
         if now - int(u["s2_terms_at"]) < 86400:
-            await _render_country_list(call.message, uid, 1, call=call)
+            await _render_country_list(call.message, uid, 1, call=call, explicit_tier=tier)
             return
         text = (
             f"{card_head('diamond', '💎', 'TIER 2 · VERIFIED', '24H SHIELD')}\n"
@@ -484,60 +498,75 @@ async def cb_bcat(call: CallbackQuery) -> None:
 async def cb_bcat_ok(call: CallbackQuery) -> None:
     uid = call.from_user.id
     tier = call.data.split(":")[1]
-    prefs = get_prefs(uid)
-    prefs["tier"] = tier
+    await _resolve_tier(uid, tier)
     conn = await db.get_db()
     col = "s1_terms_at" if tier == "cheap" else "s2_terms_at"
     await conn.execute(f"UPDATE users SET {col} = ? WHERE user_id = ?", (int(time.time()), uid))
     await conn.commit()
-    await _render_country_list(call.message, uid, 1, call=call)
+    await _render_country_list(call.message, uid, 1, call=call, explicit_tier=tier)
 
 
 @router.callback_query(F.data.startswith("cl:"))
 async def cb_country_page(call: CallbackQuery) -> None:
-    page = int(call.data.split(":")[1])
-    await _render_country_list(call.message, call.from_user.id, page, call=call)
+    parts = call.data.split(":")
+    page = int(parts[1])
+    explicit_tier = parts[2] if len(parts) > 2 else None
+    await _render_country_list(call.message, call.from_user.id, page, call=call, explicit_tier=explicit_tier)
 
 
-@router.callback_query(F.data == "browse_sort")
+@router.callback_query(F.data.startswith("browse_sort"))
 async def cb_browse_sort(call: CallbackQuery) -> None:
+    parts = call.data.split(":")
+    explicit_tier = parts[1] if len(parts) > 1 else None
+    tier = await _resolve_tier(call.from_user.id, explicit_tier)
     cur_sort = get_prefs(call.from_user.id)["sort"]
     text = f"{card_head('chart', '📊', 'SORT ORDER')}\n{DIVIDER}\nChoose country ordering:"
     opts = [("az", "A → Z"), ("price_asc", "Price: Low → High"), ("price_desc", "Price: High → Low")]
     rows = [
-        [btn(f"[✓] {lbl}" if cur_sort == code else lbl, cb=f"sort_set:{code}", style="primary", icon=ICONS["sort"])]
+        [btn(f"[✓] {lbl}" if cur_sort == code else lbl, cb=f"sort_set:{code}:{tier}", style="primary", icon=ICONS["sort"])]
         for code, lbl in opts
     ]
-    rows.append([btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])])
+    rows.append([btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])])
     await edit_and_answer(call, text, kb(rows))
 
 
 @router.callback_query(F.data.startswith("sort_set:"))
 async def cb_sort_set(call: CallbackQuery) -> None:
-    mode = call.data.split(":")[1]
+    parts = call.data.split(":")
+    mode = parts[1]
+    explicit_tier = parts[2] if len(parts) > 2 else None
     get_prefs(call.from_user.id)["sort"] = mode
-    await _render_country_list(call.message, call.from_user.id, 1, call=call, answer_text="Sort updated.")
+    await _render_country_list(call.message, call.from_user.id, 1, call=call, answer_text="Sort updated.", explicit_tier=explicit_tier)
 
 
-@router.callback_query(F.data == "srch:start:0")
+@router.callback_query(F.data.startswith("srch:start:"))
 async def cb_tg_search(call: CallbackQuery) -> None:
-    set_user_state(call.from_user.id, "tg_country_search", {})
+    raw_arg = call.data.split(":")[2]
+    explicit_tier = raw_arg if raw_arg in ("cheap", "good", "manual") else None
+    tier = await _resolve_tier(call.from_user.id, explicit_tier)
+    set_user_state(call.from_user.id, "tg_country_search", {"tier": tier})
     text = (
         f"{card_head('search', '🔎', 'FIND REGION')}\n{DIVIDER}\n"
         f"Type a country name, ISO code, or dial code:\n\n"
         f"<code>India</code>  ·  <code>IN</code>  ·  <code>+91</code>"
     )
-    await edit_and_answer(call, text, kb([[btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])]]))
+    await edit_and_answer(call, text, kb([[btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])]]))
 
 
-@router.callback_query(F.data == "browse_filters")
+@router.callback_query(F.data.startswith("browse_filters"))
 async def cb_browse_filters(call: CallbackQuery) -> None:
+    parts = call.data.split(":")
+    explicit_tier = parts[1] if len(parts) > 1 else None
+    await _resolve_tier(call.from_user.id, explicit_tier)
     await _show_filters(call.message, call.from_user.id, "", call=call)
 
 
 @router.callback_query(F.data.startswith("cy_filters:"))
 async def cb_cy_filters(call: CallbackQuery) -> None:
-    cc = call.data.split(":")[1]
+    parts = call.data.split(":")
+    cc = parts[1]
+    explicit_tier = parts[2] if len(parts) > 2 else None
+    await _resolve_tier(call.from_user.id, explicit_tier)
     await _show_filters(call.message, call.from_user.id, cc, call=call)
 
 
@@ -549,6 +578,7 @@ async def _show_filters(
     answer_text: Optional[str] = None,
 ) -> None:
     flt = get_prefs(user_id)["filters"]
+    tier = await _resolve_tier(user_id)
     is_default = all((v == "any" if k != "keyword" else not v) for k, v in flt.items())
     tag = "Default" if is_default else "Active"
     kw = esc(flt["keyword"]) if flt["keyword"] else "—"
@@ -586,7 +616,7 @@ async def _show_filters(
         f"</blockquote>\n"
         f"<i>Filters apply automatically across all tiers.</i>"
     )
-    back_cb = f"cy:{cc}:1" if cc else "cl:1"
+    back_cb = f"cy:{cc}:1:{tier}" if cc else f"cl:1:{tier}"
     rows = [
         [btn("Spam", cb=f"flt2:spam:{cc}", style="primary", icon=PACK_ICONS["alert"]), btn("Premium", cb=f"flt2:premium:{cc}", style="primary", icon=PACK_ICONS["star"])],
         [btn("Origin", cb=f"flt2:origin:{cc}", style="primary", icon=PACK_ICONS["tag"]), btn("Email", cb=f"flt2:email:{cc}", style="primary", icon=PACK_ICONS["mail"])],
@@ -677,7 +707,7 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
     if action == "origin":
         cc = parts[2] if len(parts) > 2 else ""
         cur = flt["origin"]
-        tier = prefs["tier"]
+        tier = await _resolve_tier(uid)
         if tier == "cheap":
             opts = [("phishing", "Phishing"), ("stealer", "Stealer"), ("resale", "Resale"), ("brute", "Brute"), ("any", "Any")]
         elif tier == "good":
@@ -731,13 +761,18 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("cy:"))
 async def cb_country_items(call: CallbackQuery) -> None:
-    _, cc, p_str = call.data.split(":")
-    await _render_country_items(call.message, call.from_user.id, cc, int(p_str), call=call)
+    parts = call.data.split(":")
+    cc, p_str = parts[1], parts[2]
+    explicit_tier = parts[3] if len(parts) > 3 else None
+    await _render_country_items(call.message, call.from_user.id, cc, int(p_str), call=call, explicit_tier=explicit_tier)
 
 
 @router.callback_query(F.data.startswith("ad:"))
 async def cb_account_detail(call: CallbackQuery) -> None:
-    _, item_id, cc, page_str = call.data.split(":")
+    parts = call.data.split(":")
+    item_id, cc, page_str = parts[1], parts[2], parts[3]
+    explicit_tier = parts[4] if len(parts) > 4 else None
+    tier = await _resolve_tier(call.from_user.id, explicit_tier)
     iso, cname, flag, dial = country_info(cc)
     curr = await db.get_user_currency(call.from_user.id)
 
@@ -772,10 +807,10 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             f"</blockquote>"
         )
         markup = kb([
-            [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
+            [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}:{tier}", style="success", icon=PACK_ICONS["check"])],
             [
-                btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}", style="primary", icon=PACK_ICONS["refresh"]),
-                btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
+                btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}:{tier}", style="primary", icon=PACK_ICONS["refresh"]),
+                btn("Region", cb=f"cy:{iso}:{page_str}:{tier}", style="success", icon=ICONS["back"]),
             ],
         ])
         await edit_and_answer(call, text, markup)
@@ -822,10 +857,10 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         f"</blockquote>"
     )
     markup = kb([
-        [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
+        [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}:{tier}", style="success", icon=PACK_ICONS["check"])],
         [
-            btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}", style="primary", icon=PACK_ICONS["refresh"]),
-            btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
+            btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}:{tier}", style="primary", icon=PACK_ICONS["refresh"]),
+            btn("Region", cb=f"cy:{iso}:{page_str}:{tier}", style="success", icon=ICONS["back"]),
         ],
     ])
     await edit_and_answer(call, text, markup)
@@ -862,7 +897,10 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
         return
 
     async with lock:
-        _, _, item_id, price_str = call.data.split(":")
+        parts = call.data.split(":")
+        item_id, price_str = parts[2], parts[3]
+        explicit_tier = parts[4] if len(parts) > 4 else None
+        tier = await _resolve_tier(uid, explicit_tier)
         u, curr = await asyncio.gather(db.get_user(uid), db.get_user_currency(uid))
         bal = float(u["balance"])
         expected_price = float(price_str)
@@ -881,11 +919,11 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 return
             price = float(r["price_inr"])
             if bal < price:
-                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1", curr=curr, call=call)
+                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1:manual", curr=curr, call=call)
                 return
             ok = await db.adjust_balance(uid, -price, "purchase", "tg_manual", item_id, add_spent=price)
             if not ok:
-                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1", curr=curr, call=call)
+                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1:manual", curr=curr, call=call)
                 return
             await conn.execute("UPDATE manual_accounts SET status = 'sold', buyer_id = ? WHERE id = ?", (uid, mid))
             sess_str = tg_sessions.extract_string_session(r["login_data"]) or ""
@@ -947,13 +985,13 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             await edit_and_answer(
                 call,
                 f"{pe('cross', '❌')} <b>{mbold('UNAVAILABLE')}</b>\n\n<i>{esc(e)}</i>",
-                kb([[btn("Browse Stock", cb="cl:1", style="primary", icon=ICONS["browse"]), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])]]),
+                kb([[btn("Browse Stock", cb=f"cl:1:{tier}", style="primary", icon=ICONS["browse"]), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])]]),
             )
             return
 
         price = it["price_inr"]
         if bal < price:
-            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1", curr=curr, call=call)
+            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1:{tier}", curr=curr, call=call)
             return
 
         await edit_and_answer(
@@ -965,9 +1003,9 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             None,
         )
 
-        ok = await db.adjust_balance(uid, -price, "purchase", f"tg_{get_prefs(uid)['tier']}", item_id, add_spent=price)
+        ok = await db.adjust_balance(uid, -price, "purchase", f"tg_{tier}", item_id, add_spent=price)
         if not ok:
-            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1", curr=curr)
+            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1:{tier}", curr=curr)
             return
 
         try:
@@ -989,8 +1027,8 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 f"{pe('info', '💡')} {tip}\n\n"
                 f"{pe('money', '💰')} <b>{fx.fmt_money(price, curr)}</b> refunded to your wallet.",
                 kb([[
-                    btn("Same Country", cb=f"cy:{it['country_code']}:1", style="primary", icon=flag_icon_id(it["flag"]) or None),
-                    btn("Back", cb="cl:1", style="success", icon=ICONS["back"]),
+                    btn("Same Country", cb=f"cy:{it['country_code']}:1:{tier}", style="primary", icon=flag_icon_id(it["flag"]) or None),
+                    btn("Back", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"]),
                 ]]),
             )
             return
@@ -1006,11 +1044,11 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             "session": bought.get("session") or "",
         })
 
-        tier_lbl = "API  ·  Server 1" if get_prefs(uid)["tier"] == "cheap" else "API  ·  Server 2"
+        tier_lbl = "API  ·  Server 1" if tier == "cheap" else "API  ·  Server 2"
         conn = await db.get_db()
         cur_o = await conn.execute(
             "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, meta_json, created_at) VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?)",
-            (uid, f"Telegram ({get_prefs(uid)['tier']})", it["country_code"], it["country_name"], item_id, price, delivery, meta, int(time.time())),
+            (uid, f"Telegram ({tier})", it["country_code"], it["country_name"], item_id, price, delivery, meta, int(time.time())),
         )
         oid = cur_o.lastrowid
         await conn.commit()
@@ -1139,9 +1177,11 @@ async def cb_order_session(call: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("bk:s:"))
 async def cb_bulk_start(call: CallbackQuery) -> None:
     uid = call.from_user.id
-    cc = call.data.split(":")[2]
+    parts = call.data.split(":")
+    cc = parts[2]
+    explicit_tier = parts[3] if len(parts) > 3 else None
+    tier = await _resolve_tier(uid, explicit_tier)
     prefs = get_prefs(uid)
-    tier = prefs["tier"]
     iso, cname, flag, _ = country_info(cc)
     u, curr = await asyncio.gather(db.get_user(uid), db.get_user_currency(uid))
     bal = float(u["balance"])
@@ -1152,7 +1192,7 @@ async def cb_bulk_start(call: CallbackQuery) -> None:
         "manual": "ꜱᴇʀᴠᴇʀ 3  ·  ᴍᴀɴᴜᴀʟʟʏ ᴀᴅᴅᴇᴅ",
     }.get(tier, "ꜱᴇʀᴠᴇʀ 2  ·  ɢᴏᴏᴅ ǫᴜᴀʟɪᴛʏ")
 
-    set_user_state(uid, "tg_bulk_qty", {"cc": iso})
+    set_user_state(uid, "tg_bulk_qty", {"cc": iso, "tier": tier})
     text = (
         f"{pe('box', '📦')} <b>{mbold('BULK BUY')}</b>\n"
         f"<i>{tier_title}</i>\n"
@@ -1165,7 +1205,7 @@ async def cb_bulk_start(call: CallbackQuery) -> None:
     )
     markup = kb([
         [btn("3", cb="bk:q:3", style="danger"), btn("7", cb="bk:q:7", style="danger"), btn("15", cb="bk:q:15", style="danger")],
-        [btn("Back", cb=f"bk:x:{iso}", style="success", icon=ICONS["back"])],
+        [btn("Back", cb=f"bk:x:{iso}:{tier}", style="success", icon=ICONS["back"])],
     ])
     await edit_and_answer(call, text, markup)
 
@@ -1173,14 +1213,16 @@ async def cb_bulk_start(call: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("bk:x:"))
 async def cb_bulk_back(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
-    cc = call.data.split(":")[2]
-    await _render_country_items(call.message, call.from_user.id, cc, 1, call=call)
+    parts = call.data.split(":")
+    cc = parts[2]
+    explicit_tier = parts[3] if len(parts) > 3 else None
+    await _render_country_items(call.message, call.from_user.id, cc, 1, call=call, explicit_tier=explicit_tier)
 
 
-async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qty: int, edit: bool) -> None:
+async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qty: int, edit: bool, explicit_tier: Optional[str] = None) -> None:
     clear_user_state(user_id)
+    tier = await _resolve_tier(user_id, explicit_tier)
     prefs = get_prefs(user_id)
-    tier = prefs["tier"]
     iso, cname, flag, dial = country_info(cc)
     u, curr = await asyncio.gather(db.get_user(user_id), db.get_user_currency(user_id))
     bal = float(u["balance"])
@@ -1194,20 +1236,20 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         rows = await cur.fetchall()
         if len(rows) < qty:
             msg_txt = f"{pe('cross', '❌')} Only {len(rows)} account(s) available in {pe_flag(flag)} {esc(cname)}."
-            markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
+            markup = kb([[btn("Back", cb=f"cy:{iso}:1:{tier}", style="success", icon=ICONS["back"])]])
             await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
             return
         total = sum(float(r["price_inr"]) for r in rows)
         if bal < total:
             await (
-                _show_insufficient_balance(target, total, bal, f"cy:{iso}:1", curr=curr)
+                _show_insufficient_balance(target, total, bal, f"cy:{iso}:1:{tier}", curr=curr)
                 if edit else
                 safe_send(
                     target,
                     f"{pe('alert', '❗️')} <b>{mbold('INSUFFICIENT BALANCE')}</b>\n\n"
                     f"<code>Insufficient balance. Need {fx.fmt_money(total, curr)}, have {fx.fmt_money(bal, curr)}.</code>\n\n"
                     f"<blockquote>{pe('money', '💰')} Please top up your wallet to continue.</blockquote>",
-                    kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]]),
+                    kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Back", cb=f"cy:{iso}:1:{tier}", style="success", icon=ICONS["back"])]]),
                 )
             )
             return
@@ -1252,20 +1294,20 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         items = res["items"][:qty]
         if len(items) < qty:
             msg_txt = f"{pe('cross', '❌')} Only {len(items)} account(s) available right now for {pe_flag(flag)} {esc(cname)}."
-            markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
+            markup = kb([[btn("Back", cb=f"cy:{iso}:1:{tier}", style="success", icon=ICONS["back"])]])
             await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
             return
         total_est = sum(i["price_inr"] for i in items)
         if bal < total_est:
             await (
-                _show_insufficient_balance(target, total_est, bal, f"cy:{iso}:1", curr=curr)
+                _show_insufficient_balance(target, total_est, bal, f"cy:{iso}:1:{tier}", curr=curr)
                 if edit else
                 safe_send(
                     target,
                     f"{pe('alert', '❗️')} <b>{mbold('INSUFFICIENT BALANCE')}</b>\n\n"
                     f"<code>Insufficient balance. Need {fx.fmt_money(total_est, curr)}, have {fx.fmt_money(bal, curr)}.</code>\n\n"
                     f"<blockquote>{pe('money', '💰')} Please top up your wallet to continue.</blockquote>",
-                    kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]]),
+                    kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Back", cb=f"cy:{iso}:1:{tier}", style="success", icon=ICONS["back"])]]),
                 )
             )
             return
@@ -1285,7 +1327,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
 
         if not bought_lines:
             msg_txt = f"{pe('cross', '❌')} Could not complete bulk purchase. All funds safe."
-            markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
+            markup = kb([[btn("Back", cb=f"cy:{iso}:1:{tier}", style="success", icon=ICONS["back"])]])
             await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
             return
 
@@ -1320,7 +1362,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         await (safe_edit(target, out_txt, markup) if edit else safe_send(target, out_txt, markup))
     except Exception as e:
         msg_txt = f"{pe('warning', '⚠️')} Bulk buy error: <code>{esc(e)}</code>"
-        markup = kb([[btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]])
+        markup = kb([[btn("Back", cb=f"cy:{iso}:1:{tier}", style="success", icon=ICONS["back"])]])
         await (safe_edit(target, msg_txt, markup) if edit else safe_send(target, msg_txt, markup))
 
 
@@ -1331,7 +1373,8 @@ async def cb_bulk_qty(call: CallbackQuery, bot: Bot) -> None:
     from handlers.state import get_user_state
     st = get_user_state(uid)
     cc = st["data"].get("cc", "IN") if st else "IN"
-    await _execute_bulk_buy(call.message, bot, uid, cc, qty, edit=True)
+    b_tier = st["data"].get("tier") if st else None
+    await _execute_bulk_buy(call.message, bot, uid, cc, qty, edit=True, explicit_tier=b_tier)
     await call.answer()
 
 
@@ -1341,9 +1384,10 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
     raw = (message.text or "").strip()
 
     if mode == "tg_country_search":
+        explicit_tier = state["data"].get("tier")
         clear_user_state(uid)
+        tier = await _resolve_tier(uid, explicit_tier)
         prefs = get_prefs(uid)
-        tier = prefs["tier"]
         try:
             countries = await (_fetch_manual_countries(prefs["filters"]) if tier == "manual" else cheap_api.fetch_countries(tier, prefs["filters"], prefs["sort"]))
         except Exception as e:
@@ -1354,7 +1398,7 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
             await safe_send(
                 message,
                 f"No countries matched <code>{esc(raw)}</code>.",
-                kb([[btn("Try Again", cb="srch:start:0", style="primary", icon=ICONS["search"]), btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]),
+                kb([[btn("Try Again", cb=f"srch:start:{tier}", style="primary", icon=ICONS["search"]), btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]),
             )
             return True
         rows = []
@@ -1364,20 +1408,21 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
             for c in shown[i:i + 2]:
                 f_eid = flag_icon_id(c["flag"])
                 lbl = f"{c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}"
-                row.append(btn(lbl, cb=f"cy:{c['code']}:1", style="primary", icon=f_eid or None))
+                row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
             rows.append(row)
-        rows.append([btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])])
+        rows.append([btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])])
         await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:", kb(rows))
         return True
 
     if mode == "tg_filter_kw":
         cc = state["data"].get("cc", "")
         clear_user_state(uid)
+        tier = await _resolve_tier(uid)
         get_prefs(uid)["filters"]["keyword"] = "" if raw == "-" else raw
         await safe_send(
             message,
             f"{pe('check', '✅')} Keyword filter updated to: <code>{esc(get_prefs(uid)['filters']['keyword'] or 'None')}</code>",
-            kb([[btn("Back to Browse", cb=f"cy:{cc}:1" if cc else "cl:1", style="success", icon=ICONS["back"])]]),
+            kb([[btn("Back to Browse", cb=f"cy:{cc}:1:{tier}" if cc else f"cl:1:{tier}", style="success", icon=ICONS["back"])]]),
         )
         return True
 
@@ -1386,7 +1431,8 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
             await safe_send(message, f"{pe('cross', '❌')} Please enter a number between <b>1</b> and <b>15</b>.")
             return True
         cc = state["data"].get("cc", "IN")
-        await _execute_bulk_buy(message, bot, uid, cc, int(raw), edit=False)
+        b_tier = state["data"].get("tier")
+        await _execute_bulk_buy(message, bot, uid, cc, int(raw), edit=False, explicit_tier=b_tier)
         return True
 
     return False
