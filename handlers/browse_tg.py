@@ -687,7 +687,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         price = float(r["price_inr"])
         uploaded_dt = datetime.fromtimestamp(int(r["created_at"]), tz=timezone.utc).strftime("%d %b %Y")
         text = (
-            f"<b>{mbold('ACCOUNT DETAILS')}</b>\n\n"
+            f"{pe('user', '👤')} <b>{mbold('ACCOUNT DETAILS')}</b>\n\n"
             f"{DIVIDER}\n"
             f"Country     :  {pe_flag(flag)} {esc(cname)} ({iso}{dial})\n"
             f"Price       :  <b>₹{price:.2f}</b>\n"
@@ -696,7 +696,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             f"Uploaded    :  {uploaded_dt} ({_age_str_ts(int(r['created_at']))})\n"
             f"Last Seen   :  {esc(r['last_seen'])}\n"
             f"{DIVIDER}\n"
-            f"Premium     :  {'Yes' if r['premium'] else 'No'}\n"
+            f"Premium     :  {pe('star', '⭐️') + ' ' if r['premium'] else ''}{'Yes' if r['premium'] else 'No'}\n"
             f"Groups/Ch   :  {r['channels_count']} Ch | {r['groups_count']} Grp | {r['admin_count']} Adm\n"
             f"Spam        :  {'Yes' if r['spam'] else 'No'}\n"
             f"2FA         :  {'Yes' if r['twofa'] else 'No'}\n"
@@ -815,7 +815,15 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 return
             await conn.execute("UPDATE manual_accounts SET status = 'sold', buyer_id = ? WHERE id = ?", (uid, mid))
             sess_str = tg_sessions.extract_string_session(r["login_data"]) or ""
-            m_meta = json.dumps({"session": sess_str}) if sess_str else ""
+            phone_m = ""
+            pw_m = "None"
+            for ln in (r["login_data"] or "").splitlines():
+                if ln.lower().startswith("phone:"):
+                    phone_m = ln.split(":", 1)[1].strip()
+                elif ln.lower().startswith("2fa"):
+                    pw_m = ln.split(":", 1)[1].strip()
+            m_meta = json.dumps({"session": sess_str, "phone": phone_m, "password": pw_m}) if sess_str else ""
+            display_creds = f"Phone: {phone_m}\n2FA Password: {pw_m}" if (sess_str and phone_m) else r["login_data"]
             cur_o = await conn.execute(
                 "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, meta_json, created_at) VALUES (?, 'Telegram (Server 3)', ?, ?, ?, ?, 'completed', ?, ?, ?)",
                 (uid, r["country_code"], r["country_name"], item_id, price, r["login_data"], m_meta, int(time.time())),
@@ -828,7 +836,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 order_label=str(oid),
                 server_label="Server 3",
                 country_label=f"{r['country_name']} ({r['country_code']}{r['dial_code']})",
-                phone_raw=r["login_data"],
+                phone_raw=phone_m or r["login_data"],
                 amount_inr=price,
                 buyer_id=uid,
                 is_whatsapp=False,
@@ -842,11 +850,14 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 f"Price     :  <b>₹{price:.2f}</b>\n"
                 f"{DIVIDER}\n"
                 f"<b>Account Credentials / Login Data:</b>\n"
-                f"<code>{esc(r['login_data'])}</code>"
+                f"<code>{esc(display_creds)}</code>"
             )
             m_rows = []
             if sess_str:
-                m_rows.append([btn("Get OTP Code", cb=f"ord:otp:{oid}", style="success", icon=PACK_ICONS["bolt"])])
+                m_rows.append([
+                    btn("Get OTP Code", cb=f"ord:otp:{oid}", style="success", icon=PACK_ICONS["bolt"]),
+                    btn("Download Session", cb=f"ord:sess:{oid}", style="primary", icon=PACK_ICONS["folder"]),
+                ])
             m_rows.append([
                 btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
                 btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"]),
@@ -1033,11 +1044,16 @@ async def cb_order_session(call: CallbackQuery) -> None:
         return
     meta = json.loads(o["meta_json"] or "{}")
     sup_oid = meta.get("supplier_order_id")
-    if not sup_oid:
+    sess_str = meta.get("session") or tg_sessions.extract_string_session(o["delivery_data"] or "")
+    if not sup_oid and not sess_str:
         await call.answer("No session file for this order.", show_alert=True)
         return
     try:
-        raw_bytes, fname = await cheap_api.download_order_session(sup_oid)
+        if sup_oid:
+            raw_bytes, fname = await cheap_api.download_order_session(sup_oid)
+        else:
+            raw_bytes = sess_str.encode("utf-8")
+            fname = f"order_{oid}_string_session.txt"
         await call.message.answer_document(
             BufferedInputFile(raw_bytes, filename=fname),
             caption=f"{pe('folder', '📁')} Session file for Order <code>#{oid}</code>",

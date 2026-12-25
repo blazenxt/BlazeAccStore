@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, Message
 import db
 from handlers.state import clear_user_state, set_user_state
 from services import cheap_api, tg_sessions
-from services.countries import country_info
+from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, esc, get_use_icons, kb, mbold, pe, safe_edit, safe_send, set_use_icons
 
@@ -95,6 +95,7 @@ async def cmd_admin(message: Message) -> None:
     if not await db.is_admin(message.from_user.id):
         return
     clear_user_state(message.from_user.id)
+    await tg_sessions.cancel_phone_login(message.from_user.id)
     await _render_admin_home(message, edit=False)
 
 
@@ -104,6 +105,7 @@ async def cb_admin_home(call: CallbackQuery) -> None:
         await call.answer("Unauthorized", show_alert=True)
         return
     clear_user_state(call.from_user.id)
+    await tg_sessions.cancel_phone_login(call.from_user.id)
     await _render_admin_home(call.message, edit=True)
     await call.answer()
 
@@ -299,13 +301,18 @@ async def cb_adm_ban(call: CallbackQuery) -> None:
 async def cb_adm_stock(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
+    clear_user_state(call.from_user.id)
+    await tg_sessions.cancel_phone_login(call.from_user.id)
     conn = await db.get_db()
     cur = await conn.execute(
         "SELECT id, country_code, price_inr, origin FROM manual_accounts WHERE status = 'available' ORDER BY id DESC LIMIT 10"
     )
     rows = await cur.fetchall()
     lines = [f"{pe('box', '📦')} <b>{mbold('TELEGRAM STOCK')}</b>", DIVIDER]
-    btns = [[btn("Add Account(s)", cb="adm:stock_add", style="success", icon=PACK_ICONS["plus"])]]
+    btns = [[
+        btn("Login via Phone", cb="adm:stock_login", style="success", icon=PACK_ICONS["phone"]),
+        btn("Bulk Text Add", cb="adm:stock_add", style="primary", icon=PACK_ICONS["doc"]),
+    ]]
     if not rows:
         lines.append("No accounts in stock.")
     else:
@@ -315,6 +322,39 @@ async def cb_adm_stock(call: CallbackQuery) -> None:
     btns.append([btn("Back", cb="adm:home", style="success", icon=ICONS["back"])])
     await safe_edit(call.message, "\n".join(lines), kb(btns))
     await call.answer()
+
+
+@router.callback_query(F.data == "adm:stock_login")
+async def cb_adm_stock_login(call: CallbackQuery) -> None:
+    if not await db.is_admin(call.from_user.id):
+        return
+    await tg_sessions.cancel_phone_login(call.from_user.id)
+    set_user_state(call.from_user.id, "adm_login_phone", {})
+    await safe_edit(
+        call.message,
+        f"{pe('phone', '📱')} <b>{mbold('LOGIN ACCOUNT VIA PHONE')}</b>\n{DIVIDER}\n"
+        f"Send the Telegram account's <b>phone number</b> with country code:\n\n"
+        f"Example: <code>+919876543210</code>",
+        kb([[btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"])]]),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data == "adm:stock_resend")
+async def cb_adm_stock_resend(call: CallbackQuery) -> None:
+    if not await db.is_admin(call.from_user.id):
+        return
+    res = await tg_sessions.resend_phone_otp(call.from_user.id)
+    await call.answer(res.get("message") or f"OTP resent to {res.get('phone')}", show_alert=True)
+
+
+@router.callback_query(F.data == "adm:stock_cancel")
+async def cb_adm_stock_cancel(call: CallbackQuery) -> None:
+    if not await db.is_admin(call.from_user.id):
+        return
+    clear_user_state(call.from_user.id)
+    await tg_sessions.cancel_phone_login(call.from_user.id)
+    await cb_adm_stock(call)
 
 
 @router.callback_query(F.data == "adm:stock_add")
@@ -506,6 +546,170 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         ok = await db.adjust_balance(tuid, delta, "admin_credit" if op == "add" else "admin_debit", "admin", str(uid))
         await safe_send(message, f"{pe('check', '✅')} Balance updated!" if ok else f"{pe('cross', '❌')} Failed (insufficient balance).")
         await _show_admin_user_card(message, tuid, edit=False)
+        return True
+
+    if mode == "adm_login_phone":
+        wait_msg = await safe_send(message, f"{pe('clock', '⏳')} Sending OTP request to Telegram...", None)
+        res = await tg_sessions.start_phone_login(uid, raw)
+        if not res.get("ok"):
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} {esc(res.get('message', 'Failed to send OTP.'))}\n\nTry sending the number again:",
+                kb([[btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"])]]),
+            )
+            return True
+        set_user_state(uid, "adm_login_otp", {"phone": res["phone"]})
+        await safe_send(
+            message,
+            f"{pe('bolt', '⚡️')} <b>{mbold('ENTER OTP CODE')}</b>\n{DIVIDER}\n"
+            f"OTP requested for <code>{esc(res['phone'])}</code>.\n\n"
+            f"Send the <b>5-digit login code</b> you received:",
+            kb([[
+                btn("Resend OTP", cb="adm:stock_resend", style="primary", icon=PACK_ICONS["refresh"]),
+                btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"]),
+            ]]),
+        )
+        if wait_msg:
+            try:
+                await wait_msg.delete()
+            except Exception:
+                pass
+        return True
+
+    if mode == "adm_login_otp":
+        res = await tg_sessions.submit_phone_otp(uid, raw)
+        st = res.get("status")
+        if st == "invalid_code":
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} {esc(res.get('message'))}",
+                kb([[
+                    btn("Resend OTP", cb="adm:stock_resend", style="primary", icon=PACK_ICONS["refresh"]),
+                    btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"]),
+                ]]),
+            )
+            return True
+        if st == "2fa_required":
+            set_user_state(uid, "adm_login_2fa", state["data"])
+            await safe_send(
+                message,
+                f"{pe('lock', '🔒')} <b>{mbold('2FA PASSWORD REQUIRED')}</b>\n{DIVIDER}\n"
+                f"This account has Two-Step Verification enabled.\n\n"
+                f"Send the <b>2FA password</b>:",
+                kb([[btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"])]]),
+            )
+            return True
+        if st != "ok":
+            clear_user_state(uid)
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} Login failed: {esc(res.get('message', 'Unknown error'))}",
+                kb([[
+                    btn("Try Again", cb="adm:stock_login", style="primary", icon=PACK_ICONS["phone"]),
+                    btn("Back", cb="adm:stock", style="success", icon=ICONS["back"]),
+                ]]),
+            )
+            return True
+        iso, cname, flag, dial = detect_country_by_phone(res["phone"])
+        set_user_state(uid, "adm_login_price", {**res, "iso": iso, "cname": cname, "flag": flag, "dial": dial})
+        await safe_send(
+            message,
+            f"{pe('check', '✅')} <b>{mbold('LOGIN SUCCESSFUL')}</b>\n{DIVIDER}\n"
+            f"Country   : {esc(flag)} {esc(cname)} ({iso}{dial})\n"
+            f"Phone     : <code>{esc(res['phone'])}</code>\n"
+            f"Premium   : {'Yes' if res['premium'] else 'No'}\n"
+            f"2FA       : {'Yes' if res['twofa'] else 'No'}\n"
+            f"Groups/Ch : {res['channels']} Ch | {res['groups']} Grp | {res['admin']} Adm\n{DIVIDER}\n"
+            f"Send the <b>Price (INR)</b> to list on Server 3 (or <code>Price | Origin</code>, e.g. <code>45 | Self Reg</code>):",
+            kb([[btn("Cancel", cb="adm:stock", style="danger", icon=PACK_ICONS["cross"])]]),
+        )
+        return True
+
+    if mode == "adm_login_2fa":
+        res = await tg_sessions.submit_phone_2fa(uid, raw)
+        st = res.get("status")
+        if st == "invalid_2fa":
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} {esc(res.get('message'))}",
+                kb([[btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"])]]),
+            )
+            return True
+        if st != "ok":
+            clear_user_state(uid)
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} Login failed: {esc(res.get('message', 'Unknown error'))}",
+                kb([[
+                    btn("Try Again", cb="adm:stock_login", style="primary", icon=PACK_ICONS["phone"]),
+                    btn("Back", cb="adm:stock", style="success", icon=ICONS["back"]),
+                ]]),
+            )
+            return True
+        iso, cname, flag, dial = detect_country_by_phone(res["phone"])
+        set_user_state(uid, "adm_login_price", {**res, "iso": iso, "cname": cname, "flag": flag, "dial": dial})
+        await safe_send(
+            message,
+            f"{pe('check', '✅')} <b>{mbold('LOGIN SUCCESSFUL')}</b>\n{DIVIDER}\n"
+            f"Country   : {esc(flag)} {esc(cname)} ({iso}{dial})\n"
+            f"Phone     : <code>{esc(res['phone'])}</code>\n"
+            f"Premium   : {'Yes' if res['premium'] else 'No'}\n"
+            f"2FA       : Yes\n"
+            f"Groups/Ch : {res['channels']} Ch | {res['groups']} Grp | {res['admin']} Adm\n{DIVIDER}\n"
+            f"Send the <b>Price (INR)</b> to list on Server 3 (or <code>Price | Origin</code>, e.g. <code>45 | Self Reg</code>):",
+            kb([[btn("Cancel", cb="adm:stock", style="danger", icon=PACK_ICONS["cross"])]]),
+        )
+        return True
+
+    if mode == "adm_login_price":
+        parts = [p.strip() for p in raw.split("|", 1)]
+        try:
+            price = round(float(parts[0].replace("₹", "").strip()), 2)
+            assert price > 0
+        except Exception:
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} Enter a valid positive price in INR (e.g. <code>45</code>).",
+                kb([[btn("Cancel", cb="adm:stock", style="danger", icon=PACK_ICONS["cross"])]]),
+            )
+            return True
+        origin = parts[1] if len(parts) > 1 and parts[1] else "Manual"
+        d = state["data"]
+        clear_user_state(uid)
+        pw_lbl = d.get("password") or "None"
+        login_data = f"Phone: {d['phone']}\n2FA Password: {pw_lbl}\nSession: {d['session']}"
+        conn = await db.get_db()
+        cur_m = await conn.execute(
+            "INSERT INTO manual_accounts(country_code, country_name, flag, dial_code, price_inr, origin, login_data, premium, twofa, groups_count, channels_count, admin_count, last_seen, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Just now', ?)",
+            (
+                d["iso"],
+                d["cname"],
+                d["flag"],
+                d["dial"],
+                price,
+                origin,
+                login_data,
+                1 if d.get("premium") else 0,
+                1 if d.get("twofa") else 0,
+                int(d.get("groups") or 0),
+                int(d.get("channels") or 0),
+                int(d.get("admin") or 0),
+                int(time.time()),
+            ),
+        )
+        mid = cur_m.lastrowid
+        await conn.commit()
+        await safe_send(
+            message,
+            f"{pe('check', '✅')} <b>Account #{mid} Added to Server 3!</b>\n"
+            f"Country : {esc(d['flag'])} {esc(d['cname'])}\n"
+            f"Phone   : <code>{esc(d['phone'])}</code>\n"
+            f"Price   : <b>₹{price:.2f}</b>  |  Origin: {esc(origin)}",
+            kb([[
+                btn("Login Another", cb="adm:stock_login", style="success", icon=PACK_ICONS["phone"]),
+                btn("View Stock", cb="adm:stock", style="primary", icon=ICONS["orders"]),
+            ]]),
+        )
         return True
 
     if mode == "adm_stock_add":

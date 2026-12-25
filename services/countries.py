@@ -325,3 +325,18 @@ def matches_country_query(code_or_slug: str, query: str) -> bool:
         or q in code_or_slug.lower()
         or (dial and q_digits == dial.lstrip("+"))
     )
+
+
+def detect_country_by_phone(phone: str) -> tuple[str, str, str, str]:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    best: tuple[int, str] | None = None
+    # Deterministic tie-breakers for shared country calling codes
+    preferred = {"1": "US", "7": "RU", "44": "GB", "61": "AU"}
+    for iso, (_, _, dial) in COUNTRIES.items():
+        d = dial.lstrip("+")
+        if d and digits.startswith(d):
+            if best is None or len(d) > best[0]:
+                best = (len(d), preferred.get(d, iso))
+    if best:
+        return country_info(best[1])
+    return "UN", "Unknown", "🌐", ""

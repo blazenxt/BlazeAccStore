@@ -211,13 +211,11 @@ async def cb_order_view(call: CallbackQuery) -> None:
     )
     meta = json.loads(o["meta_json"] or "{}")
     rows = []
-    if meta.get("supplier_order_id"):
+    if meta.get("supplier_order_id") or meta.get("session"):
         rows.append([
             btn("Get OTP Code", cb=f"ord:otp:{o['id']}", style="success", icon=PACK_ICONS["bolt"]),
             btn("Download Session", cb=f"ord:sess:{o['id']}", style="primary", icon=PACK_ICONS["folder"]),
         ])
-    elif meta.get("session"):
-        rows.append([btn("Get OTP Code", cb=f"ord:otp:{o['id']}", style="success", icon=PACK_ICONS["bolt"])])
     rows.append([btn("Back", cb=f"ord:list:0:{page}", style="success", icon=ICONS["back"])])
     await safe_edit(call.message, text, kb(rows))
     await call.answer()
