@@ -39,6 +39,7 @@ DEFAULT_SETTINGS = {
     "binance_min": "10",
     "tg_api_credentials": os.getenv("TG_API_CREDENTIALS", ""),
     "use_button_icons": "1",
+    "webapp_url": os.getenv("WEBAPP_URL", ""),
 }
 
 DEFAULT_FSUB_CHANNELS = [
