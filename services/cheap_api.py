@@ -356,6 +356,7 @@ async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, An
         "spam_state": str(it.get("spam_state") or ""),
         "twofa": bool(it.get("two_fa")),
         "has_email": bool(it.get("email_linked")),
+        "active_sessions": int(it["active_sessions"]) if it.get("active_sessions") is not None else None,
     }, soft_ttl=10, hard_ttl=30)
 
 
