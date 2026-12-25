@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from aiogram import Bot
 
 import db
-from ui import DIVIDER, btn, esc, kb, mbold, pe, scaps
+from ui import DIVIDER, btn, card_head, esc, kb, mbold, pe, spec
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -42,26 +42,24 @@ async def post_sale_log(
         return
     try:
         me = await bot.get_me()
-        subtitle = "new whatsapp number sold" if is_whatsapp else "new account sold"
+        store_name = await db.get_setting("store_name", "BLAZE")
         masked_num = mask_phone(phone_raw)
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
 
         text = (
-            f"{pe('rocket', '🚀')} <b>{mbold('SALE COMPLETED')}</b>\n"
-            f"<i>{scaps(subtitle)}</i>\n"
+            f"{card_head('rocket', '🚀', f'{store_name} SALE ALERT', f'#{order_label}')}\n"
             f"{DIVIDER}\n"
             f"<blockquote>"
-            f"Order    :  <code>#{esc(order_label)}</code>\n"
-            f"Server   :  {esc(server_label)}\n"
-            f"Country  :  {esc(country_label)}\n"
-            f"Number   :  <code>{esc(masked_num)}</code>\n"
-            f"Amount   :  ₹{amount_inr:.2f}"
+            f"{spec('Tier', esc(server_label))}\n"
+            f"{spec('Region', esc(country_label))}\n"
+            f"{spec('Number', f'<code>{esc(masked_num)}</code>')}\n"
+            f"{spec('Paid', f'<b>₹{amount_inr:.2f}</b>')}\n"
+            f"{spec('Buyer', f'<code>{esc(masked_buyer)}</code>')}"
             f"</blockquote>\n"
-            f"Buyer  ·  <code>{esc(masked_buyer)}</code>\n"
-            f"{pe('clock', '⏱')} Time   ·  {now_ist}"
+            f"{pe('clock', '⏱')} {now_ist}"
         )
-        markup = kb([[btn("Buy Now", url=f"https://t.me/{me.username}?start=browse", style="primary")]])
+        markup = kb([[btn("Open Store", url=f"https://t.me/{me.username}?start=browse", style="success")]])
         await bot.send_message(int(logs_id), text, reply_markup=markup, parse_mode="HTML")
     except Exception:
         pass

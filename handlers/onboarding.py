@@ -7,7 +7,7 @@ from aiogram.types import CallbackQuery, Message
 
 import db
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, btn, esc, kb, mbold, pe, safe_edit, safe_send, scaps
+from ui import DIVIDER, btn, card_head, esc, kb, mbold, pe, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -30,10 +30,10 @@ def _build_captcha_view(user_id: int) -> tuple[str, object]:
     random.shuffle(opts)
 
     text = (
-        f"{pe('lock', '🔒')} <b>{mbold('SECURITY CHECK')}</b>\n\n"
-        f"Solve the problem to continue:\n\n"
-        f"<b>{a}  +  {b}  =  ?</b>\n\n"
-        f"<blockquote>{pe('clock', '⏱')} Attempts remaining  :  2</blockquote>"
+        f"{card_head('lock', '🔒', 'HUMAN VERIFICATION')}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>Quick check — solve:  <b>{a} + {b} = ?</b></blockquote>\n"
+        f"{pe('clock', '⏱')} Attempts remaining  ›  <b>2</b>"
     )
     markup = kb([
         [btn(str(opts[0][0]), cb=opts[0][1], style="primary"), btn(str(opts[1][0]), cb=opts[1][1], style="primary")],
@@ -59,40 +59,34 @@ async def check_fsub_missing(bot: Bot, user_id: int) -> list:
 
 
 def build_fsub_view(channels: list) -> tuple[str, object]:
-    lines = "\n".join(f"  {idx}.  {esc(ch['title'])}" for idx, ch in enumerate(channels, 1))
+    lines = "\n".join(f"▸ <b>{esc(ch['title'])}</b>" for ch in channels)
     text = (
-        f"{pe('megaphone', '📣')} <b>{mbold('CHANNEL SUBSCRIPTION REQUIRED')}</b>\n\n"
-        f"You must join the following channels to use this bot:\n\n"
-        f"{lines}\n\n"
-        f"<blockquote>{pe('check', '✅')} After joining all channels, tap the button below to verify.</blockquote>"
+        f"{card_head('bell', '🔔', 'UNLOCK BLAZE')}\n"
+        f"{DIVIDER}\n"
+        f"Join our channels below to unlock the store:\n\n"
+        f"<blockquote>{lines}</blockquote>\n"
+        f"{pe('check', '✅')} Tap <b>Verify & Enter</b> once joined."
     )
-    rows = [[btn(f"Join  {ch['title']}", url=ch["invite_link"], style="primary", icon=PACK_ICONS["megaphone"])] for ch in channels]
-    rows.append([btn("Verify Membership", cb="fsub:check", style="success", icon=PACK_ICONS["check"])])
+    rows = [[btn(f"Join {ch['title']}", url=ch["invite_link"], style="primary", icon=PACK_ICONS["megaphone"])] for ch in channels]
+    rows.append([btn("Verify & Enter", cb="fsub:check", style="success", icon=PACK_ICONS["check"])])
     return text, kb(rows)
 
 
 async def build_tos_view() -> tuple[str, object]:
     founder = await db.get_setting("founder_username", "Zucms")
     text = (
-        f"{pe('alert', '❗️')} <b>{mbold('TERMS OF SERVICE')}</b>\n"
-        f"<i>{scaps('please read carefully before you continue')}</i>\n"
-        f"{DIVIDER}\n\n"
-        f"<b>{mbold('NO REFUNDS')}</b>\n"
-        f"All sales are final. No refunds after account credentials or codes are delivered.\n\n"
-        f"<b>{mbold('SUB-₹14 RULE')}</b>\n"
-        f"Accounts priced below ₹14 carry no warranty for login failures or missing codes.\n\n"
-        f"<b>{mbold('NO RE-LOGINS')}</b>\n"
-        f"Sessions are permanently closed after purchase. One login only.\n\n"
-        f"<b>{mbold('NO LONGEVITY GUARANTEE')}</b>\n"
-        f"We do not guarantee account lifespan, 2FA status or spam block status.\n\n"
-        f"<b>{mbold('LIABILITY')}</b>\n"
-        f"Use at your own risk. We are not responsible for loss of funds or accounts.\n\n"
+        f"{card_head('warning', '⚠️', 'STORE POLICY', 'READ FIRST')}\n"
         f"{DIVIDER}\n"
-        f"<blockquote>By tapping I Accept you confirm that you have read and agree to all of the above.</blockquote>\n"
-        f"<i>@{esc(founder)}  ·  Founder</i>"
+        f"<blockquote>"
+        f"1. <b>{mbold('NO REFUNDS')}</b> — All sales are final after delivery.\n"
+        f"2. <b>{mbold('SUB-₹14 RULE')}</b> — Budget accounts under ₹14 carry no warranty.\n"
+        f"3. <b>{mbold('ONE LOGIN')}</b> — Sessions close permanently upon delivery.\n"
+        f"4. <b>{mbold('LIABILITY')}</b> — Lifespan and spam status are buyer responsibility."
+        f"</blockquote>\n"
+        f"<i>By tapping Accept & Enter you agree to all rules above.</i>  ·  @{esc(founder)}"
     )
     markup = kb([
-        [btn("I Accept and Continue", cb="terms:accept", style="success", icon=PACK_ICONS["check"])],
+        [btn("Accept & Enter", cb="terms:accept", style="success", icon=PACK_ICONS["check"])],
         [btn("Decline", cb="terms:decline", style="danger", icon=PACK_ICONS["cross"])],
     ])
     return text, markup

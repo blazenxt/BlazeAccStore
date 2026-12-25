@@ -9,7 +9,7 @@ from services.premium_emojis import PACK_ICONS, flag_icon_id
 
 logger = logging.getLogger(__name__)
 
-DIVIDER = "━━━━━━━━━━━━━━━━━━━━"
+DIVIDER = "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"
 
 # Custom emoji IDs observed on @NobelotsAccStoreBot buttons
 ICONS = {
@@ -90,6 +90,15 @@ def scaps(text: str) -> str:
 
 def esc(text: str) -> str:
     return html.escape(str(text or ""), quote=False)
+
+
+def spec(label: str, value: str) -> str:
+    return f"▸ <b>{label}</b>  ›  {value}"
+
+
+def card_head(emoji_key: str, fallback: str, title: str, tag: str = "") -> str:
+    badge = f"  ·  <code>{esc(tag)}</code>" if tag else ""
+    return f"{pe(emoji_key, fallback)} <b>{mbold(title)}</b>{badge}"
 
 
 def btn(

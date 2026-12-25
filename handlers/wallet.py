@@ -8,7 +8,7 @@ from config import OWNER_ID
 from handlers.state import clear_user_state, get_user_state, set_user_state
 from services.payments import build_upi_qr, create_ccpayment_invoice
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, esc, kb, mbold, pe, safe_edit, safe_send, scaps
+from ui import DIVIDER, ICONS, btn, card_head, esc, kb, mbold, pe, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -49,19 +49,20 @@ async def cb_wallet_main(call: CallbackQuery) -> None:
     dep = float(u["deposited"])
     spent = float(u["spent"])
     text = (
-        f"{pe('money', '💰')} <b>{mbold('WALLET')}</b>\n\n"
+        f"{card_head('money', '💰', 'BLAZE WALLET')}\n"
         f"{DIVIDER}\n"
-        f"{pe('cash', '💵')} Balance    :  <b>₹{bal:.2f}</b>\n"
-        f"{pe('plus', '➕')} Deposited  :  ₹{dep:.2f}\n"
-        f"{pe('box', '📦')} Spent      :  ₹{spent:.2f}\n"
-        f"{DIVIDER}"
+        f"<blockquote>"
+        f"{spec('Available', f'<b>₹{bal:.2f}</b>')}\n"
+        f"{spec('Deposited', f'₹{dep:.2f}')}\n"
+        f"{spec('Spent', f'₹{spent:.2f}')}"
+        f"</blockquote>"
     )
     markup = kb([
         [
-            btn("Add Funds", cb="wallet:add_funds", style="success", icon=ICONS["add_funds"]),
-            btn("Transactions", cb="wal:txns", style="primary", icon=ICONS["txns"]),
+            btn("Add Balance", cb="wallet:add_funds", style="success", icon=ICONS["add_funds"]),
+            btn("Ledger", cb="wal:txns", style="primary", icon=ICONS["txns"]),
         ],
-        [btn("Back", cb="menu:main", style="success", icon=ICONS["back"])],
+        [btn("Home", cb="menu:main", style="success", icon=ICONS["back"])],
     ])
     await safe_edit(call.message, text, markup)
     await call.answer()
@@ -78,10 +79,14 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
     total = int((await cur.fetchone())["cnt"])
 
     if total == 0:
-        text = f"{pe('doc', '📝')} <b>{mbold('TRANSACTIONS')}</b>\n\nNo transactions yet."
+        text = (
+            f"{card_head('doc', '📝', 'LEDGER')}\n"
+            f"{DIVIDER}\n"
+            f"<blockquote>No wallet transactions yet.</blockquote>"
+        )
         markup = kb([
             [btn("1 / 1", cb="noop", style="danger")],
-            [btn("Back", cb="wal:main", style="success", icon=ICONS["back"])],
+            [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])],
         ])
         await safe_edit(call.message, text, markup)
         await call.answer()
@@ -96,23 +101,23 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
     )
     rows_db = await cur.fetchall()
 
-    lines = [f"{pe('doc', '📝')} <b>{mbold('TRANSACTIONS')}</b>", DIVIDER]
+    lines = [card_head("doc", "📝", "LEDGER", f"Pg {page}/{total_pages}"), DIVIDER]
     for r in rows_db:
         dt = datetime.fromtimestamp(int(r["created_at"]), tz=timezone.utc).strftime("%d %b %H:%M")
         amt = float(r["amount"])
         sign = "+" if amt >= 0 else "-"
         lines.append(
-            f"<code>{dt}</code>  <b>{sign}₹{abs(amt):.2f}</b>  ·  {esc(r['type'])} ({esc(r['method'] or 'system')})"
+            f"▸ <code>{dt}</code>  <b>{sign}₹{abs(amt):.2f}</b>  •  {esc(r['type'])} ({esc(r['method'] or 'system')})"
         )
 
     nav = []
     if page > 1:
-        nav.append(btn("←", cb=f"wal:txns:{page-1}", style="danger"))
+        nav.append(btn("‹", cb=f"wal:txns:{page-1}", style="danger"))
     nav.append(btn(f"{page} / {total_pages}", cb="noop", style="danger"))
     if page < total_pages:
-        nav.append(btn("→", cb=f"wal:txns:{page+1}", style="danger"))
+        nav.append(btn("›", cb=f"wal:txns:{page+1}", style="danger"))
 
-    markup = kb([nav, [btn("Back", cb="wal:main", style="success", icon=ICONS["back"])]])
+    markup = kb([nav, [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])]])
     await safe_edit(call.message, "\n".join(lines), markup)
     await call.answer()
 
@@ -121,16 +126,17 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
 async def cb_add_funds(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
     text = (
-        f"{pe('plus', '➕')} <b>{mbold('ADD FUNDS')}</b>\n\n"
+        f"{card_head('plus', '➕', 'DEPOSIT FUNDS')}\n"
         f"{DIVIDER}\n"
-        f"Select a deposit method:\n"
-        f"{DIVIDER}"
+        f"Choose a payment rail below:"
     )
     markup = kb([
-        [btn("UPI  ·  Automatic", cb="deposit:upi", style="primary", icon=ICONS["upi"])],
-        [btn("Crypto  ·  Automatic", cb="deposit:ccpayment", style="primary", icon=PACK_ICONS["coin"])],
-        [btn("Binance Pay  ·  USDT", cb="deposit:binance", style="primary", icon=ICONS["binance"])],
-        [btn("Back", cb="wal:main", style="success", icon=ICONS["back"])],
+        [btn("UPI Instant", cb="deposit:upi", style="primary", icon=ICONS["upi"])],
+        [
+            btn("Crypto · USDT", cb="deposit:ccpayment", style="primary", icon=PACK_ICONS["coin"]),
+            btn("Binance Pay", cb="deposit:binance", style="primary", icon=ICONS["binance"]),
+        ],
+        [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])],
     ])
     await safe_edit(call.message, text, markup)
     await call.answer()
@@ -143,10 +149,10 @@ async def cb_deposit_upi(call: CallbackQuery) -> None:
     upi_max = float(s.get("upi_max", "299"))
     set_user_state(call.from_user.id, "dep_amount", {"method": "upi", "min": upi_min, "max": upi_max})
     text = (
-        f"{pe('bolt', '⚡️')} <b>{mbold('UPI  ·  AUTOMATIC')}</b>\n\n"
-        f"Enter the amount you want to deposit (INR):\n\n"
-        f"Minimum  :  <b>₹{upi_min:g}</b>\n"
-        f"Maximum  :  <b>₹{upi_max:g}</b>"
+        f"{card_head('bolt', '⚡️', 'UPI INSTANT')}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>{spec('Min', f'<b>₹{upi_min:g}</b>')}\n{spec('Max', f'<b>₹{upi_max:g}</b>')}</blockquote>\n"
+        f"Send the deposit amount (INR):"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
     await safe_edit(call.message, text, markup)
@@ -158,10 +164,10 @@ async def cb_deposit_ccpayment(call: CallbackQuery) -> None:
     cmin = float(await db.get_setting("crypto_min", "10"))
     set_user_state(call.from_user.id, "dep_amount", {"method": "ccpayment", "min": cmin, "max": 100000.0})
     text = (
-        f"{pe('coin', '🪙')} <b>{mbold('CRYPTO DEPOSIT')}</b>\n\n"
-        f"<i>{scaps('enter the amount you want to add to your wallet.')}</i>\n"
+        f"{card_head('coin', '🪙', 'CRYPTO · USDT')}\n"
         f"{DIVIDER}\n"
-        f"Minimum  :  <code>₹{cmin:g}</code>"
+        f"<blockquote>{spec('Min', f'<code>₹{cmin:g}</code>')}</blockquote>\n"
+        f"Send the deposit amount in INR:"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
     await safe_edit(call.message, text, markup)
@@ -173,10 +179,10 @@ async def cb_deposit_binance(call: CallbackQuery) -> None:
     bmin = float(await db.get_setting("binance_min", "10"))
     set_user_state(call.from_user.id, "dep_amount", {"method": "binance", "min": bmin, "max": 100000.0})
     text = (
-        f"{pe('cash', '💵')} <b>{mbold('BINANCE PAY  ·  USDT')}</b>\n\n"
-        f"<i>{scaps('enter the amount in inr you want to deposit.')}</i>\n"
+        f"{card_head('cash', '💵', 'BINANCE PAY')}\n"
         f"{DIVIDER}\n"
-        f"Minimum  :  <code>₹{bmin:g}</code>"
+        f"<blockquote>{spec('Min', f'<code>₹{bmin:g}</code>')}</blockquote>\n"
+        f"Send the deposit amount in INR:"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
     await safe_edit(call.message, text, markup)

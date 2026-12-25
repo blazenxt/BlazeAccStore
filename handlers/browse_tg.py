@@ -11,7 +11,7 @@ from services import cheap_api, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, flag_icon_id
-from ui import DIVIDER, ICONS, btn, esc, kb, mbold, pe, pe_flag, safe_edit, safe_send, scaps
+from ui import DIVIDER, ICONS, btn, card_head, esc, kb, mbold, pe, pe_flag, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -64,10 +64,18 @@ def _age_str_ts(ts: int) -> str:
 
 def _sort_label(mode: str) -> str:
     return {
-        "az": "A  →  Z",
-        "price_asc": "Price  ·  Low to High",
-        "price_desc": "Price  ·  High to Low",
-    }.get(mode, "Price  ·  Low to High")
+        "az": "A → Z",
+        "price_asc": "Price ↑",
+        "price_desc": "Price ↓",
+    }.get(mode, "Price ↑")
+
+
+def _tier_tag(tier: str) -> str:
+    return {
+        "cheap": "TIER 1 · BUDGET",
+        "good": "TIER 2 · VERIFIED",
+        "manual": "TIER 3 · VAULT",
+    }.get(tier, "TIER 1")
 
 
 async def _fetch_manual_countries(filters: dict[str, str]) -> list[dict]:
@@ -166,14 +174,15 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
     page = max(1, min(page, total_pages))
     slice_c = countries[(page - 1) * COUNTRIES_PER_PAGE: page * COUNTRIES_PER_PAGE]
 
+    globe_pe = pe("globe", "🌐")
     text = (
-        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b>\n"
-        f"<i>{scaps('click country to view price and stock')}</i>\n"
+        f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}\n"
         f"{DIVIDER}\n"
-        f"{pe('money', '💰')} <b>Balance:</b>  <code>₹{bal:.2f}</code>\n"
-        f"{pe('box', '📦')} <b>Accounts:</b> <code>{total_accounts:,}</code>  |  {pe('globe', '🌐')} <b>Countries:</b> <code>{total_countries}</code>\n"
-        f"{pe('doc', '📄')} <b>Page:</b>     <code>{page} of {total_pages}</code>\n"
-        f"{DIVIDER}"
+        f"<blockquote>"
+        f"{spec('Wallet', f'<code>₹{bal:.2f}</code>')}\n"
+        f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}\n"
+        f"{spec('Page', f'<code>{page} / {total_pages}</code>')}"
+        f"</blockquote>"
     )
 
     rows = []
@@ -181,7 +190,7 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
         row = []
         for c in slice_c[i:i + 2]:
             f_eid = flag_icon_id(c["flag"])
-            lbl = f"{c['code']}{c['dial']} ¦ ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} ¦ ₹{c['min_price_inr']:.2f}"
+            lbl = f"{c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}"
             row.append(btn(lbl, cb=f"cy:{c['code']}:1", style="primary", icon=f_eid or None))
         rows.append(row)
 
@@ -190,18 +199,18 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
         end_p = min(total_pages, start_p + 6)
         start_p = max(1, end_p - 6)
         prow = [
-            btn(f"[{p}]" if p == page else str(p), cb=f"cl:{p}", style="danger")
+            btn(f"• {p} •" if p == page else str(p), cb=f"cl:{p}", style="danger")
             for p in range(start_p, end_p + 1)
         ]
         rows.append(prow)
 
     rows.append([
-        btn("back", cb="browse:tg", style="success", icon=ICONS["back"]),
-        btn("Search", cb="srch:start:0", style="success", icon=ICONS["search"]),
-        btn("Filters", cb="browse_filters", style="success", icon=ICONS["filters"]),
+        btn("Find Country", cb="srch:start:0", style="primary", icon=ICONS["search"]),
+        btn("Filters", cb="browse_filters", style="primary", icon=ICONS["filters"]),
     ])
     rows.append([
-        btn(f"Sort  ·  {_sort_label(sort_mode)}", cb="browse_sort", style="success", icon=ICONS["sort"]),
+        btn(f"Sort: {_sort_label(sort_mode)}", cb="browse_sort", style="success", icon=ICONS["sort"]),
+        btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"]),
     ])
     await safe_edit(msg, text, kb(rows))
 
@@ -269,18 +278,20 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
             return
 
     text = (
-        f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>\n"
+        f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>  ·  <code>{esc(_tier_tag(tier))}</code>\n"
         f"{DIVIDER}\n"
-        f"<blockquote>Stock  :  <b>{total_items:,}</b>\n"
-        f"From   :  <b>₹{min_p:,.0f}</b>\n"
-        f"Page   :  {page} of {total_pages}</blockquote>"
+        f"<blockquote>"
+        f"{spec('Available', f'<b>{total_items:,}</b>')}\n"
+        f"{spec('From', f'<b>₹{min_p:,.0f}</b>')}\n"
+        f"{spec('Page', f'{page} / {total_pages}')}"
+        f"</blockquote>"
     )
     rows = []
     f_eid = flag_icon_id(flag)
     for i in range(0, min(len(items), ITEMS_PER_PAGE), 2):
         row = []
         for it in items[i:i + 2]:
-            lbl = f"{iso}{dial} ¦ ₹{it['price_inr']:.2f}" if f_eid else f"{flag} {iso}{dial} ¦ ₹{it['price_inr']:.2f}"
+            lbl = f"{iso}{dial} • ₹{it['price_inr']:.2f}" if f_eid else f"{flag} {iso}{dial} • ₹{it['price_inr']:.2f}"
             row.append(btn(lbl, cb=f"ad:{it['item_id']}:{iso}:{page}", style="primary", icon=f_eid or None))
         rows.append(row)
 
@@ -289,25 +300,25 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
         end_p = min(total_pages, start_p + 6)
         start_p = max(1, end_p - 6)
         prow = [
-            btn(f"[{p}]" if p == page else str(p), cb=f"cy:{iso}:{p}", style="danger")
+            btn(f"• {p} •" if p == page else str(p), cb=f"cy:{iso}:{p}", style="danger")
             for p in range(start_p, end_p + 1)
         ]
         rows.append(prow)
 
-    rows.append([btn("Bulk Buy", cb=f"bk:s:{iso}", style="success", icon=PACK_ICONS["box"])])
+    rows.append([btn("Bulk Order (1–15)", cb=f"bk:s:{iso}", style="success", icon=PACK_ICONS["box"])])
     rows.append([
-        btn("back", cb="cl:1", style="success", icon=ICONS["back"]),
-        btn("Filters", cb=f"cy_filters:{iso}", style="success", icon=ICONS["filters"]),
+        btn("Filters", cb=f"cy_filters:{iso}", style="primary", icon=ICONS["filters"]),
+        btn("Regions", cb="cl:1", style="success", icon=ICONS["back"]),
     ])
     await safe_edit(msg, text, kb(rows))
 
 
 def _server_menu_markup():
     return kb([
-        [btn("Server 1  ·  Cheap Accounts", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
-        [btn("Server 2  ·  Good Quality", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
-        [btn("Server 3  ·  Manually Added", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
-        [btn("back", cb="menu:main", style="success", icon=ICONS["back"])],
+        [btn("Tier 1  •  Budget Drops", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
+        [btn("Tier 2  •  Verified Quality", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
+        [btn("Tier 3  •  In-House Vault", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
+        [btn("Home", cb="menu:main", style="success", icon=ICONS["back"])],
     ])
 
 
@@ -315,10 +326,14 @@ async def cb_browse_start_msg(message: Message) -> None:
     clear_user_state(message.from_user.id)
     store_name = await db.get_setting("store_name", "BLAZE")
     text = (
-        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b> {pe('fire', '🔥')}\n"
-        f"<i>{scaps('select a server')}</i>\n"
+        f"{card_head('fire', '🔥', store_name, 'SELECT TIER')}\n"
         f"{DIVIDER}\n"
-        f"{pe('signal', '📶')} Choose a server below to browse the available stock, check live prices and buy accounts instantly."
+        f"<blockquote>"
+        f"{pe('bolt', '⚡️')} <b>Tier 1 · Budget</b> — High-volume cheap drops\n"
+        f"{pe('diamond', '💎')} <b>Tier 2 · Verified</b> — Higher trust + 24h freeze shield\n"
+        f"{pe('box', '📦')} <b>Tier 3 · Vault</b> — Hand-checked in-house stock"
+        f"</blockquote>\n"
+        f"{pe('signal', '📶')} Pick a tier to browse live inventory:"
     )
     await safe_send(message, text, _server_menu_markup())
 
@@ -328,10 +343,14 @@ async def cb_browse_tg(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
     store_name = await db.get_setting("store_name", "BLAZE")
     text = (
-        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b> {pe('fire', '🔥')}\n"
-        f"<i>{scaps('select a server')}</i>\n"
+        f"{card_head('fire', '🔥', store_name, 'SELECT TIER')}\n"
         f"{DIVIDER}\n"
-        f"{pe('signal', '📶')} Choose a server below to browse the available stock, check live prices and buy accounts instantly."
+        f"<blockquote>"
+        f"{pe('bolt', '⚡️')} <b>Tier 1 · Budget</b> — High-volume cheap drops\n"
+        f"{pe('diamond', '💎')} <b>Tier 2 · Verified</b> — Higher trust + 24h freeze shield\n"
+        f"{pe('box', '📦')} <b>Tier 3 · Vault</b> — Hand-checked in-house stock"
+        f"</blockquote>\n"
+        f"{pe('signal', '📶')} Pick a tier to browse live inventory:"
     )
     await safe_edit(call.message, text, _server_menu_markup())
     await call.answer()
@@ -353,25 +372,18 @@ async def cb_bcat(call: CallbackQuery) -> None:
             await call.answer()
             return
         text = (
-            f"{pe('bolt', '⚡️')} <b>{mbold('SERVER 1  ·  CHEAP ACCOUNTS')}</b>\n"
-            f"<i>{scaps('terms and conditions')}</i>\n"
-            f"{DIVIDER}\n\n"
-            f"<b>{mbold('ORIGIN')}</b>\n"
-            f"Accounts in this section come from these origins:\n"
-            f"<blockquote>Phishing  ·  Stealer  ·  Resale  ·  Brute</blockquote>\n\n"
-            f"<b>{mbold('RISK')}</b>\n"
-            f"These are <b>high risk</b> accounts. Please understand before you buy:\n"
-            f"<blockquote>1.  The account can get logged out at any time.\n"
-            f"2.  The OTP / login code may not arrive on some accounts.\n"
-            f"3.  The account can get frozen, limited or banned.</blockquote>\n\n"
-            f"<b>{mbold('NO REFUND')}</b>\n"
-            f"<blockquote><b>No refund will be issued on Server 1 accounts under any circumstances.</b> This applies whether the OTP arrives or not, and whether the account logs out, freezes, gets limited or banned, or anything else happens after purchase.</blockquote>\n\n"
+            f"{card_head('bolt', '⚡️', 'TIER 1 · BUDGET DROPS', 'TERMS')}\n"
             f"{DIVIDER}\n"
-            f"<i>By tapping I Agree you confirm that you have read and accepted all of the above.</i>"
+            f"<blockquote>"
+            f"<b>Origins:</b> Phishing · Stealer · Resale · Brute\n"
+            f"<b>Risk:</b> High-risk accounts may log out, freeze, or miss OTPs.\n"
+            f"<b>Policy:</b> Strict <b>no refund / no replacement</b> on Tier 1."
+            f"</blockquote>\n"
+            f"<i>Shown once every 24h. Tap below to continue.</i>"
         )
         markup = kb([
-            [btn("I Agree and Continue", cb="bcat_ok:cheap", style="success", icon=PACK_ICONS["check"])],
-            [btn("Decline", cb="browse:tg", style="danger", icon=PACK_ICONS["cross"])],
+            [btn("Accept & Browse Tier 1", cb="bcat_ok:cheap", style="success", icon=PACK_ICONS["check"])],
+            [btn("Go Back", cb="browse:tg", style="danger", icon=PACK_ICONS["cross"])],
         ])
         await safe_edit(call.message, text, markup)
         await call.answer()
@@ -383,22 +395,18 @@ async def cb_bcat(call: CallbackQuery) -> None:
             await call.answer()
             return
         text = (
-            f"{pe('diamond', '💎')} <b>{mbold('SERVER 2  ·  GOOD QUALITY')}</b>\n"
-            f"<i>{scaps('terms and conditions')}</i>\n"
-            f"{DIVIDER}\n\n"
-            f"<b>{mbold('SAME-DAY FREEZE GUARANTEE')}</b>\n"
-            f"<blockquote><b>If a Server 2 account gets frozen within 24 hours of purchase, you get a refund.</b> Contact support with a screen recording that shows the freeze message.</blockquote>\n\n"
-            f"<b>{mbold('NO REFUND FOR LOGOUT')}</b>\n"
-            f"<blockquote><b>There is no refund if the account gets logged out</b>, at any time.\n\n"
-            f"<i>Exception: if you have 100% valid proof that the account was logged out within 24 hours of purchase, the owner may, at their own discretion, provide a refund or replacement.</i></blockquote>\n\n"
-            f"<b>{mbold('PLEASE NOTE')}</b>\n"
-            f"<blockquote>These are good quality accounts, but any Telegram account can still get logged out or frozen after some days. <b>A freeze after 24 hours is not covered.</b></blockquote>\n\n"
+            f"{card_head('diamond', '💎', 'TIER 2 · VERIFIED', '24H SHIELD')}\n"
             f"{DIVIDER}\n"
-            f"<i>By tapping I Agree you confirm that you have read and accepted the above. These terms are shown once every 24 hours.</i>"
+            f"<blockquote>"
+            f"<b>24h Freeze Shield:</b> Full refund if frozen within 24h (screen recording required).\n"
+            f"<b>Logout Policy:</b> No auto-refund for logouts (24h proof reviewed by owner).\n"
+            f"<b>Note:</b> Freezes after 24h are not covered."
+            f"</blockquote>\n"
+            f"<i>Shown once every 24h. Tap below to continue.</i>"
         )
         markup = kb([
-            [btn("I Agree and Continue", cb="bcat_ok:good", style="success", icon=PACK_ICONS["check"])],
-            [btn("Decline", cb="browse:tg", style="danger", icon=PACK_ICONS["cross"])],
+            [btn("Accept & Browse Tier 2", cb="bcat_ok:good", style="success", icon=PACK_ICONS["check"])],
+            [btn("Go Back", cb="browse:tg", style="danger", icon=PACK_ICONS["cross"])],
         ])
         await safe_edit(call.message, text, markup)
         await call.answer()
@@ -432,13 +440,13 @@ async def cb_country_page(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "browse_sort")
 async def cb_browse_sort(call: CallbackQuery) -> None:
     cur_sort = get_prefs(call.from_user.id)["sort"]
-    text = f"{pe('chart', '📊')} <b>{mbold('SORT COUNTRIES')}</b>\n\nChoose how to order the country list:"
-    opts = [("az", "A  →  Z"), ("price_asc", "Price  ·  Low to High"), ("price_desc", "Price  ·  High to Low")]
+    text = f"{card_head('chart', '📊', 'SORT ORDER')}\n{DIVIDER}\nChoose country ordering:"
+    opts = [("az", "A → Z"), ("price_asc", "Price: Low → High"), ("price_desc", "Price: High → Low")]
     rows = [
-        [btn(f"{lbl}  ·  active" if cur_sort == code else lbl, cb=f"sort_set:{code}", style="primary", icon=ICONS["sort"])]
+        [btn(f"[✓] {lbl}" if cur_sort == code else lbl, cb=f"sort_set:{code}", style="primary", icon=ICONS["sort"])]
         for code, lbl in opts
     ]
-    rows.append([btn("Back", cb="cl:1", style="success", icon=ICONS["back"])])
+    rows.append([btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])])
     await safe_edit(call.message, text, kb(rows))
     await call.answer()
 
@@ -455,11 +463,11 @@ async def cb_sort_set(call: CallbackQuery) -> None:
 async def cb_tg_search(call: CallbackQuery) -> None:
     set_user_state(call.from_user.id, "tg_country_search", {})
     text = (
-        f"{pe('search', '🔎')} <b>{mbold('COUNTRY SEARCH')}</b>\n\n"
-        f"Type a country to browse its accounts:\n\n"
-        f"<code>India</code>  or  <code>IN</code>  or  <code>+91</code>"
+        f"{card_head('search', '🔎', 'FIND REGION')}\n{DIVIDER}\n"
+        f"Type a country name, ISO code, or dial code:\n\n"
+        f"<code>India</code>  ·  <code>IN</code>  ·  <code>+91</code>"
     )
-    await safe_edit(call.message, text, kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]]))
+    await safe_edit(call.message, text, kb([[btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])]]))
     await call.answer()
 
 
@@ -504,21 +512,23 @@ async def _show_filters(msg: Message, user_id: int, cc: str) -> None:
     email_lbl = {"any": "Any", "yes": "Required", "no": "No Email"}.get(flt["email"], "Any")
 
     text = (
-        f"{pe('gear', '⚙')} <b>Filters</b>  <i>{tag}</i>\n\n"
-        f"Spam      :  {spam_lbl}\n"
-        f"Premium   :  {prem_lbl}\n"
-        f"Origin    :  {origin_lbl}\n"
-        f"Email     :  {email_lbl}\n"
-        f"Search    :  {kw}\n\n"
-        f"<blockquote>Tap a filter to change it. Filters apply instantly when browsing.</blockquote>"
+        f"{card_head('gear', '⚙', 'SMART FILTERS', tag.upper())}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>"
+        f"{spec('Spam', spam_lbl)}\n"
+        f"{spec('Premium', prem_lbl)}\n"
+        f"{spec('Origin', origin_lbl)}\n"
+        f"{spec('Email', email_lbl)}\n"
+        f"{spec('Keyword', kw)}"
+        f"</blockquote>\n"
+        f"<i>Filters apply automatically across all tiers.</i>"
     )
     back_cb = f"cy:{cc}:1" if cc else "cl:1"
     rows = [
         [btn("Spam", cb=f"flt2:spam:{cc}", style="primary", icon=PACK_ICONS["alert"]), btn("Premium", cb=f"flt2:premium:{cc}", style="primary", icon=PACK_ICONS["star"])],
         [btn("Origin", cb=f"flt2:origin:{cc}", style="primary", icon=PACK_ICONS["tag"]), btn("Email", cb=f"flt2:email:{cc}", style="primary", icon=PACK_ICONS["mail"])],
-        [btn("Search Keyword", cb=f"flt2:keyword:{cc}", style="success", icon=ICONS["search"])],
-        [btn("Reset Filters", cb=f"flt2:clear:{cc}", style="success", icon=PACK_ICONS["refresh"])],
-        [btn("Back", cb=back_cb, style="success", icon=ICONS["back"])],
+        [btn("Keyword", cb=f"flt2:keyword:{cc}", style="primary", icon=ICONS["search"]), btn("Reset", cb=f"flt2:clear:{cc}", style="danger", icon=PACK_ICONS["refresh"])],
+        [btn("Apply & Return", cb=back_cb, style="success", icon=ICONS["back"])],
     ]
     await safe_edit(msg, text, kb(rows))
 
@@ -563,10 +573,10 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
             ("unknown", "Unknown", PACK_ICONS["alert"]),
         ]
         rows = [
-            [btn(f"{lbl}  selected" if cur == code else lbl, cb=f"flt2:spam_set:{code}:{cc}", style="primary", icon=ico)]
+            [btn(f"[✓] {lbl}" if cur == code else lbl, cb=f"flt2:spam_set:{code}:{cc}", style="primary", icon=ico)]
             for code, lbl, ico in opts
         ]
-        rows.append([btn("Back", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
+        rows.append([btn("Filters", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
         await safe_edit(call.message, text, kb(rows))
         await call.answer()
         return
@@ -589,10 +599,10 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
             ("no", "Non-Premium", PACK_ICONS["user"]),
         ]
         rows = [
-            [btn(f"{lbl}  selected" if cur == code else lbl, cb=f"flt2:prem_set:{code}:{cc}", style="primary", icon=ico)]
+            [btn(f"[✓] {lbl}" if cur == code else lbl, cb=f"flt2:prem_set:{code}:{cc}", style="primary", icon=ico)]
             for code, lbl, ico in opts
         ]
-        rows.append([btn("Back", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
+        rows.append([btn("Filters", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
         await safe_edit(call.message, text, kb(rows))
         await call.answer()
         return
@@ -616,10 +626,10 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
             opts = [("autoreg", "Autoreg"), ("manual", "Manual"), ("resale", "Resale"), ("any", "Any")]
         text = f"{pe('tag', '🏷')} <b>{mbold('ORIGIN FILTER')}</b>\n\nCurrent: {cur.title()}"
         rows = [
-            [btn(f"{lbl}  selected" if cur == code else lbl, cb=f"flt2:origin_set:{code}:{cc}", style="primary", icon=PACK_ICONS["infinity"] if code == "any" else PACK_ICONS["tag"])]
+            [btn(f"[✓] {lbl}" if cur == code else lbl, cb=f"flt2:origin_set:{code}:{cc}", style="primary", icon=PACK_ICONS["infinity"] if code == "any" else PACK_ICONS["tag"])]
             for code, lbl in opts
         ]
-        rows.append([btn("Back", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
+        rows.append([btn("Filters", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
         await safe_edit(call.message, text, kb(rows))
         await call.answer()
         return
@@ -667,8 +677,11 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("cy:"))
 async def cb_country_items(call: CallbackQuery) -> None:
     _, cc, p_str = call.data.split(":")
+    try:
+        await call.answer()
+    except Exception:
+        pass
     await _render_country_items(call.message, call.from_user.id, cc, int(p_str))
-    await call.answer()
 
 
 @router.callback_query(F.data.startswith("ad:"))
@@ -685,29 +698,31 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             await call.answer("Account sold or unavailable.", show_alert=True)
             return
         price = float(r["price_inr"])
-        uploaded_dt = datetime.fromtimestamp(int(r["created_at"]), tz=timezone.utc).strftime("%d %b %Y")
+        created_ts = int(r["created_at"])
+        uploaded_dt = datetime.fromtimestamp(created_ts, tz=timezone.utc).strftime("%d %b %Y")
+        listed_s = f"{uploaded_dt} ({_age_str_ts(created_ts)})"
+        prem_v = (pe("star", "⭐️") + " Yes") if r["premium"] else "No"
+        chats_s = f"{r['channels_count']} Ch · {r['groups_count']} Grp · {r['admin_count']} Adm"
+        flags_s = f"Spam: {'Yes' if r['spam'] else 'Clean'} · 2FA: {'Yes' if r['twofa'] else 'No'} · Email: {'Yes' if r['has_email'] else 'No'}"
         text = (
-            f"{pe('user', '👤')} <b>{mbold('ACCOUNT DETAILS')}</b>\n\n"
+            f"{card_head('user', '👤', 'ACCOUNT SPECS', f'VAULT #{mid}')}\n"
             f"{DIVIDER}\n"
-            f"Country     :  {pe_flag(flag)} {esc(cname)} ({iso}{dial})\n"
-            f"Price       :  <b>₹{price:.2f}</b>\n"
-            f"Origin      :  {esc(r['origin'])}\n"
-            f"{DIVIDER}\n"
-            f"Uploaded    :  {uploaded_dt} ({_age_str_ts(int(r['created_at']))})\n"
-            f"Last Seen   :  {esc(r['last_seen'])}\n"
-            f"{DIVIDER}\n"
-            f"Premium     :  {pe('star', '⭐️') + ' ' if r['premium'] else ''}{'Yes' if r['premium'] else 'No'}\n"
-            f"Groups/Ch   :  {r['channels_count']} Ch | {r['groups_count']} Grp | {r['admin_count']} Adm\n"
-            f"Spam        :  {'Yes' if r['spam'] else 'No'}\n"
-            f"2FA         :  {'Yes' if r['twofa'] else 'No'}\n"
-            f"Email       :  {'Yes' if r['has_email'] else 'No'}\n"
-            f"{DIVIDER}"
+            f"<blockquote>"
+            f"{spec('Region', f'{pe_flag(flag)} {esc(cname)} ({iso}{dial})')}\n"
+            f"{spec('Price', f'<b>₹{price:.2f}</b>')}\n"
+            f"{spec('Origin', esc(r['origin']))}\n"
+            f"{spec('Listed', listed_s)}\n"
+            f"{spec('Active', esc(r['last_seen']))}\n"
+            f"{spec('Premium', prem_v)}\n"
+            f"{spec('Chats', chats_s)}\n"
+            f"{spec('Flags', flags_s)}"
+            f"</blockquote>"
         )
         markup = kb([
-            [btn(f"Buy  ₹{price:.2f}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
+            [btn(f"Instant Buy  •  ₹{price:.2f}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
             [
-                btn("Back", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
-                btn("Refresh", cb=f"ad:{item_id}:{iso}:{page_str}", style="success", icon=PACK_ICONS["refresh"]),
+                btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}", style="primary", icon=PACK_ICONS["refresh"]),
+                btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
             ],
         ])
         await safe_edit(call.message, text, markup)
@@ -727,36 +742,37 @@ async def cb_account_detail(call: CallbackQuery) -> None:
     prem_str = f"Yes (Ends {esc(it['premium_until_date'])})" if (it["premium"] and it.get("premium_until_date")) else ("Yes" if it["premium"] else "No")
     spam_st = (it.get("spam_state") or "").lower()
     if spam_st in ("clean", "free"):
-        spam_str = "No"
+        spam_str = "Clean"
     elif spam_st == "temporary":
         spam_str = "Temporary"
     elif spam_st in ("blocked", "has"):
-        spam_str = "Yes"
+        spam_str = "Blocked"
     else:
-        spam_str = "Yes" if it["spam"] else "No"
+        spam_str = "Blocked" if it["spam"] else "Clean"
 
+    region_s = f"{pe_flag(it['flag'])} {esc(it['country_name'])} ({it['country_code']}{it['dial']})"
+    prem_v = (pe("star", "⭐️") + " " + prem_str) if it["premium"] else prem_str
+    chats_s = f"{it['channels']} Ch · {it['groups']} Grp · {it['admin']} Adm"
+    flags_s = f"Spam: {spam_str} · 2FA: {'Yes' if it['twofa'] else 'No'} · Email: {'Yes' if it['has_email'] else 'No'}"
     text = (
-        f"{pe('user', '👤')} <b>{mbold('ACCOUNT DETAILS')}</b>\n\n"
+        f"{card_head('user', '👤', 'ACCOUNT SPECS', f'#{item_id}')}\n"
         f"{DIVIDER}\n"
-        f"Country     :  {pe_flag(it['flag'])} {esc(it['country_name'])} ({it['country_code']}{it['dial']})\n"
-        f"Price       :  <b>₹{price:.2f}</b>\n"
-        f"Origin      :  {esc(it['origin'])}\n"
-        f"{DIVIDER}\n"
-        f"Uploaded    :  {pub_str} ({age_pub})\n"
-        f"Last Seen   :  {last_seen}\n"
-        f"{DIVIDER}\n"
-        f"Premium     :  {pe('star', '⭐️') + ' ' if it['premium'] else ''}{prem_str}\n"
-        f"Groups/Ch   :  {it['channels']} Ch | {it['groups']} Grp | {it['admin']} Adm\n"
-        f"Spam        :  {spam_str}\n"
-        f"2FA         :  {'Yes' if it['twofa'] else 'No'}\n"
-        f"Email       :  {'Yes' if it['has_email'] else 'No'}\n"
-        f"{DIVIDER}"
+        f"<blockquote>"
+        f"{spec('Region', region_s)}\n"
+        f"{spec('Price', f'<b>₹{price:.2f}</b>')}\n"
+        f"{spec('Origin', esc(it['origin']))}\n"
+        f"{spec('Listed', f'{pub_str} ({age_pub})')}\n"
+        f"{spec('Active', last_seen)}\n"
+        f"{spec('Premium', prem_v)}\n"
+        f"{spec('Chats', chats_s)}\n"
+        f"{spec('Flags', flags_s)}"
+        f"</blockquote>"
     )
     markup = kb([
-        [btn(f"Buy  ₹{price:.2f}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
+        [btn(f"Instant Buy  •  ₹{price:.2f}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
         [
-            btn("Back", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
-            btn("Refresh", cb=f"ad:{item_id}:{iso}:{page_str}", style="success", icon=PACK_ICONS["refresh"]),
+            btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}", style="primary", icon=PACK_ICONS["refresh"]),
+            btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
         ],
     ])
     await safe_edit(call.message, text, markup)
@@ -764,13 +780,19 @@ async def cb_account_detail(call: CallbackQuery) -> None:
 
 
 async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str) -> None:
+    short = max(0.0, need - have)
     text = (
-        f"{pe('alert', '❗️')} <b>{mbold('INSUFFICIENT BALANCE')}</b>\n\n"
-        f"<code>Insufficient balance. Need ₹{need:.2f}, have ₹{have:.2f}.</code>\n\n"
-        f"<blockquote>{pe('money', '💰')} Please top up your wallet to continue.</blockquote>"
+        f"{card_head('alert', '❗️', 'LOW WALLET BALANCE')}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>"
+        f"{spec('Required', f'<b>₹{need:.2f}</b>')}\n"
+        f"{spec('Available', f'<code>₹{have:.2f}</code>')}\n"
+        f"{spec('Shortfall', f'<b>₹{short:.2f}</b>')}"
+        f"</blockquote>\n"
+        f"{pe('money', '💰')} Top up your wallet to unlock instant checkout."
     )
     markup = kb([[
-        btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]),
+        btn("Deposit Funds", cb="wal:main", style="primary", icon=ICONS["wallet"]),
         btn("Back", cb=back_cb, style="success", icon=ICONS["back"]),
     ]])
     await safe_edit(msg, text, markup)
@@ -1293,10 +1315,10 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
             row = []
             for c in shown[i:i + 2]:
                 f_eid = flag_icon_id(c["flag"])
-                lbl = f"{c['code']}{c['dial']} ¦ ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} ¦ ₹{c['min_price_inr']:.2f}"
+                lbl = f"{c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}"
                 row.append(btn(lbl, cb=f"cy:{c['code']}:1", style="primary", icon=f_eid or None))
             rows.append(row)
-        rows.append([btn("Back", cb="cl:1", style="success", icon=ICONS["back"])])
+        rows.append([btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])])
         await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:", kb(rows))
         return True
 

@@ -9,7 +9,7 @@ from handlers.state import clear_user_state, set_user_state
 from services import cheap_api, tg_sessions
 from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_edit, safe_send, set_use_icons
+from ui import DIVIDER, ICONS, btn, card_head, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_edit, safe_send, set_use_icons, spec
 
 router = Router()
 
@@ -52,25 +52,26 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
     api_pool_cnt = len(await tg_sessions.get_api_pool())
 
     text = (
-        f"{pe('gear', '⚙')} <b>{mbold('ADMIN PANEL')}</b>\n"
+        f"{card_head('gear', '⚙️', 'BLAZE CONTROL CENTER')}\n"
         f"{DIVIDER}\n"
-        f"{pe('user', '👤')} Users            :  <b>{u_cnt}</b>\n"
-        f"{pe('box', '📦')} Orders           :  <b>{o_cnt}</b>\n"
-        f"{pe('doc', '📝')} Manual Stock     :  <b>{s_cnt}</b>\n"
-        f"{pe('clock', '⏱')} Pending Deposits :  <b>{d_cnt}</b>\n"
-        f"{pe('money', '💰')} Supplier Balance :  <b>{esc(sup_bal)}</b>\n"
-        f"{pe('lock', '🔑')} TG API Pool      :  <b>{api_pool_cnt} pairs</b>\n"
-        f"{DIVIDER}"
+        f"<blockquote>"
+        f"{spec('Users', f'<b>{u_cnt}</b>')}\n"
+        f"{spec('Orders', f'<b>{o_cnt}</b>')}\n"
+        f"{spec('Vault Stock', f'<b>{s_cnt}</b>')}\n"
+        f"{spec('Pending Deposits', f'<b>{d_cnt}</b>')}\n"
+        f"{spec('Supplier Wallet', f'<b>{esc(sup_bal)}</b>')}\n"
+        f"{spec('TG API Pool', f'<b>{api_pool_cnt} pairs</b>')}"
+        f"</blockquote>"
     )
     icons_on = get_use_icons()
     markup = kb([
         [
             btn(f"Deposits ({d_cnt})", cb="adm:deps", style="primary", icon=ICONS["wallet"]),
-            btn("Manage User", cb="adm:users", style="primary", icon=ICONS["profile"]),
+            btn("User Lookup", cb="adm:users", style="primary", icon=ICONS["profile"]),
         ],
         [
-            btn(f"Telegram Stock ({s_cnt})", cb="adm:stock", style="primary", icon=ICONS["orders"]),
-            btn("Force-Sub", cb="adm:fsub", style="primary", icon=ICONS["sales"]),
+            btn(f"Vault Stock ({s_cnt})", cb="adm:stock", style="primary", icon=ICONS["orders"]),
+            btn("Access Gate", cb="adm:fsub", style="primary", icon=ICONS["sales"]),
         ],
         [
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
@@ -78,10 +79,10 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
         ],
         [
             btn(f"Icons: {'ON' if icons_on else 'OFF'}", cb="adm:togicons", style="success" if icons_on else "danger", icon=PACK_ICONS["sparkle"]),
-            btn("Clear API Cache", cb="adm:clearcache", style="danger", icon=PACK_ICONS["refresh"]),
+            btn("Flush Cache", cb="adm:clearcache", style="danger", icon=PACK_ICONS["refresh"]),
         ],
         [
-            btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"]),
+            btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
         ],
     ])
     if edit:
