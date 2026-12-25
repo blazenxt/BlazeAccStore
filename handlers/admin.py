@@ -51,21 +51,28 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
     except Exception:
         pass
     api_pool_cnt = len(await tg_sessions.get_api_pool())
+    viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
+    viewer_is_owner = await db.is_owner(viewer_uid)
+    staff = await db.list_staff()
+    o_staff = sum(1 for st in staff if st["role"] == "owner")
+    a_staff = sum(1 for st in staff if st["role"] == "admin")
+    role_tag = "ROOT OWNER" if db.is_root_owner(viewer_uid) else ("OWNER" if viewer_is_owner else "ADMIN")
 
     text = (
-        f"{card_head('gear', '⚙️', 'BLAZE CONTROL CENTER')}\n"
+        f"{card_head('gear', '⚙️', 'BLAZE CONTROL CENTER', role_tag)}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Users', f'<b>{u_cnt}</b>')}\n"
         f"{spec('Orders', f'<b>{o_cnt}</b>')}\n"
         f"{spec('Vault Stock', f'<b>{s_cnt}</b>')}\n"
         f"{spec('Pending Deposits', f'<b>{d_cnt}</b>')}\n"
+        f"{spec('Team', f'<b>{o_staff} Owners · {a_staff} Admins</b>')}\n"
         f"{spec('Supplier Wallet', f'<b>{esc(sup_bal)}</b>')}\n"
         f"{spec('TG API Pool', f'<b>{api_pool_cnt} pairs</b>')}"
         f"</blockquote>"
     )
     icons_on = get_use_icons()
-    markup = kb([
+    rows = [
         [
             btn(f"Deposits ({d_cnt})", cb="adm:deps", style="primary", icon=ICONS["wallet"]),
             btn("User Lookup", cb="adm:users", style="primary", icon=ICONS["profile"]),
@@ -74,18 +81,23 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
             btn(f"Vault Stock ({s_cnt})", cb="adm:stock", style="primary", icon=ICONS["orders"]),
             btn("Access Gate", cb="adm:fsub", style="primary", icon=ICONS["sales"]),
         ],
-        [
+    ]
+    if viewer_is_owner:
+        rows.append([
+            btn(f"Team ({len(staff)})", cb="adm:team", style="primary", icon=PACK_ICONS["crown"]),
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
-            btn("Broadcast", cb="adm:bc", style="primary", icon=ICONS["support"]),
-        ],
+        ])
+    rows.extend([
         [
-            btn(f"Icons: {'ON' if icons_on else 'OFF'}", cb="adm:togicons", style="success" if icons_on else "danger", icon=PACK_ICONS["sparkle"]),
+            btn("Broadcast", cb="adm:bc", style="primary", icon=ICONS["support"]),
             btn("Flush Cache", cb="adm:clearcache", style="danger", icon=PACK_ICONS["refresh"]),
         ],
         [
+            btn(f"Icons: {'ON' if icons_on else 'OFF'}", cb="adm:togicons", style="success" if icons_on else "danger", icon=PACK_ICONS["sparkle"]),
             btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
         ],
     ])
+    markup = kb(rows)
     if edit:
         await safe_edit(target, text, markup)
     else:
@@ -233,7 +245,7 @@ async def cb_adm_users(call: CallbackQuery) -> None:
     await call.answer()
 
 
-async def _show_admin_user_card(target: Message, target_uid: int, edit: bool = False) -> None:
+async def _show_admin_user_card(target: Message, target_uid: int, viewer_uid: int, edit: bool = False) -> None:
     u = await db.get_user(target_uid)
     if not u:
         msg = f"{pe('cross', '❌')} User <code>{target_uid}</code> not found in database."
@@ -243,16 +255,32 @@ async def _show_admin_user_card(target: Message, target_uid: int, edit: bool = F
         else:
             await safe_send(target, msg, markup)
         return
+    t_role = await db.get_staff_role(target_uid)
+    if db.is_root_owner(target_uid):
+        role_lbl = f"{pe('crown', '👑')} Root Owner"
+    elif t_role == "owner":
+        role_lbl = f"{pe('crown', '👑')} Owner"
+    elif t_role == "admin":
+        role_lbl = f"{pe('lock', '🔑')} Admin"
+    else:
+        role_lbl = "User"
+    uname_s = f"@{esc(u['username'] or '—')}"
+    bal_s = f"<b>₹{float(u['balance']):.2f}</b>"
+    dep_s = f"₹{float(u['deposited']):.2f}"
+    spent_s = f"₹{float(u['spent']):.2f}"
     text = (
-        f"{pe('user', '👤')} <b>USER {target_uid}</b>\n{DIVIDER}\n"
-        f"Name      : {esc(u['first_name'])}\n"
-        f"Username  : @{esc(u['username'] or '—')}\n"
-        f"Balance   : <b>₹{float(u['balance']):.2f}</b>\n"
-        f"Deposited : ₹{float(u['deposited']):.2f}\n"
-        f"Spent     : ₹{float(u['spent']):.2f}\n"
-        f"Banned    : {'Yes' if u['is_banned'] else 'No'}"
+        f"{card_head('user', '👤', f'USER {target_uid}')}\n{DIVIDER}\n"
+        f"<blockquote>"
+        f"{spec('Name', esc(u['first_name']))}\n"
+        f"{spec('Handle', uname_s)}\n"
+        f"{spec('Role', role_lbl)}\n"
+        f"{spec('Wallet', bal_s)}\n"
+        f"{spec('Deposited', dep_s)}\n"
+        f"{spec('Spent', spent_s)}\n"
+        f"{spec('Banned', 'Yes' if u['is_banned'] else 'No')}"
+        f"</blockquote>"
     )
-    markup = kb([
+    rows = [
         [
             btn("Add Balance", cb=f"adm:bal:{target_uid}:add", style="success", icon=PACK_ICONS["plus"]),
             btn("Deduct Balance", cb=f"adm:bal:{target_uid}:sub", style="danger", icon=PACK_ICONS["cross"]),
@@ -260,8 +288,19 @@ async def _show_admin_user_card(target: Message, target_uid: int, edit: bool = F
         [
             btn("Unban User" if u["is_banned"] else "Ban User", cb=f"adm:ban:{target_uid}", style="success" if u["is_banned"] else "danger", icon=PACK_ICONS["check"] if u["is_banned"] else PACK_ICONS["ban"]),
         ],
-        [btn("Back", cb="adm:home", style="success", icon=ICONS["back"])],
-    ])
+    ]
+    if await db.is_owner(viewer_uid) and not db.is_root_owner(target_uid):
+        role_row = []
+        if t_role != "owner":
+            role_row.append(btn("Make Owner", cb=f"adm:role:{target_uid}:owner", style="primary", icon=PACK_ICONS["crown"]))
+        if t_role != "admin":
+            role_row.append(btn("Make Admin", cb=f"adm:role:{target_uid}:admin", style="primary", icon=PACK_ICONS["lock"]))
+        if t_role in ("owner", "admin"):
+            role_row.append(btn("Remove Staff", cb=f"adm:role:{target_uid}:user", style="danger", icon=PACK_ICONS["trash"]))
+        if role_row:
+            rows.append(role_row)
+    rows.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
+    markup = kb(rows)
     if edit:
         await safe_edit(target, text, markup)
     else:
@@ -295,8 +334,142 @@ async def cb_adm_ban(call: CallbackQuery) -> None:
     conn = await db.get_db()
     await conn.execute("UPDATE users SET is_banned = ? WHERE user_id = ?", (new_val, target_uid))
     await conn.commit()
-    await _show_admin_user_card(call.message, target_uid, edit=True)
+    await _show_admin_user_card(call.message, target_uid, call.from_user.id, edit=True)
     await call.answer("Updated.")
+
+
+@router.callback_query(F.data.startswith("adm:role:"))
+async def cb_adm_user_role(call: CallbackQuery, bot: Bot) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can manage Admins & Owners.", show_alert=True)
+        return
+    _, _, uid_str, new_role = call.data.split(":")
+    target_uid = int(uid_str)
+    if db.is_root_owner(target_uid):
+        await call.answer("Root Owner cannot be modified.", show_alert=True)
+        return
+    if target_uid == call.from_user.id and new_role != "owner":
+        await call.answer("You cannot demote yourself.", show_alert=True)
+        return
+    if new_role == "user":
+        await db.remove_staff(target_uid)
+        await call.answer("Removed from staff.")
+    else:
+        await db.set_staff_role(target_uid, new_role, call.from_user.id)
+        await call.answer(f"Set role to {new_role.title()}!")
+        try:
+            await bot.send_message(
+                target_uid,
+                f"{pe('crown', '👑')} You have been promoted to <b>{new_role.title()}</b>! Use /admin to open the Control Center.",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+    await _show_admin_user_card(call.message, target_uid, call.from_user.id, edit=True)
+
+
+async def _render_team_panel(target: Message, edit: bool = True) -> None:
+    staff = await db.list_staff()
+    owners = [s for s in staff if s["role"] == "owner"]
+    admins = [s for s in staff if s["role"] == "admin"]
+    lines = [
+        card_head("crown", "👑", "TEAM & OWNERS", f"{len(owners)} Owners · {len(admins)} Admins"),
+        DIVIDER,
+        "<blockquote>",
+    ]
+    btns = [[
+        btn("Add Owner", cb="adm:team_add:owner", style="success", icon=PACK_ICONS["crown"]),
+        btn("Add Admin", cb="adm:team_add:admin", style="primary", icon=PACK_ICONS["plus"]),
+    ]]
+    for st in staff:
+        uid = st["user_id"]
+        handle = f"@{esc(st['username'])}" if st["username"] else (esc(st["first_name"]) or f"ID {uid}")
+        if st["is_root"]:
+            lines.append(f"{pe('crown', '👑')} <b>Root Owner</b>  ›  {handle} (<code>{uid}</code>)")
+        elif st["role"] == "owner":
+            lines.append(f"{pe('crown', '👑')} <b>Owner</b>  ›  {handle} (<code>{uid}</code>)")
+            btns.append([
+                btn(f"Owner · {st['first_name'] or uid} → Admin", cb=f"adm:team_tog:{uid}", style="primary", icon=PACK_ICONS["lock"]),
+                btn("Remove", cb=f"adm:team_del:{uid}", style="danger", icon=PACK_ICONS["trash"]),
+            ])
+        else:
+            lines.append(f"{pe('lock', '🔑')} <b>Admin</b>  ›  {handle} (<code>{uid}</code>)")
+            btns.append([
+                btn(f"Admin · {st['first_name'] or uid} → Owner", cb=f"adm:team_tog:{uid}", style="primary", icon=PACK_ICONS["crown"]),
+                btn("Remove", cb=f"adm:team_del:{uid}", style="danger", icon=PACK_ICONS["trash"]),
+            ])
+    lines.append("</blockquote>")
+    lines.append("<i>Owners have full access (Team + API/Payments). Admins manage orders, stock & users.</i>")
+    btns.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
+    if edit:
+        await safe_edit(target, "\n".join(lines), kb(btns))
+    else:
+        await safe_send(target, "\n".join(lines), kb(btns))
+
+
+@router.callback_query(F.data == "adm:team")
+async def cb_adm_team(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can manage Admins & Owners.", show_alert=True)
+        return
+    clear_user_state(call.from_user.id)
+    await _render_team_panel(call.message, edit=True)
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("adm:team_add:"))
+async def cb_adm_team_add(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can manage Admins & Owners.", show_alert=True)
+        return
+    role = call.data.split(":")[2]
+    set_user_state(call.from_user.id, "adm_team_add", {"role": role})
+    title = "ADD OWNER" if role == "owner" else "ADD ADMIN"
+    ico = "crown" if role == "owner" else "lock"
+    fb = "👑" if role == "owner" else "🔑"
+    await safe_edit(
+        call.message,
+        f"{card_head(ico, fb, title)}\n{DIVIDER}\n"
+        f"Send the user's <b>Telegram ID</b> (or <code>@username</code> if they already started the bot):",
+        kb([[btn("Cancel", cb="adm:team", style="danger", icon=PACK_ICONS["cross"])]]),
+    )
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("adm:team_tog:"))
+async def cb_adm_team_tog(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can manage Admins & Owners.", show_alert=True)
+        return
+    tuid = int(call.data.split(":")[2])
+    if db.is_root_owner(tuid):
+        await call.answer("Root Owner cannot be changed.", show_alert=True)
+        return
+    if tuid == call.from_user.id:
+        await call.answer("You cannot demote yourself.", show_alert=True)
+        return
+    cur_role = await db.get_staff_role(tuid)
+    new_role = "admin" if cur_role == "owner" else "owner"
+    await db.set_staff_role(tuid, new_role, call.from_user.id)
+    await call.answer(f"Changed to {new_role.title()}!")
+    await _render_team_panel(call.message, edit=True)
+
+
+@router.callback_query(F.data.startswith("adm:team_del:"))
+async def cb_adm_team_del(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can manage Admins & Owners.", show_alert=True)
+        return
+    tuid = int(call.data.split(":")[2])
+    if db.is_root_owner(tuid):
+        await call.answer("Root Owner cannot be removed.", show_alert=True)
+        return
+    if tuid == call.from_user.id:
+        await call.answer("You cannot remove yourself.", show_alert=True)
+        return
+    await db.remove_staff(tuid)
+    await call.answer("Removed from team.")
+    await _render_team_panel(call.message, edit=True)
 
 
 @router.callback_query(F.data == "adm:stock")
@@ -462,7 +635,8 @@ async def cb_fsub_add(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "adm:cfg")
 async def cb_adm_cfg(call: CallbackQuery) -> None:
-    if not await db.is_admin(call.from_user.id):
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can edit API & Payment settings.", show_alert=True)
         return
     s = await db.get_all_settings()
     lines = [f"{card_head('lock', '🔑', 'API & PAYMENT SETTINGS')}", DIVIDER, "<blockquote>"]
@@ -506,7 +680,8 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("adm:set:"))
 async def cb_adm_set_key(call: CallbackQuery) -> None:
-    if not await db.is_admin(call.from_user.id):
+    if not await db.is_owner(call.from_user.id):
+        await call.answer("Only Owners can edit settings.", show_alert=True)
         return
     key = call.data.split(":", 2)[2]
     set_user_state(call.from_user.id, "adm_set_key", {"key": key})
@@ -541,12 +716,45 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
     mode = state["mode"]
     raw = (message.text or "").strip()
 
-    if mode == "adm_lookup_user":
-        if not raw.isdigit():
-            await safe_send(message, f"{pe('cross', '❌')} Send a numeric User ID.")
+    if mode == "adm_team_add":
+        if not await db.is_owner(uid):
+            clear_user_state(uid)
+            return True
+        role = state["data"].get("role", "admin")
+        target_uid = await db.resolve_user_identifier(raw)
+        if not target_uid:
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} Could not find user. Send a numeric <b>Telegram User ID</b> (e.g. <code>123456789</code>).",
+                kb([[btn("Cancel", cb="adm:team", style="danger", icon=PACK_ICONS["cross"])]]),
+            )
+            return True
+        if db.is_root_owner(target_uid):
+            clear_user_state(uid)
+            await safe_send(message, f"{pe('crown', '👑')} User <code>{target_uid}</code> is already a Root Owner.")
+            await _render_team_panel(message, edit=False)
             return True
         clear_user_state(uid)
-        await _show_admin_user_card(message, int(raw), edit=False)
+        await db.set_staff_role(target_uid, role, uid)
+        try:
+            await bot.send_message(
+                target_uid,
+                f"{pe('crown', '👑')} You have been added as <b>{role.title()}</b>! Send /admin to open the Control Center.",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+        await safe_send(message, f"{pe('check', '✅')} Added <code>{target_uid}</code> as <b>{role.title()}</b>!")
+        await _render_team_panel(message, edit=False)
+        return True
+
+    if mode == "adm_lookup_user":
+        target_uid = await db.resolve_user_identifier(raw)
+        if not target_uid:
+            await safe_send(message, f"{pe('cross', '❌')} Send a numeric User ID or <code>@username</code>.")
+            return True
+        clear_user_state(uid)
+        await _show_admin_user_card(message, target_uid, uid, edit=False)
         return True
 
     if mode == "adm_bal_amt":
@@ -562,7 +770,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         delta = amt if op == "add" else -amt
         ok = await db.adjust_balance(tuid, delta, "admin_credit" if op == "add" else "admin_debit", "admin", str(uid))
         await safe_send(message, f"{pe('check', '✅')} Balance updated!" if ok else f"{pe('cross', '❌')} Failed (insufficient balance).")
-        await _show_admin_user_card(message, tuid, edit=False)
+        await _show_admin_user_card(message, tuid, uid, edit=False)
         return True
 
     if mode == "adm_login_phone":
@@ -768,6 +976,9 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         return True
 
     if mode == "adm_set_key":
+        if not await db.is_owner(uid):
+            clear_user_state(uid)
+            return True
         key = state["data"]["key"]
         clear_user_state(uid)
         val = "" if raw == "CLEAR" else raw

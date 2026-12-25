@@ -5,6 +5,8 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 OWNER_ID = int(os.getenv("OWNER_ID", "8708907310"))
+_extra_owners = [int(x.strip()) for x in os.getenv("OWNER_IDS", "").split(",") if x.strip().isdigit()]
+OWNER_IDS: tuple[int, ...] = tuple(dict.fromkeys([OWNER_ID, *_extra_owners]))
 DB_PATH = os.getenv("DB_PATH", "data/store.db")
 
 DEFAULT_SETTINGS = {

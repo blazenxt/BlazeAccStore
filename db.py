@@ -3,7 +3,7 @@ import time
 from typing import Any, Optional
 import aiosqlite
 
-from config import DB_PATH, DEFAULT_FSUB_CHANNELS, DEFAULT_SETTINGS, OWNER_ID
+from config import DB_PATH, DEFAULT_FSUB_CHANNELS, DEFAULT_SETTINGS, OWNER_ID, OWNER_IDS
 
 _conn: Optional[aiosqlite.Connection] = None
 
@@ -65,6 +65,7 @@ async def init_db() -> None:
         CREATE TABLE IF NOT EXISTS admins (
             user_id INTEGER PRIMARY KEY,
             added_by INTEGER,
+            role TEXT NOT NULL DEFAULT 'admin',
             created_at INTEGER NOT NULL
         );
 
@@ -149,6 +150,11 @@ async def init_db() -> None:
             (k, str(v)),
         )
 
+    try:
+        await db.execute("ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
+    except Exception:
+        pass
+
     cur = await db.execute("SELECT COUNT(*) AS cnt FROM fsub_channels")
     row = await cur.fetchone()
     if row["cnt"] == 0:
@@ -158,10 +164,12 @@ async def init_db() -> None:
                 (ch["chat_id"], ch["title"], ch["invite_link"], ch["sort_order"]),
             )
 
-    await db.execute(
-        "INSERT OR IGNORE INTO admins(user_id, added_by, created_at) VALUES (?, ?, ?)",
-        (OWNER_ID, OWNER_ID, int(time.time())),
-    )
+    now_ts = int(time.time())
+    for oid in OWNER_IDS:
+        await db.execute(
+            "INSERT INTO admins(user_id, added_by, role, created_at) VALUES (?, ?, 'owner', ?) ON CONFLICT(user_id) DO UPDATE SET role = 'owner'",
+            (oid, OWNER_ID, now_ts),
+        )
     await db.commit()
 
 
@@ -188,12 +196,112 @@ async def set_setting(key: str, value: Any) -> None:
     await db.commit()
 
 
-async def is_admin(user_id: int) -> bool:
-    if user_id == OWNER_ID:
-        return True
+def is_root_owner(user_id: int) -> bool:
+    return user_id in OWNER_IDS
+
+
+async def get_staff_role(user_id: int) -> Optional[str]:
+    if user_id in OWNER_IDS:
+        return "owner"
     db = await get_db()
-    cur = await db.execute("SELECT 1 FROM admins WHERE user_id = ?", (user_id,))
-    return (await cur.fetchone()) is not None
+    cur = await db.execute("SELECT role FROM admins WHERE user_id = ?", (user_id,))
+    row = await cur.fetchone()
+    if not row:
+        return None
+    role = (row["role"] or "admin").lower()
+    return "owner" if role == "owner" else "admin"
+
+
+async def is_owner(user_id: int) -> bool:
+    return (await get_staff_role(user_id)) == "owner"
+
+
+async def is_admin(user_id: int) -> bool:
+    return (await get_staff_role(user_id)) in ("owner", "admin")
+
+
+async def get_all_staff_ids() -> set[int]:
+    db = await get_db()
+    cur = await db.execute("SELECT user_id FROM admins")
+    ids = {int(r["user_id"]) for r in await cur.fetchall()}
+    ids.update(OWNER_IDS)
+    return ids
+
+
+async def list_staff() -> list[dict[str, Any]]:
+    db = await get_db()
+    cur = await db.execute(
+        """
+        SELECT a.user_id, a.role, a.added_by, a.created_at, u.username, u.first_name
+        FROM admins a
+        LEFT JOIN users u ON u.user_id = a.user_id
+        ORDER BY CASE WHEN a.role = 'owner' THEN 0 ELSE 1 END, a.created_at ASC
+        """
+    )
+    rows = await cur.fetchall()
+    seen: set[int] = set()
+    out: list[dict[str, Any]] = []
+    for oid in OWNER_IDS:
+        seen.add(oid)
+        u = await get_user(oid)
+        out.append({
+            "user_id": oid,
+            "role": "owner",
+            "is_root": True,
+            "username": (u["username"] if u else "") or "",
+            "first_name": (u["first_name"] if u else "") or "Root Owner",
+        })
+    for r in rows:
+        uid = int(r["user_id"])
+        if uid in seen:
+            continue
+        seen.add(uid)
+        out.append({
+            "user_id": uid,
+            "role": "owner" if (r["role"] or "").lower() == "owner" else "admin",
+            "is_root": False,
+            "username": r["username"] or "",
+            "first_name": r["first_name"] or "",
+        })
+    return out
+
+
+async def set_staff_role(user_id: int, role: str, added_by: int) -> None:
+    clean_role = "owner" if role == "owner" else "admin"
+    db = await get_db()
+    await db.execute(
+        """
+        INSERT INTO admins(user_id, added_by, role, created_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET role = excluded.role, added_by = excluded.added_by
+        """,
+        (user_id, added_by, clean_role, int(time.time())),
+    )
+    await db.commit()
+
+
+async def remove_staff(user_id: int) -> bool:
+    if user_id in OWNER_IDS:
+        return False
+    db = await get_db()
+    cur = await db.execute("DELETE FROM admins WHERE user_id = ?", (user_id,))
+    await db.commit()
+    return cur.rowcount > 0
+
+
+async def resolve_user_identifier(raw: str) -> Optional[int]:
+    s = (raw or "").strip()
+    if s.isdigit():
+        return int(s)
+    if s.startswith("@"):
+        uname = s[1:].strip().lower()
+        if uname:
+            db = await get_db()
+            cur = await db.execute("SELECT user_id FROM users WHERE LOWER(username) = ?", (uname,))
+            row = await cur.fetchone()
+            if row:
+                return int(row["user_id"])
+    return None
 
 
 async def get_user(user_id: int) -> Optional[aiosqlite.Row]:

@@ -4,7 +4,6 @@ from aiogram import Bot, F, Router
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
-from config import OWNER_ID
 from handlers.state import clear_user_state, get_user_state, set_user_state
 from services.payments import build_upi_qr, create_ccpayment_invoice
 from services.premium_emojis import PACK_ICONS
@@ -14,10 +13,7 @@ router = Router()
 
 
 async def _notify_admins_deposit(bot: Bot, dep_id: int, user_id: int, method: str, amount: float, ref: str) -> None:
-    conn = await db.get_db()
-    cur = await conn.execute("SELECT user_id FROM admins")
-    admin_ids = {int(r["user_id"]) for r in await cur.fetchall()}
-    admin_ids.add(OWNER_ID)
+    admin_ids = await db.get_all_staff_ids()
 
     u = await db.get_user(user_id)
     uname = f"@{u['username']}" if u and u["username"] else str(user_id)
