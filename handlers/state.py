@@ -21,6 +21,10 @@ def clear_user_state(user_id: int) -> None:
     _user_states.pop(user_id, None)
 
 
+def has_prefs(user_id: int) -> bool:
+    return user_id in _browse_prefs
+
+
 def get_prefs(user_id: int) -> dict[str, Any]:
     if user_id not in _browse_prefs:
         _browse_prefs[user_id] = {
