@@ -7,8 +7,9 @@ from aiogram.filters import CommandStart
 from aiogram.types import CallbackQuery, Message
 
 import db
+from services import fx
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -126,6 +127,32 @@ async def build_tos_view() -> tuple[str, object]:
     return text, markup
 
 
+def build_currency_view(first_time: bool = True, current_curr: str = "") -> tuple[str, object]:
+    rate = fx.get_usd_rate()
+    subtitle = "CHOOSE CURRENCY" if first_time else "SWITCH CURRENCY"
+    cur_line = f"{spec('Current', '💵 USD ($)' if current_curr == 'USD' else '🇮🇳 INR (₹)')}\n" if current_curr else ""
+    text = (
+        f"{card_head('exchange', '💱', 'SELECT CURRENCY', subtitle)}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>"
+        f"{cur_line}"
+        f"{spec('Live FX Rate', f'<code>1 USD = ₹{rate:.2f}</code>  <i>(24/7 auto-sync)</i>')}\n"
+        f"{spec('🇮🇳 INR (₹)', 'Prices in ₹ · Pay via UPI / Crypto')}\n"
+        f"{spec('💵 USD ($)', 'Prices in $ · Pay via USDT / Binance Pay')}"
+        f"</blockquote>\n"
+        f"<i>You can switch anytime in Account Info or Wallet.</i>"
+    )
+    rows = [
+        [
+            btn("🇮🇳  INR (₹)", cb="curr:set:INR", style="primary", icon=PACK_ICONS["money"]),
+            btn("💵  USD / USDT ($)", cb="curr:set:USD", style="success", icon=PACK_ICONS["coin"]),
+        ]
+    ]
+    if not first_time:
+        rows.append([btn("Home", cb="menu:main", style="primary", icon=ICONS["back"])])
+    return text, kb(rows)
+
+
 async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = False) -> bool:
     """Returns True if user passed Captcha + FSub + ToS, else sends/edits the required gate."""
     u = await db.get_user(user_id)
@@ -170,6 +197,15 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
 
     if not u["terms_ok"]:
         text, markup = await build_tos_view()
+        if edit:
+            await safe_edit(target, text, markup)
+        else:
+            await safe_send(target, text, markup)
+        return False
+
+    curr = (u["currency"] or "").strip().upper()
+    if curr not in ("INR", "USD"):
+        text, markup = build_currency_view(first_time=True)
         if edit:
             await safe_edit(target, text, markup)
         else:
@@ -275,3 +311,26 @@ async def cb_terms_accept(call: CallbackQuery, bot: Bot) -> None:
 @router.callback_query(F.data == "terms:decline")
 async def cb_terms_decline(call: CallbackQuery) -> None:
     await call.answer("You must accept the Terms of Service to use this bot.", show_alert=True)
+
+
+@router.callback_query(F.data == "curr:choose")
+async def cb_currency_choose(call: CallbackQuery) -> None:
+    cur = await db.get_user_currency(call.from_user.id)
+    text, markup = build_currency_view(first_time=False, current_curr=cur)
+    await edit_and_answer(call, text, markup)
+
+
+@router.callback_query(F.data.startswith("curr:set:"))
+async def cb_currency_set(call: CallbackQuery, bot: Bot) -> None:
+    uid = call.from_user.id
+    choice = call.data.split(":")[2].upper()
+    saved = await db.set_user_currency(uid, choice)
+    if not await ensure_gate(bot, uid, call.message, edit=True):
+        await safe_answer(call, f"Currency: {saved}")
+        return
+    from handlers.menu import build_main_menu
+    from handlers.state import clear_user_state
+    clear_user_state(uid)
+    text, markup = await build_main_menu(uid)
+    lbl = "INR (₹)" if saved == "INR" else "USD / USDT ($)"
+    await edit_and_answer(call, text, markup, answer_text=f"Currency set to {lbl}!")

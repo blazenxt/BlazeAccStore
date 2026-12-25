@@ -9,6 +9,7 @@ _conn: Optional[aiosqlite.Connection] = None
 _settings_cache: Optional[dict[str, str]] = None
 _fsub_cache: Optional[list[aiosqlite.Row]] = None
 _staff_roles_cache: Optional[dict[int, str]] = None
+_user_currency_cache: dict[int, str] = {}
 
 
 def invalidate_fsub_cache() -> None:
@@ -61,6 +62,7 @@ async def init_db() -> None:
             referred_by INTEGER,
             ref_credited INTEGER NOT NULL DEFAULT 0,
             is_banned INTEGER NOT NULL DEFAULT 0,
+            currency TEXT NOT NULL DEFAULT '',
             created_at INTEGER NOT NULL
         );
 
@@ -168,6 +170,10 @@ async def init_db() -> None:
 
     try:
         await db.execute("ALTER TABLE admins ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'")
+    except Exception:
+        pass
+    try:
+        await db.execute("ALTER TABLE users ADD COLUMN currency TEXT NOT NULL DEFAULT ''")
     except Exception:
         pass
 
@@ -346,6 +352,28 @@ async def get_user(user_id: int) -> Optional[aiosqlite.Row]:
     db = await get_db()
     cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
     return await cur.fetchone()
+
+
+async def get_user_currency(user_id: int) -> str:
+    cached = _user_currency_cache.get(user_id)
+    if cached in ("INR", "USD"):
+        return cached
+    u = await get_user(user_id)
+    if u:
+        raw = (u["currency"] or "").strip().upper()
+        if raw in ("INR", "USD"):
+            _user_currency_cache[user_id] = raw
+            return raw
+    return "INR"
+
+
+async def set_user_currency(user_id: int, currency: str) -> str:
+    clean = "USD" if (currency or "").strip().upper() == "USD" else "INR"
+    db = await get_db()
+    await db.execute("UPDATE users SET currency = ? WHERE user_id = ?", (clean, user_id))
+    await db.commit()
+    _user_currency_cache[user_id] = clean
+    return clean
 
 
 async def ensure_user(

@@ -7,7 +7,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, set_user_state
-from services import cheap_api, payments, tg_sessions
+from services import cheap_api, fx, payments, tg_sessions
 from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, set_use_icons, spec
@@ -204,10 +204,12 @@ async def cb_dep_approve(call: CallbackQuery, bot: Bot) -> None:
     await db.adjust_balance(
         int(d["user_id"]), amt, "deposit", d["method"], d["utr_or_txid"], add_deposited=amt
     )
+    buyer_curr = await db.get_user_currency(int(d["user_id"]))
+    buyer_disp = fx.fmt_money(amt, buyer_curr)
     try:
         await bot.send_message(
             int(d["user_id"]),
-            f"{pe('check', '✅')} <b>Deposit #{dep_id} Approved!</b>\n\n<b>₹{amt:.2f}</b> has been added to your wallet.",
+            f"{pe('check', '✅')} <b>Deposit #{dep_id} Approved!</b>\n\n<b>{buyer_disp}</b> has been added to your wallet.",
             parse_mode="HTML",
         )
     except Exception:
@@ -683,8 +685,43 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
     lines.append("</blockquote>")
     if row:
         btns.append(row)
+    auto_fx = s.get("auto_sync_usd", "1") == "1"
+    fx_st = fx.get_fx_status()
+    lines.append(
+        f"{pe('exchange', '💱')} <b>24/7 FX Sync:</b> <code>{'ON' if auto_fx else 'OFF'}</code> · "
+        f"<code>1$ = ₹{fx_st['rate']:.2f}</code> <i>({esc(fx_st['source'])})</i>"
+    )
+    btns.append([
+        btn(f"24/7 FX Sync: {'ON' if auto_fx else 'OFF'}", cb="adm:fx_tog", style="success" if auto_fx else "danger", icon=PACK_ICONS["refresh"]),
+        btn("Sync Live FX Now", cb="adm:fx_sync", style="primary", icon=PACK_ICONS["exchange"]),
+    ])
     btns.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
     await edit_and_answer(call, "\n".join(lines), kb(btns))
+
+
+@router.callback_query(F.data == "adm:fx_tog")
+async def cb_adm_fx_toggle(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Unauthorized", show_alert=True)
+        return
+    cur = await db.get_setting("auto_sync_usd", "1")
+    new_v = "0" if cur == "1" else "1"
+    await db.set_setting("auto_sync_usd", new_v)
+    if new_v == "1":
+        await fx.sync_live_rate(force=True)
+    await cb_adm_cfg(call)
+
+
+@router.callback_query(F.data == "adm:fx_sync")
+async def cb_adm_fx_sync(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Unauthorized", show_alert=True)
+        return
+    rate = await fx.sync_live_rate(force=True)
+    if rate:
+        await cb_adm_cfg(call)
+    else:
+        await safe_answer(call, "Could not reach FX API right now.", show_alert=True)
 
 
 @router.callback_query(F.data.startswith("adm:set:"))
@@ -905,17 +942,47 @@ async def cb_adm_st_new(call: CallbackQuery) -> None:
             net = str(nets[0]["network"])
 
     set_user_state(uid, "adm_suptop_amt", {"method": method, "min": 10.0, "max": max_inr, "net": net})
-    title = "UPI AUTO-PAY TOP-UP" if method == "fampay" else f"CRYPTO TOP-UP ({net.upper()})"
-    presets = [50, 100, 250, 500, 1000] if method == "fampay" else [100, 250, 500, 1000, 2500]
-    row1 = [btn(f"₹{a}", cb=f"adm:st_amt:{method}:{a}", style="success") for a in presets[:3]]
-    row2 = [btn(f"₹{a}", cb=f"adm:st_amt:{method}:{a}", style="success") for a in presets[3:]]
-    text = (
-        f"{card_head('plus', '➕', title)}\n{DIVIDER}\n"
-        f"<blockquote>{spec('Gateway Limit', f'<code>₹{min_inr:g} – ₹{max_inr:,g}</code>')}</blockquote>\n"
-        f"Tap a quick amount below or send any custom <b>INR amount</b>:"
-    )
+    if method == "crypto":
+        rate = fx.get_usd_rate()
+        usd_presets = [1, 2, 5, 10, 25]
+        row1 = [btn(f"${a}", cb=f"adm:st_usd:{a}", style="success") for a in usd_presets[:3]]
+        row2 = [btn(f"${a}", cb=f"adm:st_usd:{a}", style="success") for a in usd_presets[3:]]
+        text = (
+            f"{card_head('coin', '🪙', f'CRYPTO TOP-UP ({net.upper()})')}\n{DIVIDER}\n"
+            f"<blockquote>"
+            f"{spec('Live FX', f'<code>1 USD = ₹{rate:.2f}</code>')}\n"
+            f"{spec('Gateway Limit', f'<code>₹{min_inr:g} – ₹{max_inr:,g}</code>')}"
+            f"</blockquote>\n"
+            f"Tap a <b>USD ($)</b> preset below, or type custom <b>USD</b> (e.g. <code>5</code> or <code>$5</code>):"
+        )
+    else:
+        presets = [50, 100, 250, 500, 1000]
+        row1 = [btn(f"₹{a}", cb=f"adm:st_amt:{method}:{a}", style="success") for a in presets[:3]]
+        row2 = [btn(f"₹{a}", cb=f"adm:st_amt:{method}:{a}", style="success") for a in presets[3:]]
+        text = (
+            f"{card_head('plus', '➕', 'UPI AUTO-PAY TOP-UP')}\n{DIVIDER}\n"
+            f"<blockquote>{spec('Gateway Limit', f'<code>₹{min_inr:g} – ₹{max_inr:,g}</code>')}</blockquote>\n"
+            f"Tap a quick amount below or send any custom <b>INR amount</b>:"
+        )
     markup = kb([row1, row2, [btn("Cancel", cb="adm:suptop", style="danger", icon=PACK_ICONS["cross"])]])
     await edit_and_answer(call, text, markup)
+
+
+@router.callback_query(F.data.startswith("adm:st_usd:"))
+async def cb_adm_st_usd(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    if not await db.is_owner(uid):
+        await safe_answer(call, "Only Owners can top up supplier balance.", show_alert=True)
+        return
+    usd_amt = float(call.data.split(":")[2])
+    amt_inr = round(usd_amt * fx.get_usd_rate(), 2)
+    clear_user_state(uid)
+    wallet = await cheap_api.get_supplier_wallet()
+    net = "bep20"
+    nets = (wallet.get("methods") or {}).get("crypto", {}).get("networks") or []
+    if nets and nets[0].get("network"):
+        net = str(nets[0]["network"])
+    await _dispatch_supplier_topup(call.message, uid, "crypto", amt_inr, net=net, call=call)
 
 
 @router.callback_query(F.data.startswith("adm:st_amt:"))
@@ -1294,6 +1361,11 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         clear_user_state(uid)
         val = "" if raw == "CLEAR" else raw
         await db.set_setting(key, val)
+        if key == "usd_to_inr":
+            try:
+                fx.set_usd_rate(float(val), "manual")
+            except ValueError:
+                pass
         cheap_api.clear_cache()
         await safe_send(message, f"{pe('check', '✅')} Updated <code>{esc(key)}</code>.", kb([[btn("API & Settings", cb="adm:cfg", style="primary", icon=ICONS["add_funds"])]]))
         return True
@@ -1318,17 +1390,27 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
         if not await db.is_owner(uid):
             clear_user_state(uid)
             return True
+        method = state["data"].get("method", "fampay")
+        low_raw = raw.lower().strip()
+        is_explicit_inr = low_raw.endswith("inr") or low_raw.startswith("₹")
+        is_explicit_usd = low_raw.startswith("$") or low_raw.endswith("usd")
+        cleaned = low_raw.replace("₹", "").replace("$", "").replace("inr", "").replace("usd", "").strip()
         try:
-            amt = round(float(raw.replace("₹", "").strip()), 2)
-            assert amt > 0
+            num = float(cleaned)
+            assert num > 0
         except Exception:
-            await safe_send(message, f"{pe('cross', '❌')} Send a valid numeric INR amount (e.g. <code>100</code>).")
+            ex = "5" if method == "crypto" else "100"
+            await safe_send(message, f"{pe('cross', '❌')} Send a valid numeric amount (e.g. <code>{ex}</code>).")
             return True
+        if is_explicit_usd or (method == "crypto" and not is_explicit_inr):
+            amt = round(num * fx.get_usd_rate(), 2)
+        else:
+            amt = round(num, 2)
         clear_user_state(uid)
         await _dispatch_supplier_topup(
             message,
             uid,
-            state["data"].get("method", "fampay"),
+            method,
             amt,
             net=state["data"].get("net", "bep20"),
         )

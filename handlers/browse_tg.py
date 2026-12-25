@@ -8,7 +8,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, get_prefs, set_user_state
-from services import cheap_api, tg_sessions
+from services import cheap_api, fx, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, flag_icon_id
@@ -140,10 +140,11 @@ async def _render_country_list(
         return await cheap_api.fetch_countries(tier, filters, sort_mode)
 
     try:
-        u, store_name, countries = await asyncio.gather(
+        u, store_name, countries, curr = await asyncio.gather(
             db.get_user(user_id),
             db.get_setting("store_name", "BLAZE"),
             _get_countries(),
+            db.get_user_currency(user_id),
         )
     except Exception as e:
         store_name = await db.get_setting("store_name", "BLAZE")
@@ -198,7 +199,7 @@ async def _render_country_list(
         f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{spec('Wallet', f'<code>₹{bal:.2f}</code>')}\n"
+        f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr, compact=True)}</code>')}\n"
         f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}\n"
         f"{spec('Page', f'<code>{page} / {total_pages}</code>')}"
         f"</blockquote>"
@@ -209,7 +210,8 @@ async def _render_country_list(
         row = []
         for c in slice_c[i:i + 2]:
             f_eid = flag_icon_id(c["flag"])
-            lbl = f"{c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}"
+            p_lbl = fx.fmt_money(c["min_price_inr"], curr, compact=True)
+            lbl = f"{c['code']}{c['dial']} • {p_lbl}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • {p_lbl}"
             row.append(btn(lbl, cb=f"cy:{c['code']}:1", style="primary", icon=f_eid or None))
         rows.append(row)
 
@@ -250,6 +252,7 @@ async def _render_country_items(
     filters = prefs["filters"]
     iso, cname, flag, dial = country_info(cc)
     answered = False
+    curr = await db.get_user_currency(user_id)
 
     if tier == "manual":
         conn = await db.get_db()
@@ -324,7 +327,7 @@ async def _render_country_items(
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Available', f'<b>{total_items:,}</b>')}\n"
-        f"{spec('From', f'<b>₹{min_p:,.0f}</b>')}\n"
+        f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}\n"
         f"{spec('Page', f'{page} / {total_pages}')}"
         f"</blockquote>"
     )
@@ -333,7 +336,8 @@ async def _render_country_items(
     for i in range(0, min(len(items), ITEMS_PER_PAGE), 2):
         row = []
         for it in items[i:i + 2]:
-            lbl = f"{iso}{dial} • ₹{it['price_inr']:.2f}" if f_eid else f"{flag} {iso}{dial} • ₹{it['price_inr']:.2f}"
+            p_lbl = fx.fmt_money(it["price_inr"], curr, compact=True)
+            lbl = f"{iso}{dial} • {p_lbl}" if f_eid else f"{flag} {iso}{dial} • {p_lbl}"
             row.append(btn(lbl, cb=f"ad:{it['item_id']}:{iso}:{page}", style="primary", icon=f_eid or None))
         rows.append(row)
 
@@ -718,6 +722,7 @@ async def cb_country_items(call: CallbackQuery) -> None:
 async def cb_account_detail(call: CallbackQuery) -> None:
     _, item_id, cc, page_str = call.data.split(":")
     iso, cname, flag, dial = country_info(cc)
+    curr = await db.get_user_currency(call.from_user.id)
 
     if item_id.startswith("m_"):
         mid = int(item_id[2:])
@@ -728,6 +733,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             await call.answer("Account sold or unavailable.", show_alert=True)
             return
         price = float(r["price_inr"])
+        p_disp = fx.fmt_money(price, curr, compact=True)
         created_ts = int(r["created_at"])
         uploaded_dt = datetime.fromtimestamp(created_ts, tz=timezone.utc).strftime("%d %b %Y")
         listed_s = f"{uploaded_dt} ({_age_str_ts(created_ts)})"
@@ -739,7 +745,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             f"{DIVIDER}\n"
             f"<blockquote>"
             f"{spec('Region', f'{pe_flag(flag)} {esc(cname)} ({iso}{dial})')}\n"
-            f"{spec('Price', f'<b>₹{price:.2f}</b>')}\n"
+            f"{spec('Price', f'<b>{p_disp}</b>')}\n"
             f"{spec('Origin', esc(r['origin']))}\n"
             f"{spec('Listed', listed_s)}\n"
             f"{spec('Active', esc(r['last_seen']))}\n"
@@ -749,7 +755,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             f"</blockquote>"
         )
         markup = kb([
-            [btn(f"Instant Buy  •  ₹{price:.2f}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
+            [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
             [
                 btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}", style="primary", icon=PACK_ICONS["refresh"]),
                 btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
@@ -768,6 +774,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
     age_pub = _age_str_iso(it["listed_at"])
     last_seen = _age_str_iso(it["last_seen"]) if it["last_seen"] else f"{it['days_offline']}d ago"
     price = it["price_inr"]
+    p_disp = fx.fmt_money(price, curr, compact=True)
     prem_str = f"Yes (Ends {esc(it['premium_until_date'])})" if (it["premium"] and it.get("premium_until_date")) else ("Yes" if it["premium"] else "No")
     spam_st = (it.get("spam_state") or "").lower()
     if spam_st in ("clean", "free"):
@@ -788,7 +795,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Region', region_s)}\n"
-        f"{spec('Price', f'<b>₹{price:.2f}</b>')}\n"
+        f"{spec('Price', f'<b>{p_disp}</b>')}\n"
         f"{spec('Origin', esc(it['origin']))}\n"
         f"{spec('Listed', f'{pub_str} ({age_pub})')}\n"
         f"{spec('Active', last_seen)}\n"
@@ -798,7 +805,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         f"</blockquote>"
     )
     markup = kb([
-        [btn(f"Instant Buy  •  ₹{price:.2f}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
+        [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}", style="success", icon=PACK_ICONS["check"])],
         [
             btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}", style="primary", icon=PACK_ICONS["refresh"]),
             btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
@@ -807,15 +814,15 @@ async def cb_account_detail(call: CallbackQuery) -> None:
     await edit_and_answer(call, text, markup)
 
 
-async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str, call: Optional[CallbackQuery] = None) -> None:
+async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str, curr: str = "INR", call: Optional[CallbackQuery] = None) -> None:
     short = max(0.0, need - have)
     text = (
         f"{card_head('alert', '❗️', 'LOW WALLET BALANCE')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{spec('Required', f'<b>₹{need:.2f}</b>')}\n"
-        f"{spec('Available', f'<code>₹{have:.2f}</code>')}\n"
-        f"{spec('Shortfall', f'<b>₹{short:.2f}</b>')}"
+        f"{spec('Required', f'<b>{fx.fmt_money(need, curr)}</b>')}\n"
+        f"{spec('Available', f'<code>{fx.fmt_money(have, curr)}</code>')}\n"
+        f"{spec('Shortfall', f'<b>{fx.fmt_money(short, curr)}</b>')}"
         f"</blockquote>\n"
         f"{pe('money', '💰')} Top up your wallet to unlock instant checkout."
     )
@@ -839,12 +846,12 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
 
     async with lock:
         _, _, item_id, price_str = call.data.split(":")
-        u = await db.get_user(uid)
+        u, curr = await asyncio.gather(db.get_user(uid), db.get_user_currency(uid))
         bal = float(u["balance"])
         expected_price = float(price_str)
 
         if bal < expected_price:
-            await _show_insufficient_balance(call.message, expected_price, bal, "menu:main", call=call)
+            await _show_insufficient_balance(call.message, expected_price, bal, "menu:main", curr=curr, call=call)
             return
 
         if item_id.startswith("m_"):
@@ -857,13 +864,11 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 return
             price = float(r["price_inr"])
             if bal < price:
-                await call.answer()
-                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1")
+                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1", curr=curr, call=call)
                 return
             ok = await db.adjust_balance(uid, -price, "purchase", "tg_manual", item_id, add_spent=price)
             if not ok:
-                await call.answer()
-                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1")
+                await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1", curr=curr, call=call)
                 return
             await conn.execute("UPDATE manual_accounts SET status = 'sold', buyer_id = ? WHERE id = ?", (uid, mid))
             sess_str = tg_sessions.extract_string_session(r["login_data"]) or ""
@@ -899,7 +904,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 f"{DIVIDER}\n"
                 f"Order ID  :  <code>#{oid}</code>\n"
                 f"Country   :  {pe_flag(r['flag'])} {esc(r['country_name'])}\n"
-                f"Price     :  <b>₹{price:.2f}</b>\n"
+                f"Price     :  <b>{fx.fmt_money(price, curr)}</b>\n"
                 f"{DIVIDER}\n"
                 f"<b>Account Credentials / Login Data:</b>\n"
                 f"<code>{esc(display_creds)}</code>"
@@ -931,8 +936,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
 
         price = it["price_inr"]
         if bal < price:
-            await call.answer()
-            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1")
+            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1", curr=curr, call=call)
             return
 
         await edit_and_answer(
@@ -940,13 +944,13 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             f"{pe('clock', '⏳')} <b>{mbold('BUYING ACCOUNT...')}</b>\n\n"
             f"Country : {pe_flag(it['flag'])} {esc(it['country_name'])}\n"
             f"Offer   : <code>{esc(item_id)}</code>\n"
-            f"Price   : <b>₹{price:.2f}</b>",
+            f"Price   : <b>{fx.fmt_money(price, curr)}</b>",
             None,
         )
 
         ok = await db.adjust_balance(uid, -price, "purchase", f"tg_{get_prefs(uid)['tier']}", item_id, add_spent=price)
         if not ok:
-            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1")
+            await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1", curr=curr)
             return
 
         try:
@@ -966,7 +970,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 f"{pe('cross', '❌')} <b>{mbold('PURCHASE FAILED')}</b>\n\n"
                 f"<i>{esc(err_s)}</i>\n\n"
                 f"{pe('info', '💡')} {tip}\n\n"
-                f"{pe('money', '💰')} <b>₹{price:.2f}</b> refunded to your wallet.",
+                f"{pe('money', '💰')} <b>{fx.fmt_money(price, curr)}</b> refunded to your wallet.",
                 kb([[
                     btn("Same Country", cb=f"cy:{it['country_code']}:1", style="primary", icon=flag_icon_id(it["flag"]) or None),
                     btn("Back", cb="cl:1", style="success", icon=ICONS["back"]),
@@ -1012,7 +1016,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             f"Country   :  {pe_flag(it['flag'])} {esc(it['country_name'])}\n"
             f"Phone     :  <code>{esc(phone)}</code>\n"
             f"2FA Pass  :  <code>{esc(pw)}</code>\n"
-            f"Price     :  <b>₹{price:.2f}</b>\n"
+            f"Price     :  <b>{fx.fmt_money(price, curr)}</b>\n"
             f"{DIVIDER}\n"
             f"<blockquote>{pe('bolt', '⚡️')} Enter the phone number in Telegram, request the login code, then tap <b>Get OTP Code</b> below.</blockquote>"
         )
@@ -1121,7 +1125,7 @@ async def cb_bulk_start(call: CallbackQuery) -> None:
     prefs = get_prefs(uid)
     tier = prefs["tier"]
     iso, cname, flag, _ = country_info(cc)
-    u = await db.get_user(uid)
+    u, curr = await asyncio.gather(db.get_user(uid), db.get_user_currency(uid))
     bal = float(u["balance"])
 
     tier_title = {
@@ -1136,7 +1140,7 @@ async def cb_bulk_start(call: CallbackQuery) -> None:
         f"<i>{tier_title}</i>\n"
         f"{DIVIDER}\n"
         f"<blockquote>Country   :  {pe_flag(flag)} {esc(cname)}\n"
-        f"Balance   :  ₹{bal:.2f}\n"
+        f"Balance   :  {fx.fmt_money(bal, curr)}\n"
         f"Filters   :  {('None' if prefs['filters']['spam'] == 'any' else 'Custom')}</blockquote>\n\n"
         f"How many accounts do you want to buy?\n\n"
         f"Tap a quick-select button below, or <b>type any number from 1 to 15</b> and send it."
@@ -1160,7 +1164,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
     prefs = get_prefs(user_id)
     tier = prefs["tier"]
     iso, cname, flag, dial = country_info(cc)
-    u = await db.get_user(user_id)
+    u, curr = await asyncio.gather(db.get_user(user_id), db.get_user_currency(user_id))
     bal = float(u["balance"])
 
     if tier == "manual":
@@ -1178,12 +1182,12 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         total = sum(float(r["price_inr"]) for r in rows)
         if bal < total:
             await (
-                _show_insufficient_balance(target, total, bal, f"cy:{iso}:1")
+                _show_insufficient_balance(target, total, bal, f"cy:{iso}:1", curr=curr)
                 if edit else
                 safe_send(
                     target,
                     f"{pe('alert', '❗️')} <b>{mbold('INSUFFICIENT BALANCE')}</b>\n\n"
-                    f"<code>Insufficient balance. Need ₹{total:.2f}, have ₹{bal:.2f}.</code>\n\n"
+                    f"<code>Insufficient balance. Need {fx.fmt_money(total, curr)}, have {fx.fmt_money(bal, curr)}.</code>\n\n"
                     f"<blockquote>{pe('money', '💰')} Please top up your wallet to continue.</blockquote>",
                     kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]]),
                 )
@@ -1217,7 +1221,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         out_txt = (
             f"{pe('check', '✅')} <b>{mbold('BULK PURCHASE COMPLETE')}</b>\n{DIVIDER}\n"
             f"Order ID : <code>#{oid}</code>  |  Qty: <b>{qty}</b>\n"
-            f"Total    : <b>₹{total:.2f}</b>\n{DIVIDER}\n"
+            f"Total    : <b>{fx.fmt_money(total, curr)}</b>\n{DIVIDER}\n"
             f"<code>{esc(joined)}</code>"
         )
         markup = kb([[btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])]])
@@ -1236,12 +1240,12 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         total_est = sum(i["price_inr"] for i in items)
         if bal < total_est:
             await (
-                _show_insufficient_balance(target, total_est, bal, f"cy:{iso}:1")
+                _show_insufficient_balance(target, total_est, bal, f"cy:{iso}:1", curr=curr)
                 if edit else
                 safe_send(
                     target,
                     f"{pe('alert', '❗️')} <b>{mbold('INSUFFICIENT BALANCE')}</b>\n\n"
-                    f"<code>Insufficient balance. Need ₹{total_est:.2f}, have ₹{bal:.2f}.</code>\n\n"
+                    f"<code>Insufficient balance. Need {fx.fmt_money(total_est, curr)}, have {fx.fmt_money(bal, curr)}.</code>\n\n"
                     f"<blockquote>{pe('money', '💰')} Please top up your wallet to continue.</blockquote>",
                     kb([[btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]), btn("Back", cb=f"cy:{iso}:1", style="success", icon=ICONS["back"])]]),
                 )
@@ -1291,7 +1295,7 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
         out_txt = (
             f"{pe('check', '✅')} <b>{mbold('BULK PURCHASE COMPLETE')}</b>\n{DIVIDER}\n"
             f"Order ID : <code>#{oid}</code>  |  Bought: <b>{len(bought_lines)}</b>\n"
-            f"Total    : <b>₹{spent_actual:.2f}</b>\n{DIVIDER}\n"
+            f"Total    : <b>{fx.fmt_money(spent_actual, curr)}</b>\n{DIVIDER}\n"
             f"<code>{esc(joined)}</code>"
         )
         markup = kb([[btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])]])

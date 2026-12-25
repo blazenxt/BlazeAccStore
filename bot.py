@@ -9,7 +9,7 @@ import config
 import db
 from handlers import admin, browse_tg, menu, onboarding, wallet
 from handlers.state import get_user_state
-from services import cheap_api
+from services import cheap_api, fx
 from ui import set_bot_username, set_use_icons
 
 logging.basicConfig(
@@ -44,6 +44,7 @@ async def main() -> None:
 
     await db.init_db()
     set_use_icons((await db.get_setting("use_button_icons", "1")) == "1")
+    await fx.init_fx()
     session = AiohttpSession()
     session._connector_init["keepalive_timeout"] = 120.0
     session._connector_init["family"] = socket.AF_INET
@@ -85,14 +86,19 @@ async def main() -> None:
             )
 
     asyncio.create_task(_prewarm_cache())
+    fx_task = asyncio.create_task(fx.start_fx_loop())
 
     logger.info("Starting BLAZE Store Bot...")
     try:
         await dp.start_polling(bot, polling_timeout=30, allowed_updates=dp.resolve_used_update_types())
     finally:
-        await cheap_api.close_client()
-        await db.close_db()
-        await bot.session.close()
+        fx_task.cancel()
+        await asyncio.gather(
+            cheap_api.close_client(),
+            db.close_db(),
+            bot.session.close(),
+            return_exceptions=True,
+        )
 
 
 if __name__ == "__main__":

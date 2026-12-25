@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery, Message
 import db
 from handlers.onboarding import ensure_gate
 from handlers.state import clear_user_state
+from services import fx
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mbold, pe, safe_answer, safe_edit, safe_send, scaps, spec
 
@@ -15,25 +16,29 @@ router = Router()
 
 
 async def build_main_menu(user_id: int) -> tuple[str, object]:
-    s, u, orders_cnt, is_adm = await asyncio.gather(
+    s, u, orders_cnt, is_adm, curr = await asyncio.gather(
         db.get_all_settings(),
         db.get_user(user_id),
         db.count_user_orders(user_id),
         db.is_admin(user_id),
+        db.get_user_currency(user_id),
     )
     store_name = s.get("store_name", "BLAZE")
     sales_url = s.get("sales_url", "https://t.me/+U3m7OgzFHxszNGRh")
     support_user = s.get("support_username", "Zucms").lstrip("@")
     first_name = esc(u["first_name"] if u else "User")
     bal = float(u["balance"]) if u else 0.0
+    bal_disp = fx.fmt_money(bal, curr)
+    bal_btn = fx.fmt_money(bal, curr, compact=True)
+    hub_tag = "TG ACC HUB · USD" if curr == "USD" else "TG ACC HUB"
 
     text = (
-        f"{card_head('fire', '🔥', store_name, 'TG ACC HUB')}\n"
+        f"{card_head('fire', '🔥', store_name, hub_tag)}\n"
         f"{DIVIDER}\n"
         f"{pe('sparkle', '✨')} Welcome back, <b>{first_name}</b>\n\n"
         f"<blockquote>"
         f"{spec('User ID', f'<code>{user_id}</code>')}\n"
-        f"{spec('Wallet', f'<b>₹{bal:.2f}</b>')}\n"
+        f"{spec('Wallet', f'<b>{bal_disp}</b>')}\n"
         f"{spec('Orders', f'<b>{orders_cnt}</b>')}"
         f"</blockquote>\n"
         f"{DIVIDER}\n"
@@ -42,7 +47,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
     rows = [
         [btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
         [
-            btn(f"Wallet · ₹{bal:.2f}", cb="wal:main", style="primary", icon=ICONS["wallet"]),
+            btn(f"Wallet · {bal_btn}", cb="wal:main", style="primary", icon=ICONS["wallet"]),
             btn(f"Orders ({orders_cnt})", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
         ],
         [
@@ -85,14 +90,16 @@ async def cb_main_menu(call: CallbackQuery, bot: Bot) -> None:
 @router.callback_query(F.data == "profile")
 async def cb_profile(call: CallbackQuery) -> None:
     uid = call.from_user.id
-    u, orders_cnt, refs_cnt = await asyncio.gather(
+    u, orders_cnt, refs_cnt, curr = await asyncio.gather(
         db.get_user(uid),
         db.count_user_orders(uid),
         db.count_referrals(uid),
+        db.get_user_currency(uid),
     )
     joined_dt = datetime.fromtimestamp(int(u["created_at"]), tz=timezone.utc).strftime("%d %b %Y")
     uname = f"@{esc(u['username'])}" if u["username"] else "—"
-    bal_s = f"<b>₹{float(u['balance']):.2f}</b>"
+    bal_s = f"<b>{fx.fmt_money(float(u['balance']), curr)}</b>"
+    curr_s = f"💵 USD ($) · <code>1$ = ₹{fx.get_usd_rate():.2f}</code>" if curr == "USD" else "🇮🇳 INR (₹)"
     text = (
         f"{card_head('user', '👤', 'ACCOUNT INFO')}\n"
         f"{DIVIDER}\n"
@@ -100,6 +107,7 @@ async def cb_profile(call: CallbackQuery) -> None:
         f"{spec('Name', esc(u['first_name']))}\n"
         f"{spec('Handle', uname)}\n"
         f"{spec('UID', f'<code>{uid}</code>')}\n"
+        f"{spec('Currency', curr_s)}\n"
         f"{spec('Joined', joined_dt)}"
         f"</blockquote>\n"
         f"<blockquote>"
@@ -108,22 +116,29 @@ async def cb_profile(call: CallbackQuery) -> None:
         f"{spec('Referrals', f'<b>{refs_cnt}</b>')}"
         f"</blockquote>"
     )
-    markup = kb([[
-        btn("Refer & Earn", cb="ref:home", style="primary", icon=PACK_ICONS["gift"]),
-        btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
-    ]])
+    markup = kb([
+        [
+            btn("Refer & Earn", cb="ref:home", style="primary", icon=PACK_ICONS["gift"]),
+            btn("Switch Currency", cb="curr:choose", style="primary", icon=PACK_ICONS["exchange"]),
+        ],
+        [btn("Home", cb="menu:main", style="success", icon=ICONS["back"])],
+    ])
     await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "policy")
 async def cb_policy(call: CallbackQuery) -> None:
-    founder = await db.get_setting("founder_username", "Zucms")
+    founder, curr = await asyncio.gather(
+        db.get_setting("founder_username", "Zucms"),
+        db.get_user_currency(call.from_user.id),
+    )
+    thr = f"₹14 (~{fx.fmt_money(14.0, 'USD')})" if curr == "USD" else "₹14"
     text = (
         f"{card_head('warning', '⚠️', 'STORE RULES', 'POLICY')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"1. <b>{mbold('NO REFUNDS')}</b> — All sales are final once credentials or OTPs are delivered.\n"
-        f"2. <b>{mbold('SUB-₹14 ACCOUNTS')}</b> — No replacement/warranty on budget accounts under ₹14.\n"
+        f"2. <b>{mbold('BUDGET RULE')}</b> — No replacement/warranty on budget accounts under {thr}.\n"
         f"3. <b>{mbold('SINGLE SESSION')}</b> — Sessions close permanently after delivery. One login only.\n"
         f"4. <b>{mbold('ACCOUNT SAFETY')}</b> — Lifespan, spam status, and 2FA changes are buyer responsibility."
         f"</blockquote>\n"
@@ -163,7 +178,7 @@ async def cb_orders_list(call: CallbackQuery) -> None:
         "SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
         (uid, per_page, offset),
     )
-    orders = await cur.fetchall()
+    orders, curr = await asyncio.gather(cur.fetchall(), db.get_user_currency(uid))
 
     lines = [
         card_head("box", "📦", "ORDER VAULT", f"{total} total · Pg {page}/{total_pages}"),
@@ -172,9 +187,10 @@ async def cb_orders_list(call: CallbackQuery) -> None:
     rows = []
     for o in orders:
         dt = datetime.fromtimestamp(int(o["created_at"]), tz=timezone.utc).strftime("%d %b %H:%M")
-        label = f"#{o['id']}  •  {o['country_code'] or o['category']}  •  ₹{float(o['price_inr']):.2f}"
+        p_disp = fx.fmt_money(float(o["price_inr"]), curr, compact=True)
+        label = f"#{o['id']}  •  {o['country_code'] or o['category']}  •  {p_disp}"
         rows.append([btn(label, cb=f"ord:view:{o['id']}:{page}", style="primary", icon=PACK_ICONS["doc"])])
-        lines.append(f"▸ <code>#{o['id']}</code>  {esc(o['country_name'] or o['category'])}  •  <b>₹{float(o['price_inr']):.2f}</b>  <i>({dt})</i>")
+        lines.append(f"▸ <code>#{o['id']}</code>  {esc(o['country_name'] or o['category'])}  •  <b>{p_disp}</b>  <i>({dt})</i>")
 
     nav = []
     if page > 1:
@@ -196,13 +212,13 @@ async def cb_order_view(call: CallbackQuery) -> None:
     page = int(parts[3]) if len(parts) > 3 else 1
     conn = await db.get_db()
     cur = await conn.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (oid, uid))
-    o = await cur.fetchone()
+    o, curr = await asyncio.gather(cur.fetchone(), db.get_user_currency(uid))
     if not o:
         await call.answer("Order not found.", show_alert=True)
         return
     dt = datetime.fromtimestamp(int(o["created_at"]), tz=timezone.utc).strftime("%d %b %Y · %H:%M UTC")
     ord_title = f"ORDER #{o['id']}"
-    paid_s = f"<b>₹{float(o['price_inr']):.2f}</b>"
+    paid_s = f"<b>{fx.fmt_money(float(o['price_inr']), curr)}</b>"
     text = (
         f"{card_head('doc', '📝', ord_title, o['status'].upper())}\n"
         f"{DIVIDER}\n"
@@ -227,9 +243,10 @@ async def cb_order_view(call: CallbackQuery) -> None:
 
 
 async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool, call: CallbackQuery | None = None) -> None:
-    reward_str, refs = await asyncio.gather(
+    reward_str, refs, curr = await asyncio.gather(
         db.get_setting("referral_reward", "0.01"),
         db.count_referrals(uid),
+        db.get_user_currency(uid),
     )
     reward = float(reward_str)
     uname = get_bot_username() or (await bot.get_me()).username
@@ -238,7 +255,7 @@ async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool,
         f"{card_head('gift', '🎁', 'REFER & EARN')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{spec('Per Invite', f'<b>₹{reward:.2f}</b>')}\n"
+        f"{spec('Per Invite', f'<b>{fx.fmt_money(reward, curr)}</b>')}\n"
         f"{spec('Invited', f'<b>{refs}</b>')}"
         f"</blockquote>\n"
         f"{pe('link', '🔗')} <b>Invite Link</b>\n<code>{link}</code>\n\n"
