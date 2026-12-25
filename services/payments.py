@@ -9,18 +9,22 @@ import qrcode
 import db
 
 
-def build_upi_qr(upi_id: str, name: str, amount_inr: float, note: str) -> bytes:
-    uri = (
-        f"upi://pay?pa={upi_id}&pn={name}&am={amount_inr:.2f}"
-        f"&cu=INR&tn={note}"
-    )
+def render_qr_png(payload: str) -> bytes:
     qr = qrcode.QRCode(box_size=8, border=2)
-    qr.add_data(uri)
+    qr.add_data(payload)
     qr.make(fit=True)
     img = qr.make_image(fill_color="black", back_color="white")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
+
+
+def build_upi_qr(upi_id: str, name: str, amount_inr: float, note: str) -> bytes:
+    uri = (
+        f"upi://pay?pa={upi_id}&pn={name}&am={amount_inr:.2f}"
+        f"&cu=INR&tn={note}"
+    )
+    return render_qr_png(uri)
 
 
 async def create_ccpayment_invoice(

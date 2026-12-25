@@ -532,3 +532,71 @@ async def download_order_session(order_no: str) -> tuple[bytes, str]:
     if "filename=" in cd:
         fname = cd.split("filename=")[-1].strip(' "\'')
     return resp.content, fname
+
+
+async def list_supplier_topups(limit: int = 6) -> dict[str, Any]:
+    return await _request("GET", "/wallet/topups", params={"limit": limit}, timeout=12.0)
+
+
+async def get_supplier_topup(topup_id: int) -> dict[str, Any]:
+    return await _request("GET", f"/wallet/topups/{topup_id}", timeout=12.0)
+
+
+async def create_fampay_topup(
+    amount_inr: float,
+    method_id: Optional[int] = None,
+    vpa: Optional[str] = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"amount_inr": round(float(amount_inr), 2)}
+    if method_id is not None:
+        body["method_id"] = int(method_id)
+    if vpa:
+        body["vpa"] = vpa
+    return await _request("POST", "/wallet/topups/fampay", json_body=body, timeout=15.0)
+
+
+async def check_fampay_topup(topup_id: int) -> dict[str, Any]:
+    data = await _request("POST", f"/wallet/topups/{topup_id}/fampay/check", json_body={}, timeout=20.0)
+    if str(data.get("status") or "").lower() == "paid":
+        _cache.pop("cheap:wallet", None)
+    return data
+
+
+async def verify_upi_topup(topup_id: int, utr: str) -> dict[str, Any]:
+    clean_utr = utr.strip()
+    try:
+        data = await _request("POST", f"/wallet/topups/{topup_id}/verify", json_body={"utr": clean_utr}, timeout=20.0)
+    except Exception:
+        data = await _request("POST", f"/wallet/topups/{topup_id}/utr", json_body={"utr": clean_utr}, timeout=20.0)
+    if str(data.get("status") or "").lower() == "paid":
+        _cache.pop("cheap:wallet", None)
+    return data
+
+
+async def create_crypto_topup(amount_inr: float, network: str = "bep20") -> dict[str, Any]:
+    body = {"amount_inr": round(float(amount_inr), 2), "network": network}
+    return await _request("POST", "/wallet/topups/crypto", json_body=body, timeout=15.0)
+
+
+async def submit_crypto_txid(topup_id: int, txid: str) -> dict[str, Any]:
+    return await _request(
+        "POST",
+        f"/wallet/topups/{topup_id}/crypto/txid",
+        json_body={"txid": txid.strip()},
+        timeout=15.0,
+    )
+
+
+async def fetch_topup_qr_bytes(topup_id: int) -> Optional[bytes]:
+    base, key, _, _ = await _cfg()
+    if not key:
+        return None
+    headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
+    client = _http_client()
+    try:
+        resp = await client.get(f"{base}/wallet/topups/{topup_id}/qr.png", headers=headers, timeout=15.0)
+        if resp.status_code == 200 and resp.content:
+            return resp.content
+    except Exception:
+        pass
+    return None

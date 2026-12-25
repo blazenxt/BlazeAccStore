@@ -3,11 +3,11 @@ import time
 from typing import Optional
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, set_user_state
-from services import cheap_api, tg_sessions
+from services import cheap_api, payments, tg_sessions
 from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, set_use_icons, spec
@@ -95,6 +95,9 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         rows.append([
             btn(f"Team ({len(staff)})", cb="adm:team", style="primary", icon=PACK_ICONS["crown"]),
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
+        ])
+        rows.append([
+            btn(f"Top-Up Supplier  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
         ])
     rows.extend([
         [
@@ -713,6 +716,307 @@ async def cb_adm_bc(call: CallbackQuery) -> None:
     )
 
 
+async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery] = None, answer_text: Optional[str] = None) -> None:
+    try:
+        wallet, topups_res = await asyncio.gather(
+            cheap_api.get_supplier_wallet(force=True),
+            cheap_api.list_supplier_topups(limit=5),
+        )
+    except Exception as e:
+        err_txt = f"{card_head('money', '💰', 'SUPPLIER WALLET')}\n{DIVIDER}\n{pe('warning', '⚠️')} Unable to load supplier wallet: <code>{esc(e)}</code>"
+        err_kb = kb([[btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])]])
+        if call is not None:
+            await edit_and_answer(call, err_txt, err_kb, answer_text)
+        else:
+            await safe_send(target, err_txt, err_kb)
+        return
+
+    bal_disp = wallet.get("balance_display") or f"₹{wallet.get('balance', '0')}"
+    limits = wallet.get("limits") or {}
+    min_inr = limits.get("min_inr", 50)
+    max_inr = limits.get("max_inr", 50000)
+    methods = wallet.get("methods") or {}
+    upi_auto = methods.get("upi_auto") or {}
+    crypto_m = methods.get("crypto") or {}
+    nets = crypto_m.get("networks") or []
+    net_lbl = ", ".join(str(n.get("network", "")).upper() for n in nets if n.get("network")) or "BEP20"
+
+    items = topups_res.get("items") or []
+    pend = wallet.get("pending_topup")
+    if not pend:
+        pend = next((it for it in items if str(it.get("status") or "").lower() not in ("paid", "expired", "rejected", "cancelled", "failed")), None)
+
+    lines = [
+        card_head("money", "💰", "SUPPLIER WALLET", "CHEAP-API"),
+        DIVIDER,
+        "<blockquote>",
+        spec("Balance", f"<b>{esc(bal_disp)}</b>"),
+        spec("Limits", f"<code>₹{min_inr:g} – ₹{max_inr:,g}</code>"),
+        spec("UPI Auto", f"{'Enabled (' + esc(upi_auto.get('vpa') or 'FamPay') + ')' if upi_auto.get('enabled') else 'Off'}"),
+        spec("Crypto", f"{'Enabled (' + esc(net_lbl) + ')' if crypto_m.get('enabled') else 'Off'}"),
+        "</blockquote>",
+    ]
+    if items:
+        lines.append(f"<b>{mbold('RECENT TOP-UPS')}</b>")
+        lines.append("<blockquote>")
+        for it in items[:5]:
+            tid = it.get("topup_id") or it.get("id")
+            amt_s = it.get("amount_display") or f"₹{it.get('amount', '0')}"
+            st_s = str(it.get("status") or "").upper()
+            prov = str(it.get("provider") or it.get("network") or "upi").upper()
+            lines.append(f"▸ <code>#{tid}</code>  {esc(amt_s)}  •  <b>{esc(st_s)}</b>  <i>({esc(prov)})</i>")
+        lines.append("</blockquote>")
+
+    rows = [[
+        btn("UPI Auto-Pay (FamPay)", cb="adm:st_new:fampay", style="success", icon=ICONS["upi"]),
+        btn("Crypto USDT", cb="adm:st_new:crypto", style="primary", icon=PACK_ICONS["coin"]),
+    ]]
+    if pend and (pend.get("topup_id") or pend.get("id")):
+        ptid = pend.get("topup_id") or pend.get("id")
+        rows.append([btn(f"Check Pending #{ptid}", cb=f"adm:st_view:{ptid}", style="primary", icon=PACK_ICONS["bolt"])])
+    rows.append([
+        btn("Refresh", cb="adm:suptop", style="primary", icon=PACK_ICONS["refresh"]),
+        btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"]),
+    ])
+    if call is not None:
+        await edit_and_answer(call, "\n".join(lines), kb(rows), answer_text)
+    else:
+        await safe_send(target, "\n".join(lines), kb(rows))
+
+
+def _format_topup_detail(it: dict) -> tuple[str, object]:
+    tid = it.get("topup_id") or it.get("id")
+    status = str(it.get("status") or "pending").lower()
+    amt_s = it.get("amount_display") or f"₹{it.get('amount', '0')}"
+    ref = it.get("reference") or it.get("purpose_code") or "—"
+    prov = str(it.get("provider") or ("crypto" if it.get("crypto_address") else "fampay")).lower()
+    is_paid = status == "paid"
+    is_dead = status in ("expired", "rejected", "cancelled", "failed")
+
+    lines = [
+        card_head("check" if is_paid else "bolt", "✅" if is_paid else "⚡️", f"SUPPLIER TOP-UP #{tid}", status.upper()),
+        DIVIDER,
+        "<blockquote>",
+        spec("Amount", f"<b>{esc(amt_s)}</b>"),
+        spec("Ref", f"<code>{esc(ref)}</code>"),
+    ]
+    if it.get("vpa"):
+        lines.append(spec("UPI ID", f"<code>{esc(it['vpa'])}</code>"))
+    if it.get("utr"):
+        lines.append(spec("UTR", f"<code>{esc(it['utr'])}</code>"))
+    if it.get("crypto_address"):
+        net = str(it.get("network") or "BEP20").upper()
+        lines.append(spec("Network", esc(net)))
+        if it.get("crypto_amount"):
+            lines.append(spec("Send Exact", f"<code>{esc(it['crypto_amount'])} USDT</code>"))
+        lines.append(spec("Address", f"<code>{esc(it['crypto_address'])}</code>"))
+    if it.get("txid"):
+        lines.append(spec("TXID", f"<code>{esc(it['txid'])}</code>"))
+    if it.get("note"):
+        lines.append(spec("Note", esc(it["note"])))
+    lines.append("</blockquote>")
+    if it.get("upi_intent") and not is_paid and not is_dead:
+        lines.append(f"{pe('link', '🔗')} <b>UPI Pay Link:</b>\n<code>{esc(it['upi_intent'])}</code>")
+
+    rows = []
+    if not is_paid and not is_dead:
+        if it.get("crypto_address") or prov == "crypto":
+            rows.append([
+                btn("Submit TXID / Hash", cb=f"adm:st_txid:{tid}", style="success", icon=PACK_ICONS["doc"]),
+                btn("Check Status", cb=f"adm:st_view:{tid}", style="primary", icon=PACK_ICONS["refresh"]),
+            ])
+        else:
+            rows.append([
+                btn("Verify Auto-Pay", cb=f"adm:st_chk:{tid}", style="success", icon=PACK_ICONS["check"]),
+                btn("Submit UTR", cb=f"adm:st_utr:{tid}", style="primary", icon=PACK_ICONS["doc"]),
+            ])
+    rows.append([
+        btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"]),
+        btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"]),
+    ])
+    return "\n".join(lines), kb(rows)
+
+
+async def _dispatch_supplier_topup(target: Message, uid: int, method: str, amount_inr: float, net: str = "bep20", call: Optional[CallbackQuery] = None) -> None:
+    try:
+        if method == "crypto":
+            res = await cheap_api.create_crypto_topup(amount_inr, network=net)
+        else:
+            res = await cheap_api.create_fampay_topup(amount_inr)
+    except Exception as e:
+        err_txt = f"{pe('cross', '❌')} Unable to create supplier top-up: <code>{esc(e)}</code>"
+        err_kb = kb([[btn("Try Again", cb=f"adm:st_new:{method}", style="primary", icon=PACK_ICONS["refresh"]), btn("Supplier Wallet", cb="adm:suptop", style="success", icon=ICONS["back"])]])
+        if call is not None:
+            await edit_and_answer(call, err_txt, err_kb)
+        else:
+            await safe_send(target, err_txt, err_kb)
+        return
+
+    it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+    tid = it.get("topup_id") or it.get("id")
+    caption_or_text, markup = _format_topup_detail(it)
+
+    if method != "crypto" and tid:
+        qr_bytes = await cheap_api.fetch_topup_qr_bytes(int(tid))
+        if not qr_bytes and it.get("upi_intent"):
+            qr_bytes = payments.render_qr_png(str(it["upi_intent"]))
+        if qr_bytes:
+            if call is not None:
+                await safe_answer(call)
+            await target.answer_photo(
+                BufferedInputFile(qr_bytes, filename=f"supplier_topup_{tid}.png"),
+                caption=caption_or_text,
+                parse_mode="HTML",
+                reply_markup=markup,
+            )
+            return
+
+    if call is not None:
+        await edit_and_answer(call, caption_or_text, markup)
+    else:
+        await safe_send(target, caption_or_text, markup)
+
+
+@router.callback_query(F.data == "adm:suptop")
+async def cb_adm_suptop(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Only Owners can top up supplier balance.", show_alert=True)
+        return
+    clear_user_state(call.from_user.id)
+    await _render_supplier_wallet(call.message, call=call)
+
+
+@router.callback_query(F.data.startswith("adm:st_new:"))
+async def cb_adm_st_new(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    if not await db.is_owner(uid):
+        await safe_answer(call, "Only Owners can top up supplier balance.", show_alert=True)
+        return
+    method = call.data.split(":")[2]
+    wallet = await cheap_api.get_supplier_wallet()
+    limits = wallet.get("limits") or {}
+    min_inr = float(limits.get("min_inr") or 50)
+    max_inr = float(limits.get("max_inr") or 50000)
+
+    net = "bep20"
+    if method == "crypto":
+        nets = (wallet.get("methods") or {}).get("crypto", {}).get("networks") or []
+        if nets and nets[0].get("network"):
+            net = str(nets[0]["network"])
+
+    set_user_state(uid, "adm_suptop_amt", {"method": method, "min": 10.0, "max": max_inr, "net": net})
+    title = "UPI AUTO-PAY TOP-UP" if method == "fampay" else f"CRYPTO TOP-UP ({net.upper()})"
+    presets = [50, 100, 250, 500, 1000] if method == "fampay" else [100, 250, 500, 1000, 2500]
+    row1 = [btn(f"₹{a}", cb=f"adm:st_amt:{method}:{a}", style="success") for a in presets[:3]]
+    row2 = [btn(f"₹{a}", cb=f"adm:st_amt:{method}:{a}", style="success") for a in presets[3:]]
+    text = (
+        f"{card_head('plus', '➕', title)}\n{DIVIDER}\n"
+        f"<blockquote>{spec('Gateway Limit', f'<code>₹{min_inr:g} – ₹{max_inr:,g}</code>')}</blockquote>\n"
+        f"Tap a quick amount below or send any custom <b>INR amount</b>:"
+    )
+    markup = kb([row1, row2, [btn("Cancel", cb="adm:suptop", style="danger", icon=PACK_ICONS["cross"])]])
+    await edit_and_answer(call, text, markup)
+
+
+@router.callback_query(F.data.startswith("adm:st_amt:"))
+async def cb_adm_st_amt(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    if not await db.is_owner(uid):
+        await safe_answer(call, "Only Owners can top up supplier balance.", show_alert=True)
+        return
+    _, _, method, amt_str = call.data.split(":")
+    clear_user_state(uid)
+    wallet = await cheap_api.get_supplier_wallet()
+    net = "bep20"
+    nets = (wallet.get("methods") or {}).get("crypto", {}).get("networks") or []
+    if nets and nets[0].get("network"):
+        net = str(nets[0]["network"])
+    await _dispatch_supplier_topup(call.message, uid, method, float(amt_str), net=net, call=call)
+
+
+@router.callback_query(F.data.startswith("adm:st_view:"))
+async def cb_adm_st_view(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Only Owners can manage supplier top-ups.", show_alert=True)
+        return
+    tid = int(call.data.split(":")[2])
+    try:
+        res = await cheap_api.get_supplier_topup(tid)
+        it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+        if str(it.get("status") or "").lower() == "paid":
+            cheap_api._cache.pop("cheap:wallet", None)
+        text, markup = _format_topup_detail(it)
+        await edit_and_answer(call, text, markup)
+    except Exception as e:
+        await safe_answer(call, f"Error: {e}", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("adm:st_chk:"))
+async def cb_adm_st_chk(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Only Owners can manage supplier top-ups.", show_alert=True)
+        return
+    tid = int(call.data.split(":")[2])
+    try:
+        res = await cheap_api.check_fampay_topup(tid)
+        it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+        st = str(it.get("status") or "").lower()
+        if st == "paid":
+            w = await cheap_api.get_supplier_wallet(force=True)
+            bal_s = w.get("balance_display") or f"₹{w.get('balance', '0')}"
+            amt_s = it.get("amount_display") or f"₹{it.get('amount', '')}"
+            await asyncio.gather(
+                safe_answer(call, f"Paid! New Balance: {bal_s}", show_alert=True),
+                safe_send(
+                    call.message,
+                    f"{card_head('check', '✅', f'SUPPLIER TOP-UP #{tid} CREDITED')}\n{DIVIDER}\n"
+                    f"<blockquote>{spec('Added', f'<b>{esc(amt_s)}</b>')}\n{spec('New Supplier Balance', f'<b>{esc(bal_s)}</b>')}</blockquote>",
+                    kb([[btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"]), btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])]]),
+                ),
+            )
+            return
+        note = it.get("note") or res.get("message") or f"Status: {st.upper()} — Pay via UPI and tap Verify again in 5–10s."
+        await safe_answer(call, str(note)[:190], show_alert=True)
+    except Exception as e:
+        await safe_answer(call, f"Check failed: {str(e)[:170]}", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("adm:st_utr:"))
+async def cb_adm_st_utr(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    if not await db.is_owner(uid):
+        await safe_answer(call, "Only Owners can manage supplier top-ups.", show_alert=True)
+        return
+    tid = int(call.data.split(":")[2])
+    set_user_state(uid, "adm_suptop_utr", {"tid": tid})
+    await asyncio.gather(
+        safe_answer(call),
+        safe_send(
+            call.message,
+            f"{card_head('doc', '📝', f'SUBMIT UTR · #{tid}')}\n{DIVIDER}\nSend the <b>12-digit UTR / UPI Reference ID</b>:",
+            kb([[btn("Cancel", cb="adm:suptop", style="danger", icon=PACK_ICONS["cross"])]]),
+        ),
+    )
+
+
+@router.callback_query(F.data.startswith("adm:st_txid:"))
+async def cb_adm_st_txid(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    if not await db.is_owner(uid):
+        await safe_answer(call, "Only Owners can manage supplier top-ups.", show_alert=True)
+        return
+    tid = int(call.data.split(":")[2])
+    set_user_state(uid, "adm_suptop_txid", {"tid": tid})
+    await asyncio.gather(
+        safe_answer(call),
+        safe_send(
+            call.message,
+            f"{card_head('coin', '🪙', f'SUBMIT TXID · #{tid}')}\n{DIVIDER}\nSend your <b>BEP20 Transaction Hash (TXID)</b>:",
+            kb([[btn("Cancel", cb="adm:suptop", style="danger", icon=PACK_ICONS["cross"])]]),
+        ),
+    )
+
+
 async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
     uid = message.from_user.id
     if not await db.is_admin(uid):
@@ -1008,6 +1312,80 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
                 failed += 1
             await asyncio.sleep(0.05)
         await safe_send(message, f"{pe('megaphone', '📣')} Broadcast complete: <b>{sent}</b> sent, <b>{failed}</b> failed.", kb([[btn("Admin Panel", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])]]))
+        return True
+
+    if mode == "adm_suptop_amt":
+        if not await db.is_owner(uid):
+            clear_user_state(uid)
+            return True
+        try:
+            amt = round(float(raw.replace("₹", "").strip()), 2)
+            assert amt > 0
+        except Exception:
+            await safe_send(message, f"{pe('cross', '❌')} Send a valid numeric INR amount (e.g. <code>100</code>).")
+            return True
+        clear_user_state(uid)
+        await _dispatch_supplier_topup(
+            message,
+            uid,
+            state["data"].get("method", "fampay"),
+            amt,
+            net=state["data"].get("net", "bep20"),
+        )
+        return True
+
+    if mode == "adm_suptop_utr":
+        if not await db.is_owner(uid):
+            clear_user_state(uid)
+            return True
+        if len(raw) < 6:
+            await safe_send(message, f"{pe('cross', '❌')} UTR must be at least 6 characters.")
+            return True
+        tid = int(state["data"]["tid"])
+        clear_user_state(uid)
+        try:
+            res = await cheap_api.verify_upi_topup(tid, raw)
+            it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+            if str(it.get("status") or "").lower() == "paid":
+                w = await cheap_api.get_supplier_wallet(force=True)
+                bal_s = w.get("balance_display") or f"₹{w.get('balance', '0')}"
+                await safe_send(
+                    message,
+                    f"{card_head('check', '✅', f'TOP-UP #{tid} VERIFIED')}\n{DIVIDER}\n"
+                    f"<blockquote>{spec('New Supplier Balance', f'<b>{esc(bal_s)}</b>')}</blockquote>",
+                    kb([[btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"]), btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])]]),
+                )
+            else:
+                text, markup = _format_topup_detail(it)
+                await safe_send(message, text, markup)
+        except Exception as e:
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} UTR verification failed: <code>{esc(e)}</code>",
+                kb([[btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"])]]),
+            )
+        return True
+
+    if mode == "adm_suptop_txid":
+        if not await db.is_owner(uid):
+            clear_user_state(uid)
+            return True
+        if len(raw) < 8:
+            await safe_send(message, f"{pe('cross', '❌')} TXID must be at least 8 characters.")
+            return True
+        tid = int(state["data"]["tid"])
+        clear_user_state(uid)
+        try:
+            res = await cheap_api.submit_crypto_txid(tid, raw)
+            it = res.get("topup") if isinstance(res.get("topup"), dict) else res
+            text, markup = _format_topup_detail(it)
+            await safe_send(message, text, markup)
+        except Exception as e:
+            await safe_send(
+                message,
+                f"{pe('cross', '❌')} TXID submission failed: <code>{esc(e)}</code>",
+                kb([[btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"])]]),
+            )
         return True
 
     return False
