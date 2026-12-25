@@ -129,14 +129,29 @@ async def _request(
         "Accept": "application/json",
     }
     client = _http_client()
-    resp = await client.request(
-        method,
-        f"{base}{path}",
-        headers=headers,
-        params=params,
-        json=json_body,
-        timeout=timeout,
-    )
+    attempts = 2 if method.upper() == "GET" else 1
+    last_err: Optional[Exception] = None
+    for attempt in range(attempts):
+        try:
+            resp = await client.request(
+                method,
+                f"{base}{path}",
+                headers=headers,
+                params=params,
+                json=json_body,
+                timeout=timeout,
+            )
+            break
+        except (httpx.TimeoutException, httpx.TransportError) as exc:
+            last_err = exc
+            if attempt + 1 < attempts:
+                await close_client()
+                client = _http_client()
+                continue
+            msg = str(exc).strip() or f"{exc.__class__.__name__} (supplier API slow/unreachable)"
+            raise RuntimeError(msg) from exc
+    else:
+        raise RuntimeError(str(last_err) or "Network error")
     try:
         data = resp.json()
     except Exception:
@@ -282,7 +297,7 @@ async def fetch_country_offers(
         "per_page": per_page,
         "sort": "price_asc",
     })
-    data = await _request("GET", "/catalog", params=params, timeout=15.0)
+    data = await _request("GET", "/catalog", params=params, timeout=20.0)
     raw_items = data.get("items") or []
     parsed = []
     for it in raw_items:
