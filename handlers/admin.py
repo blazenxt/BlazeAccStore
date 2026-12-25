@@ -54,7 +54,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
     viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
     u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff, direct_pay_s = await asyncio.gather(
         _cnt("SELECT COUNT(*) c FROM users"),
-        _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review'"),
+        _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review' AND method NOT IN ('upi_api', 'crypto_api')"),
         _cnt("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'"),
         _cnt("SELECT COUNT(*) c FROM orders"),
         _wallet_str(),
@@ -180,7 +180,7 @@ async def cb_admin_deps(call: CallbackQuery) -> None:
         return
     conn = await db.get_db()
     cur = await conn.execute(
-        "SELECT * FROM deposits WHERE status = 'pending_review' ORDER BY id ASC LIMIT 10"
+        "SELECT * FROM deposits WHERE status = 'pending_review' AND method NOT IN ('upi_api', 'crypto_api') ORDER BY id ASC LIMIT 10"
     )
     rows = await cur.fetchall()
     if not rows:
@@ -211,23 +211,19 @@ async def cb_dep_approve(call: CallbackQuery, bot: Bot) -> None:
         await call.answer("Unauthorized", show_alert=True)
         return
     dep_id = int(call.data.split(":")[2])
-    conn = await db.get_db()
-    cur = await conn.execute("SELECT * FROM deposits WHERE id = ?", (dep_id,))
-    d = await cur.fetchone()
-    if not d or d["status"] != "pending_review":
+    approved = await db.approve_deposit_if_pending(dep_id)
+    if not approved:
         await call.answer("Already processed.", show_alert=True)
         return
-    amt = float(d["amount_inr"])
-    await conn.execute("UPDATE deposits SET status = 'approved' WHERE id = ?", (dep_id,))
-    await conn.commit()
+    amt = float(approved["amount_inr"])
     await db.adjust_balance(
-        int(d["user_id"]), amt, "deposit", d["method"], d["utr_or_txid"], add_deposited=amt
+        int(approved["user_id"]), amt, "deposit", approved["method"], approved["utr_or_txid"], add_deposited=amt
     )
-    buyer_curr = await db.get_user_currency(int(d["user_id"]))
+    buyer_curr = await db.get_user_currency(int(approved["user_id"]))
     buyer_disp = fx.fmt_money(amt, buyer_curr)
     try:
         await bot.send_message(
-            int(d["user_id"]),
+            int(approved["user_id"]),
             f"{pe('check', '✅')} <b>Deposit #{dep_id} Approved!</b>\n\n<b>{buyer_disp}</b> has been added to your wallet.",
             parse_mode="HTML",
         )
