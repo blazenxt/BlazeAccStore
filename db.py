@@ -10,6 +10,7 @@ _settings_cache: Optional[dict[str, str]] = None
 _fsub_cache: Optional[list[aiosqlite.Row]] = None
 _staff_roles_cache: Optional[dict[int, str]] = None
 _user_currency_cache: dict[int, str] = {}
+_user_tier_cache: dict[int, str] = {}
 
 
 def invalidate_fsub_cache() -> None:
@@ -63,6 +64,7 @@ async def init_db() -> None:
             ref_credited INTEGER NOT NULL DEFAULT 0,
             is_banned INTEGER NOT NULL DEFAULT 0,
             currency TEXT NOT NULL DEFAULT '',
+            browse_tier TEXT NOT NULL DEFAULT 'good',
             created_at INTEGER NOT NULL
         );
 
@@ -174,6 +176,10 @@ async def init_db() -> None:
         pass
     try:
         await db.execute("ALTER TABLE users ADD COLUMN currency TEXT NOT NULL DEFAULT ''")
+    except Exception:
+        pass
+    try:
+        await db.execute("ALTER TABLE users ADD COLUMN browse_tier TEXT NOT NULL DEFAULT 'good'")
     except Exception:
         pass
 
@@ -373,6 +379,33 @@ async def set_user_currency(user_id: int, currency: str) -> str:
     await db.execute("UPDATE users SET currency = ? WHERE user_id = ?", (clean, user_id))
     await db.commit()
     _user_currency_cache[user_id] = clean
+    return clean
+
+
+async def get_user_tier(user_id: int) -> str:
+    cached = _user_tier_cache.get(user_id)
+    if cached in ("cheap", "good", "manual"):
+        return cached
+    u = await get_user(user_id)
+    if u:
+        try:
+            raw = (u["browse_tier"] or "").strip().lower()
+        except (IndexError, KeyError):
+            raw = ""
+        if raw in ("cheap", "good", "manual"):
+            _user_tier_cache[user_id] = raw
+            return raw
+    return "good"
+
+
+async def set_user_tier(user_id: int, tier: str) -> str:
+    clean = tier if tier in ("cheap", "good", "manual") else "good"
+    if _user_tier_cache.get(user_id) == clean:
+        return clean
+    db = await get_db()
+    await db.execute("UPDATE users SET browse_tier = ? WHERE user_id = ?", (clean, user_id))
+    await db.commit()
+    _user_tier_cache[user_id] = clean
     return clean
 
 
