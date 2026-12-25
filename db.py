@@ -162,15 +162,6 @@ async def init_db() -> None:
             expires_at INTEGER NOT NULL,
             created_at INTEGER NOT NULL
         );
-
-        CREATE TABLE IF NOT EXISTS web_auth_codes (
-            req_id TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL,
-            code TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'pending',
-            created_at INTEGER NOT NULL,
-            expires_at INTEGER NOT NULL
-        );
         """
     )
 
@@ -558,46 +549,3 @@ async def approve_deposit_if_pending(dep_id: int) -> Optional[aiosqlite.Row]:
     row = await cur_d.fetchone()
     await db.commit()
     return row
-
-
-async def create_web_auth_request(req_id: str, user_id: int, code: str, ttl_sec: int = 300) -> None:
-    db = await get_db()
-    now = int(time.time())
-    await db.execute("DELETE FROM web_auth_codes WHERE expires_at < ?", (now,))
-    await db.execute(
-        "INSERT OR REPLACE INTO web_auth_codes(req_id, user_id, code, status, created_at, expires_at) VALUES (?, ?, ?, 'pending', ?, ?)",
-        (req_id, user_id, code, now, now + ttl_sec),
-    )
-    await db.commit()
-
-
-async def get_web_auth_request(req_id: str) -> Optional[aiosqlite.Row]:
-    db = await get_db()
-    cur = await db.execute("SELECT * FROM web_auth_codes WHERE req_id = ?", (req_id,))
-    return await cur.fetchone()
-
-
-async def set_web_auth_status(req_id: str, user_id: int, status: str) -> bool:
-    db = await get_db()
-    now = int(time.time())
-    cur = await db.execute(
-        "UPDATE web_auth_codes SET status = ? WHERE req_id = ? AND user_id = ? AND status = 'pending' AND expires_at >= ?",
-        (status, req_id, user_id, now),
-    )
-    await db.commit()
-    return cur.rowcount > 0
-
-
-async def consume_web_auth_request(req_id: str, code: Optional[str] = None) -> Optional[int]:
-    db = await get_db()
-    now = int(time.time())
-    cur = await db.execute("SELECT * FROM web_auth_codes WHERE req_id = ?", (req_id,))
-    row = await cur.fetchone()
-    if not row or int(row["expires_at"]) < now:
-        return None
-    ok = (row["status"] == "approved") or (code is not None and row["code"] == code.strip() and row["status"] == "pending")
-    if not ok:
-        return None
-    await db.execute("UPDATE web_auth_codes SET status = 'used' WHERE req_id = ?", (req_id,))
-    await db.commit()
-    return int(row["user_id"])
