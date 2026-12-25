@@ -841,6 +841,8 @@ async def cb_account_detail(call: CallbackQuery) -> None:
     region_s = f"{pe_flag(it['flag'])} {esc(it['country_name'])} ({it['country_code']}{it['dial']})"
     prem_v = (pe("star", "⭐️") + " " + prem_str) if it["premium"] else prem_str
     chats_s = f"{it['channels']} Ch · {it['groups']} Grp · {it['admin']} Adm"
+    sess_cnt = it.get("active_sessions")
+    dev_str = f"<b>{sess_cnt}</b> {'device' if sess_cnt == 1 else 'devices'}" if sess_cnt is not None else "Unknown"
     flags_s = f"Spam: {spam_str} · 2FA: {'Yes' if it['twofa'] else 'No'} · Email: {'Yes' if it['has_email'] else 'No'}"
     text = (
         f"{card_head('user', '👤', 'ACCOUNT SPECS', f'#{item_id}')}\n"
@@ -853,6 +855,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         f"{spec('Active', last_seen)}\n"
         f"{spec('Premium', prem_v)}\n"
         f"{spec('Chats', chats_s)}\n"
+        f"{spec('Devices', dev_str)}\n"
         f"{spec('Flags', flags_s)}"
         f"</blockquote>"
     )
