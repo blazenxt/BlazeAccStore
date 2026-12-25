@@ -791,7 +791,6 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         listed_s = f"{uploaded_dt} ({_age_str_ts(created_ts)})"
         prem_v = (pe("star", "⭐️") + " Yes") if r["premium"] else "No"
         chats_s = f"{r['channels_count']} Ch · {r['groups_count']} Grp · {r['admin_count']} Adm"
-        flags_s = f"Spam: {'Yes' if r['spam'] else 'Clean'} · 2FA: {'Yes' if r['twofa'] else 'No'} · Email: {'Yes' if r['has_email'] else 'No'}"
         text = (
             f"{card_head('user', '👤', 'ACCOUNT SPECS', f'VAULT #{mid}')}\n"
             f"{DIVIDER}\n"
@@ -803,7 +802,9 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             f"{spec('Active', esc(r['last_seen']))}\n"
             f"{spec('Premium', prem_v)}\n"
             f"{spec('Chats', chats_s)}\n"
-            f"{spec('Flags', flags_s)}"
+            f"{spec('Spam', 'Yes' if r['spam'] else 'Clean')}\n"
+            f"{spec('2FA', 'Yes' if r['twofa'] else 'No')}\n"
+            f"{spec('Email', 'Yes' if r['has_email'] else 'No')}"
             f"</blockquote>"
         )
         markup = kb([
@@ -843,7 +844,6 @@ async def cb_account_detail(call: CallbackQuery) -> None:
     chats_s = f"{it['channels']} Ch · {it['groups']} Grp · {it['admin']} Adm"
     sess_cnt = it.get("active_sessions")
     dev_str = f"<b>{sess_cnt}</b> {'device' if sess_cnt == 1 else 'devices'}" if sess_cnt is not None else "Unknown"
-    flags_s = f"Spam: {spam_str} · 2FA: {'Yes' if it['twofa'] else 'No'} · Email: {'Yes' if it['has_email'] else 'No'}"
     text = (
         f"{card_head('user', '👤', 'ACCOUNT SPECS', f'#{item_id}')}\n"
         f"{DIVIDER}\n"
@@ -856,7 +856,9 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         f"{spec('Premium', prem_v)}\n"
         f"{spec('Chats', chats_s)}\n"
         f"{spec('Devices', dev_str)}\n"
-        f"{spec('Flags', flags_s)}"
+        f"{spec('Spam', spam_str)}\n"
+        f"{spec('2FA', 'Yes' if it['twofa'] else 'No')}\n"
+        f"{spec('Email', 'Yes' if it['has_email'] else 'No')}"
         f"</blockquote>"
     )
     markup = kb([
