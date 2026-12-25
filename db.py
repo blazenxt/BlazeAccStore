@@ -6,11 +6,12 @@ import aiosqlite
 from config import DB_PATH, DEFAULT_FSUB_CHANNELS, DEFAULT_SETTINGS, OWNER_ID, OWNER_IDS
 
 _conn: Optional[aiosqlite.Connection] = None
-_settings_cache: Optional[dict[str, str]] = None
-_fsub_cache: Optional[list[aiosqlite.Row]] = None
-_staff_roles_cache: Optional[dict[int, str]] = None
-_user_currency_cache: dict[int, str] = {}
-_user_tier_cache: dict[int, str] = {}
+_settings_cache: Optional[tuple[float, dict[str, str]]] = None
+_fsub_cache: Optional[tuple[float, list[aiosqlite.Row]]] = None
+_staff_roles_cache: Optional[tuple[float, dict[int, str]]] = None
+_user_currency_cache: dict[int, tuple[float, str]] = {}
+_user_tier_cache: dict[int, tuple[float, str]] = {}
+_CROSS_PROC_TTL = 3.0
 
 
 def invalidate_fsub_cache() -> None:
@@ -161,6 +162,15 @@ async def init_db() -> None:
             expires_at INTEGER NOT NULL,
             created_at INTEGER NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS web_auth_codes (
+            req_id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            code TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending',
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL
+        );
         """
     )
 
@@ -217,13 +227,15 @@ async def get_setting(key: str, default: str = "") -> str:
 
 async def get_all_settings() -> dict[str, str]:
     global _settings_cache
-    if _settings_cache is not None:
-        return dict(_settings_cache)
+    now = time.time()
+    if _settings_cache is not None and (now - _settings_cache[0]) < _CROSS_PROC_TTL:
+        return dict(_settings_cache[1])
     db = await get_db()
     cur = await db.execute("SELECT key, value FROM settings")
     rows = await cur.fetchall()
-    _settings_cache = {r["key"]: r["value"] for r in rows}
-    return dict(_settings_cache)
+    data = {r["key"]: r["value"] for r in rows}
+    _settings_cache = (now, data)
+    return dict(data)
 
 
 async def set_setting(key: str, value: Any) -> None:
@@ -235,7 +247,8 @@ async def set_setting(key: str, value: Any) -> None:
     )
     await db.commit()
     if _settings_cache is not None:
-        _settings_cache[key] = str(value)
+        _settings_cache[1][key] = str(value)
+        _settings_cache = (time.time(), _settings_cache[1])
 
 
 def is_root_owner(user_id: int) -> bool:
@@ -244,8 +257,9 @@ def is_root_owner(user_id: int) -> bool:
 
 async def _load_staff_map() -> dict[int, str]:
     global _staff_roles_cache
-    if _staff_roles_cache is not None:
-        return _staff_roles_cache
+    now = time.time()
+    if _staff_roles_cache is not None and (now - _staff_roles_cache[0]) < _CROSS_PROC_TTL:
+        return _staff_roles_cache[1]
     db = await get_db()
     cur = await db.execute("SELECT user_id, role FROM admins")
     m: dict[int, str] = {
@@ -254,8 +268,8 @@ async def _load_staff_map() -> dict[int, str]:
     }
     for oid in OWNER_IDS:
         m[oid] = "owner"
-    _staff_roles_cache = m
-    return _staff_roles_cache
+    _staff_roles_cache = (now, m)
+    return m
 
 
 async def get_staff_role(user_id: int) -> Optional[str]:
@@ -361,14 +375,15 @@ async def get_user(user_id: int) -> Optional[aiosqlite.Row]:
 
 
 async def get_user_currency(user_id: int) -> str:
+    now = time.time()
     cached = _user_currency_cache.get(user_id)
-    if cached in ("INR", "USD"):
-        return cached
+    if cached and (now - cached[0]) < _CROSS_PROC_TTL and cached[1] in ("INR", "USD"):
+        return cached[1]
     u = await get_user(user_id)
     if u:
         raw = (u["currency"] or "").strip().upper()
         if raw in ("INR", "USD"):
-            _user_currency_cache[user_id] = raw
+            _user_currency_cache[user_id] = (now, raw)
             return raw
     return "INR"
 
@@ -378,14 +393,15 @@ async def set_user_currency(user_id: int, currency: str) -> str:
     db = await get_db()
     await db.execute("UPDATE users SET currency = ? WHERE user_id = ?", (clean, user_id))
     await db.commit()
-    _user_currency_cache[user_id] = clean
+    _user_currency_cache[user_id] = (time.time(), clean)
     return clean
 
 
 async def get_user_tier(user_id: int) -> str:
+    now = time.time()
     cached = _user_tier_cache.get(user_id)
-    if cached in ("cheap", "good", "manual"):
-        return cached
+    if cached and (now - cached[0]) < _CROSS_PROC_TTL and cached[1] in ("cheap", "good", "manual"):
+        return cached[1]
     u = await get_user(user_id)
     if u:
         try:
@@ -393,19 +409,21 @@ async def get_user_tier(user_id: int) -> str:
         except (IndexError, KeyError):
             raw = ""
         if raw in ("cheap", "good", "manual"):
-            _user_tier_cache[user_id] = raw
+            _user_tier_cache[user_id] = (now, raw)
             return raw
     return "good"
 
 
 async def set_user_tier(user_id: int, tier: str) -> str:
     clean = tier if tier in ("cheap", "good", "manual") else "good"
-    if _user_tier_cache.get(user_id) == clean:
+    now = time.time()
+    cached = _user_tier_cache.get(user_id)
+    if cached and cached[1] == clean:
         return clean
     db = await get_db()
     await db.execute("UPDATE users SET browse_tier = ? WHERE user_id = ?", (clean, user_id))
     await db.commit()
-    _user_tier_cache[user_id] = clean
+    _user_tier_cache[user_id] = (now, clean)
     return clean
 
 
@@ -516,13 +534,15 @@ async def adjust_balance(
 
 async def get_fsub_channels(only_enabled: bool = True) -> list[aiosqlite.Row]:
     global _fsub_cache
-    if _fsub_cache is None:
+    now = time.time()
+    if _fsub_cache is None or (now - _fsub_cache[0]) >= _CROSS_PROC_TTL:
         db = await get_db()
         cur = await db.execute("SELECT * FROM fsub_channels ORDER BY sort_order ASC, id ASC")
-        _fsub_cache = list(await cur.fetchall())
+        _fsub_cache = (now, list(await cur.fetchall()))
+    rows = _fsub_cache[1]
     if only_enabled:
-        return [r for r in _fsub_cache if r["enabled"] == 1]
-    return list(_fsub_cache)
+        return [r for r in rows if r["enabled"] == 1]
+    return list(rows)
 
 
 async def approve_deposit_if_pending(dep_id: int) -> Optional[aiosqlite.Row]:
@@ -538,3 +558,46 @@ async def approve_deposit_if_pending(dep_id: int) -> Optional[aiosqlite.Row]:
     row = await cur_d.fetchone()
     await db.commit()
     return row
+
+
+async def create_web_auth_request(req_id: str, user_id: int, code: str, ttl_sec: int = 300) -> None:
+    db = await get_db()
+    now = int(time.time())
+    await db.execute("DELETE FROM web_auth_codes WHERE expires_at < ?", (now,))
+    await db.execute(
+        "INSERT OR REPLACE INTO web_auth_codes(req_id, user_id, code, status, created_at, expires_at) VALUES (?, ?, ?, 'pending', ?, ?)",
+        (req_id, user_id, code, now, now + ttl_sec),
+    )
+    await db.commit()
+
+
+async def get_web_auth_request(req_id: str) -> Optional[aiosqlite.Row]:
+    db = await get_db()
+    cur = await db.execute("SELECT * FROM web_auth_codes WHERE req_id = ?", (req_id,))
+    return await cur.fetchone()
+
+
+async def set_web_auth_status(req_id: str, user_id: int, status: str) -> bool:
+    db = await get_db()
+    now = int(time.time())
+    cur = await db.execute(
+        "UPDATE web_auth_codes SET status = ? WHERE req_id = ? AND user_id = ? AND status = 'pending' AND expires_at >= ?",
+        (status, req_id, user_id, now),
+    )
+    await db.commit()
+    return cur.rowcount > 0
+
+
+async def consume_web_auth_request(req_id: str, code: Optional[str] = None) -> Optional[int]:
+    db = await get_db()
+    now = int(time.time())
+    cur = await db.execute("SELECT * FROM web_auth_codes WHERE req_id = ?", (req_id,))
+    row = await cur.fetchone()
+    if not row or int(row["expires_at"]) < now:
+        return None
+    ok = (row["status"] == "approved") or (code is not None and row["code"] == code.strip() and row["status"] == "pending")
+    if not ok:
+        return None
+    await db.execute("UPDATE web_auth_codes SET status = 'used' WHERE req_id = ?", (req_id,))
+    await db.commit()
+    return int(row["user_id"])
