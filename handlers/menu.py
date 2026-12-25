@@ -10,7 +10,7 @@ from handlers.onboarding import ensure_gate
 from handlers.state import clear_user_state
 from services import fx
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mbold, pe, safe_answer, safe_edit, safe_send, scaps, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, scaps, spec
 
 router = Router()
 
@@ -99,7 +99,7 @@ async def cb_profile(call: CallbackQuery) -> None:
     joined_dt = datetime.fromtimestamp(int(u["created_at"]), tz=timezone.utc).strftime("%d %b %Y")
     uname = f"@{esc(u['username'])}" if u["username"] else "—"
     bal_s = f"<b>{fx.fmt_money(float(u['balance']), curr)}</b>"
-    curr_s = f"💵 USD ($) · <code>1$ = ₹{fx.get_usd_rate():.2f}</code>" if curr == "USD" else "🇮🇳 INR (₹)"
+    curr_s = f"{pe('cash', '💵')} USD ($) · <code>1$ = ₹{fx.get_usd_rate():.2f}</code>" if curr == "USD" else f"{pe_flag('🇮🇳')} INR (₹)"
     text = (
         f"{card_head('user', '👤', 'ACCOUNT INFO')}\n"
         f"{DIVIDER}\n"

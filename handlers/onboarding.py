@@ -8,8 +8,8 @@ from aiogram.types import CallbackQuery, Message
 
 import db
 from services import fx
-from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
+from services.premium_emojis import PACK_ICONS, flag_icon_id
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -130,22 +130,23 @@ async def build_tos_view() -> tuple[str, object]:
 def build_currency_view(first_time: bool = True, current_curr: str = "") -> tuple[str, object]:
     rate = fx.get_usd_rate()
     subtitle = "CHOOSE CURRENCY" if first_time else "SWITCH CURRENCY"
-    cur_line = f"{spec('Current', '💵 USD ($)' if current_curr == 'USD' else '🇮🇳 INR (₹)')}\n" if current_curr else ""
+    cur_val = f"{pe('cash', '💵')} USD ($)" if current_curr == "USD" else f"{pe_flag('🇮🇳')} INR (₹)"
+    cur_line = f"{pe('check', '✅')} <b>Current</b>  ›  {cur_val}\n" if current_curr else ""
     text = (
         f"{card_head('exchange', '💱', 'SELECT CURRENCY', subtitle)}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{cur_line}"
-        f"{spec('Live FX Rate', f'<code>1 USD = ₹{rate:.2f}</code>  <i>(24/7 auto-sync)</i>')}\n"
-        f"{spec('🇮🇳 INR (₹)', 'Prices in ₹ · Pay via UPI / Crypto')}\n"
-        f"{spec('💵 USD ($)', 'Prices in $ · Pay via USDT / Binance Pay')}"
+        f"{pe('chart', '📊')} <b>Live FX Rate</b>  ›  <code>1 USD = ₹{rate:.2f}</code>  <i>(24/7 auto-sync)</i>\n"
+        f"{pe_flag('🇮🇳')} <b>INR (₹)</b>  ›  Prices in ₹ · Pay via UPI / Crypto\n"
+        f"{pe('cash', '💵')} <b>USD ($)</b>  ›  Prices in $ · Pay via USDT / Binance Pay"
         f"</blockquote>\n"
-        f"<i>You can switch anytime in Account Info or Wallet.</i>"
+        f"{pe('info', '💡')} <i>You can switch anytime in Account Info or Wallet.</i>"
     )
     rows = [
         [
-            btn("🇮🇳  INR (₹)", cb="curr:set:INR", style="primary", icon=PACK_ICONS["money"]),
-            btn("💵  USD / USDT ($)", cb="curr:set:USD", style="success", icon=PACK_ICONS["coin"]),
+            btn("INR (₹)", cb="curr:set:INR", style="primary", icon=flag_icon_id("🇮🇳") or PACK_ICONS["money"]),
+            btn("USD / USDT ($)", cb="curr:set:USD", style="success", icon=PACK_ICONS["coin"]),
         ]
     ]
     if not first_time:
