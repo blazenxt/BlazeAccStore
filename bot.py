@@ -3,7 +3,7 @@ import logging
 import socket
 from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.types import BotCommand, MenuButtonCommands, MenuButtonWebApp, Message, WebAppInfo
+from aiogram.types import BotCommand, Message
 
 import config
 import db
@@ -61,22 +61,11 @@ async def main() -> None:
     _, me = await asyncio.gather(
         bot.set_my_commands([
             BotCommand(command="start", description="Start Bot"),
-            BotCommand(command="web", description="Open Web Store"),
             BotCommand(command="referral", description="Earn free money!"),
         ]),
         bot.get_me(),
     )
     set_bot_username(me.username or "")
-    wurl = (await db.get_setting("webapp_url", "")).strip()
-    try:
-        if wurl.startswith("https://"):
-            await bot.set_chat_menu_button(
-                menu_button=MenuButtonWebApp(text="Web Store", web_app=WebAppInfo(url=wurl))
-            )
-        else:
-            await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
-    except Exception:
-        pass
 
     async def _prewarm_cache() -> None:
         empty_f = {"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""}
