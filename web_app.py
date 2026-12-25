@@ -184,9 +184,8 @@ def _set_auth_cookie(resp: web.Response, token: str) -> None:
 
 
 def _money_pair(inr_val: float) -> dict[str, Any]:
-    usd_rate = fx.get_usd_rate()
     inr = round(float(inr_val), 2)
-    usd = round(fx.inr_to_usd(inr), 2)
+    usd = round(fx.user_amount_from_inr(inr, "USD"), 2)
     return {
         "inr": inr,
         "usd": usd,
