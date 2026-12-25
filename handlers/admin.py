@@ -6,7 +6,7 @@ from aiogram.types import CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, set_user_state
-from services import cheap_api
+from services import cheap_api, tg_sessions
 from services.countries import country_info
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, esc, get_use_icons, kb, mbold, pe, safe_edit, safe_send, set_use_icons
@@ -32,6 +32,7 @@ CONFIG_KEYS = [
     ("store_name", "Store Name"),
     ("sales_url", "Sales Channel URL"),
     ("logs_chat_id", "Logs Channel ID"),
+    ("tg_api_credentials", "TG API Pool (id:hash)"),
 ]
 
 
@@ -48,6 +49,7 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
         sup_bal = w.get("balance_display") or f"₹{w.get('balance', '0')}"
     except Exception:
         pass
+    api_pool_cnt = len(await tg_sessions.get_api_pool())
 
     text = (
         f"{pe('gear', '⚙')} <b>{mbold('ADMIN PANEL')}</b>\n"
@@ -57,6 +59,7 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
         f"{pe('doc', '📝')} Manual Stock     :  <b>{s_cnt}</b>\n"
         f"{pe('clock', '⏱')} Pending Deposits :  <b>{d_cnt}</b>\n"
         f"{pe('money', '💰')} Supplier Balance :  <b>{esc(sup_bal)}</b>\n"
+        f"{pe('lock', '🔑')} TG API Pool      :  <b>{api_pool_cnt} pairs</b>\n"
         f"{DIVIDER}"
     )
     icons_on = get_use_icons()
@@ -425,8 +428,14 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
     row = []
     for key, label in CONFIG_KEYS:
         val = s.get(key, "")
-        masked = (f"{pe('check', '✅')} Set" if val else "— Not set") if ("token" in key or "secret" in key or "key" in key) else (val or "—")
-        lines.append(f"• <b>{label}:</b> <code>{esc(masked)}</code>")
+        if key == "tg_api_credentials":
+            cnt = len(tg_sessions.parse_api_credentials(val))
+            disp = f"{pe('check', '✅')} <code>{cnt} pairs</code>" if cnt else "<code>— Not set</code>"
+        elif "token" in key or "secret" in key or "key" in key:
+            disp = f"{pe('check', '✅')} <code>Set</code>" if val else "<code>— Not set</code>"
+        else:
+            disp = f"<code>{esc(val or '—')}</code>"
+        lines.append(f"• <b>{label}:</b> {disp}")
         row.append(btn(label, cb=f"adm:set:{key}", style="primary"))
         if len(row) == 2:
             btns.append(row)
@@ -445,10 +454,12 @@ async def cb_adm_set_key(call: CallbackQuery) -> None:
     key = call.data.split(":", 2)[2]
     set_user_state(call.from_user.id, "adm_set_key", {"key": key})
     cur = await db.get_setting(key, "")
+    is_secret = key == "tg_api_credentials" or any(t in key for t in ("token", "secret", "key"))
+    cur_disp = "(hidden)" if (is_secret and cur) else (cur or "(empty)")
     await safe_edit(
         call.message,
-        f"Edit <b>{esc(key)}</b>\nCurrent: <code>{esc(cur or '(empty)')}</code>\n\nSend new value (or <code>CLEAR</code> to empty):",
-        kb([[btn("Cancel", cb="adm:cfg", style="danger")]]),
+        f"Edit <b>{esc(key)}</b>\nCurrent: <code>{esc(cur_disp)}</code>\n\nSend new value (or <code>CLEAR</code> to empty):",
+        kb([[btn("Cancel", cb="adm:cfg", style="danger", icon=PACK_ICONS["cross"])]]),
     )
     await call.answer()
 

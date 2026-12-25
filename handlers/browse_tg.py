@@ -7,7 +7,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, get_prefs, set_user_state
-from services import cheap_api
+from services import cheap_api, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, flag_icon_id
@@ -814,9 +814,11 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 await _show_insufficient_balance(call.message, price, bal, f"cy:{r['country_code']}:1")
                 return
             await conn.execute("UPDATE manual_accounts SET status = 'sold', buyer_id = ? WHERE id = ?", (uid, mid))
+            sess_str = tg_sessions.extract_string_session(r["login_data"]) or ""
+            m_meta = json.dumps({"session": sess_str}) if sess_str else ""
             cur_o = await conn.execute(
-                "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, created_at) VALUES (?, 'Telegram (Server 3)', ?, ?, ?, ?, 'completed', ?, ?)",
-                (uid, r["country_code"], r["country_name"], item_id, price, r["login_data"], int(time.time())),
+                "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, meta_json, created_at) VALUES (?, 'Telegram (Server 3)', ?, ?, ?, ?, 'completed', ?, ?, ?)",
+                (uid, r["country_code"], r["country_name"], item_id, price, r["login_data"], m_meta, int(time.time())),
             )
             oid = cur_o.lastrowid
             await conn.commit()
@@ -842,14 +844,14 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 f"<b>Account Credentials / Login Data:</b>\n"
                 f"<code>{esc(r['login_data'])}</code>"
             )
-            await safe_edit(
-                call.message,
-                text,
-                kb([[
-                    btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
-                    btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"]),
-                ]]),
-            )
+            m_rows = []
+            if sess_str:
+                m_rows.append([btn("Get OTP Code", cb=f"ord:otp:{oid}", style="success", icon=PACK_ICONS["bolt"])])
+            m_rows.append([
+                btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
+                btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"]),
+            ])
+            await safe_edit(call.message, text, kb(m_rows))
             await call.answer("Order completed!")
             return
 
@@ -915,7 +917,12 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
         pw = bought["password"] or "None"
         sup_oid = bought["order_no"]
         delivery = f"Phone: {phone}\n2FA Password: {pw}\nSupplier Order: {sup_oid}"
-        meta = json.dumps({"supplier_order_id": sup_oid, "phone": phone, "password": pw})
+        meta = json.dumps({
+            "supplier_order_id": sup_oid,
+            "phone": phone,
+            "password": pw,
+            "session": bought.get("session") or "",
+        })
 
         tier_lbl = "API  ·  Server 1" if get_prefs(uid)["tier"] == "cheap" else "API  ·  Server 2"
         conn = await db.get_db()
@@ -985,12 +992,17 @@ async def cb_order_otp(call: CallbackQuery) -> None:
         return
     meta = json.loads(o["meta_json"] or "{}")
     sup_oid = meta.get("supplier_order_id")
-    if not sup_oid:
-        await call.answer("OTP polling is only for API orders.", show_alert=True)
+    sess_str = meta.get("session") or tg_sessions.extract_string_session(o["delivery_data"] or "")
+    if not sup_oid and not sess_str:
+        await call.answer("OTP polling is only for API or session orders.", show_alert=True)
         return
 
     await call.answer("Checking for OTP (up to 40s)...")
-    res = await cheap_api.get_order_otp(sup_oid, wait=40)
+    res = {"ok": False, "message": "No OTP yet."}
+    if sup_oid:
+        res = await cheap_api.get_order_otp(sup_oid, wait=40)
+    if not res.get("ok") and sess_str:
+        res = await tg_sessions.read_otp_from_session(sess_str, wait_sec=35)
     if res.get("ok"):
         code = res["code"]
         await safe_send(
