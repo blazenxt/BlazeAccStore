@@ -332,8 +332,11 @@ async def _render_country_items(
                 )
                 answered = True
         except Exception as e:
-            err_txt = f"{pe('warning', '⚠️')} Error loading {pe_flag(flag)} {esc(cname)}: <code>{esc(e)}</code>"
-            err_kb = kb([[btn("Back", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])]])
+            err_msg = str(e).strip() or e.__class__.__name__
+            err_txt = f"{pe('warning', '⚠️')} Error loading {pe_flag(flag)} {esc(cname)}: <code>{esc(err_msg)}</code>"
+            err_kb = kb([
+                [btn("Retry", cb=f"cy:{iso}:{page}:{tier}", style="primary", icon=PACK_ICONS["refresh"]), btn("Back", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])]
+            ])
             if call is not None and not answered:
                 await edit_and_answer(call, err_txt, err_kb, answer_text)
             else:
