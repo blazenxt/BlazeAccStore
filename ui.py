@@ -4,7 +4,7 @@ import logging
 import re
 from typing import Optional
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from services.premium_emojis import PACK_ICONS, flag_icon_id
 
@@ -108,15 +108,12 @@ def btn(
     url: Optional[str] = None,
     style: Optional[str] = None,
     icon: Optional[str] = None,
-    web_app: Optional[str] = None,
 ) -> InlineKeyboardButton:
     kwargs: dict = {"text": text}
     if cb is not None:
         kwargs["callback_data"] = cb
     if url is not None:
         kwargs["url"] = url
-    if web_app is not None:
-        kwargs["web_app"] = WebAppInfo(url=web_app)
     if style in ("primary", "success", "danger"):
         kwargs["style"] = style
     if icon and _USE_ICONS:
