@@ -1,0 +1,312 @@
+import os
+import time
+from typing import Any, Optional
+import aiosqlite
+
+from config import DB_PATH, DEFAULT_FSUB_CHANNELS, DEFAULT_SETTINGS, OWNER_ID
+
+_conn: Optional[aiosqlite.Connection] = None
+
+
+async def get_db() -> aiosqlite.Connection:
+    global _conn
+    if _conn is None:
+        os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+        _conn = await aiosqlite.connect(DB_PATH)
+        _conn.row_factory = aiosqlite.Row
+        await _conn.execute("PRAGMA journal_mode=WAL;")
+        await _conn.execute("PRAGMA foreign_keys=ON;")
+    return _conn
+
+
+async def close_db() -> None:
+    global _conn
+    if _conn is not None:
+        await _conn.close()
+        _conn = None
+
+
+async def init_db() -> None:
+    db = await get_db()
+    await db.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY,
+            username TEXT,
+            first_name TEXT,
+            balance REAL NOT NULL DEFAULT 0.0,
+            deposited REAL NOT NULL DEFAULT 0.0,
+            spent REAL NOT NULL DEFAULT 0.0,
+            captcha_ok INTEGER NOT NULL DEFAULT 0,
+            terms_ok INTEGER NOT NULL DEFAULT 0,
+            s1_terms_at INTEGER NOT NULL DEFAULT 0,
+            s2_terms_at INTEGER NOT NULL DEFAULT 0,
+            wa_terms_at INTEGER NOT NULL DEFAULT 0,
+            referred_by INTEGER,
+            ref_credited INTEGER NOT NULL DEFAULT 0,
+            is_banned INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS fsub_channels (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id INTEGER NOT NULL UNIQUE,
+            title TEXT NOT NULL,
+            invite_link TEXT NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 1,
+            enabled INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS admins (
+            user_id INTEGER PRIMARY KEY,
+            added_by INTEGER,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS manual_accounts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            country_code TEXT NOT NULL,
+            country_name TEXT NOT NULL,
+            flag TEXT NOT NULL DEFAULT '🌐',
+            dial_code TEXT NOT NULL DEFAULT '',
+            price_inr REAL NOT NULL,
+            origin TEXT NOT NULL DEFAULT 'Manual',
+            title TEXT NOT NULL DEFAULT '',
+            login_data TEXT NOT NULL,
+            spam INTEGER NOT NULL DEFAULT 0,
+            premium INTEGER NOT NULL DEFAULT 0,
+            twofa INTEGER NOT NULL DEFAULT 0,
+            has_email INTEGER NOT NULL DEFAULT 0,
+            groups_count INTEGER NOT NULL DEFAULT 0,
+            channels_count INTEGER NOT NULL DEFAULT 0,
+            admin_count INTEGER NOT NULL DEFAULT 0,
+            last_seen TEXT NOT NULL DEFAULT 'Recent',
+            status TEXT NOT NULL DEFAULT 'available',
+            buyer_id INTEGER,
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            country_code TEXT NOT NULL DEFAULT '',
+            country_name TEXT NOT NULL DEFAULT '',
+            item_ref TEXT NOT NULL DEFAULT '',
+            price_inr REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'completed',
+            delivery_data TEXT NOT NULL DEFAULT '',
+            meta_json TEXT NOT NULL DEFAULT '{}',
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS transactions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            type TEXT NOT NULL,
+            amount REAL NOT NULL,
+            method TEXT NOT NULL DEFAULT '',
+            ref TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'completed',
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS deposits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            method TEXT NOT NULL,
+            amount_inr REAL NOT NULL,
+            utr_or_txid TEXT NOT NULL DEFAULT '',
+            gateway_ref TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending_review',
+            created_at INTEGER NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS wa_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            activation_id TEXT NOT NULL,
+            country TEXT NOT NULL,
+            operator TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            price_inr REAL NOT NULL,
+            code TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            expires_at INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        );
+        """
+    )
+
+    for k, v in DEFAULT_SETTINGS.items():
+        await db.execute(
+            "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
+            (k, str(v)),
+        )
+
+    cur = await db.execute("SELECT COUNT(*) AS cnt FROM fsub_channels")
+    row = await cur.fetchone()
+    if row["cnt"] == 0:
+        for ch in DEFAULT_FSUB_CHANNELS:
+            await db.execute(
+                "INSERT OR IGNORE INTO fsub_channels(chat_id, title, invite_link, sort_order, enabled) VALUES (?, ?, ?, ?, 1)",
+                (ch["chat_id"], ch["title"], ch["invite_link"], ch["sort_order"]),
+            )
+
+    await db.execute(
+        "INSERT OR IGNORE INTO admins(user_id, added_by, created_at) VALUES (?, ?, ?)",
+        (OWNER_ID, OWNER_ID, int(time.time())),
+    )
+    await db.commit()
+
+
+async def get_setting(key: str, default: str = "") -> str:
+    db = await get_db()
+    cur = await db.execute("SELECT value FROM settings WHERE key = ?", (key,))
+    row = await cur.fetchone()
+    return row["value"] if row else default
+
+
+async def get_all_settings() -> dict[str, str]:
+    db = await get_db()
+    cur = await db.execute("SELECT key, value FROM settings")
+    rows = await cur.fetchall()
+    return {r["key"]: r["value"] for r in rows}
+
+
+async def set_setting(key: str, value: Any) -> None:
+    db = await get_db()
+    await db.execute(
+        "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (key, str(value)),
+    )
+    await db.commit()
+
+
+async def is_admin(user_id: int) -> bool:
+    if user_id == OWNER_ID:
+        return True
+    db = await get_db()
+    cur = await db.execute("SELECT 1 FROM admins WHERE user_id = ?", (user_id,))
+    return (await cur.fetchone()) is not None
+
+
+async def get_user(user_id: int) -> Optional[aiosqlite.Row]:
+    db = await get_db()
+    cur = await db.execute("SELECT * FROM users WHERE user_id = ?", (user_id,))
+    return await cur.fetchone()
+
+
+async def ensure_user(
+    user_id: int,
+    username: Optional[str] = None,
+    first_name: Optional[str] = None,
+    referred_by: Optional[int] = None,
+) -> aiosqlite.Row:
+    db = await get_db()
+    now = int(time.time())
+    existing = await get_user(user_id)
+    if existing is None:
+        ref = referred_by if (referred_by and referred_by != user_id) else None
+        if ref:
+            ref_user = await get_user(ref)
+            if ref_user is None:
+                ref = None
+        await db.execute(
+            """
+            INSERT INTO users(user_id, username, first_name, referred_by, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (user_id, username or "", first_name or "", ref, now),
+        )
+        await db.commit()
+    else:
+        await db.execute(
+            "UPDATE users SET username = ?, first_name = ? WHERE user_id = ?",
+            (username or existing["username"], first_name or existing["first_name"], user_id),
+        )
+        await db.commit()
+    return await get_user(user_id)
+
+
+async def credit_referral_if_eligible(user_id: int) -> Optional[tuple[int, float]]:
+    db = await get_db()
+    u = await get_user(user_id)
+    if not u or not u["referred_by"] or u["ref_credited"]:
+        return None
+    if not u["captcha_ok"]:
+        return None
+    reward = float(await get_setting("referral_reward", "0.01"))
+    ref_id = int(u["referred_by"])
+    now = int(time.time())
+    await db.execute("UPDATE users SET ref_credited = 1 WHERE user_id = ?", (user_id,))
+    await db.execute("UPDATE users SET balance = balance + ? WHERE user_id = ?", (reward, ref_id))
+    await db.execute(
+        "INSERT INTO transactions(user_id, type, amount, method, ref, status, created_at) VALUES (?, 'referral', ?, 'referral', ?, 'completed', ?)",
+        (ref_id, reward, f"ref:{user_id}", now),
+    )
+    await db.commit()
+    return (ref_id, reward)
+
+
+async def count_referrals(user_id: int) -> int:
+    db = await get_db()
+    cur = await db.execute(
+        "SELECT COUNT(*) AS cnt FROM users WHERE referred_by = ? AND ref_credited = 1",
+        (user_id,),
+    )
+    row = await cur.fetchone()
+    return int(row["cnt"]) if row else 0
+
+
+async def count_user_orders(user_id: int) -> int:
+    db = await get_db()
+    cur = await db.execute("SELECT COUNT(*) AS cnt FROM orders WHERE user_id = ?", (user_id,))
+    row = await cur.fetchone()
+    return int(row["cnt"]) if row else 0
+
+
+async def adjust_balance(
+    user_id: int,
+    delta: float,
+    tx_type: str,
+    method: str = "",
+    ref: str = "",
+    add_deposited: float = 0.0,
+    add_spent: float = 0.0,
+) -> bool:
+    db = await get_db()
+    now = int(time.time())
+    if delta < 0:
+        cur = await db.execute(
+            "UPDATE users SET balance = balance + ?, spent = spent + ? WHERE user_id = ? AND balance + ? >= -1e-9",
+            (delta, add_spent, user_id, delta),
+        )
+        if cur.rowcount == 0:
+            return False
+    else:
+        await db.execute(
+            "UPDATE users SET balance = balance + ?, deposited = deposited + ?, spent = spent + ? WHERE user_id = ?",
+            (delta, add_deposited, add_spent, user_id),
+        )
+    await db.execute(
+        "INSERT INTO transactions(user_id, type, amount, method, ref, status, created_at) VALUES (?, ?, ?, ?, ?, 'completed', ?)",
+        (user_id, tx_type, delta, method, ref, now),
+    )
+    await db.commit()
+    return True
+
+
+async def get_fsub_channels(only_enabled: bool = True) -> list[aiosqlite.Row]:
+    db = await get_db()
+    sql = "SELECT * FROM fsub_channels"
+    if only_enabled:
+        sql += " WHERE enabled = 1"
+    sql += " ORDER BY sort_order ASC, id ASC"
+    cur = await db.execute(sql)
+    return list(await cur.fetchall())

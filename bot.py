@@ -1,0 +1,68 @@
+import asyncio
+import logging
+from aiogram import Bot, Dispatcher, F, Router
+from aiogram.types import BotCommand, Message
+
+import config
+import db
+from handlers import admin, browse_tg, menu, onboarding, wallet
+from handlers.state import get_user_state
+from ui import set_use_icons
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("blaze-store")
+
+text_router = Router()
+
+
+@text_router.message(F.text)
+async def on_text_message(message: Message, bot: Bot) -> None:
+    if not message.from_user:
+        return
+    uid = message.from_user.id
+    st = get_user_state(uid)
+    if not st:
+        return
+
+    if await admin.handle_admin_text(message, bot, st):
+        return
+    if await wallet.handle_deposit_text(message, bot, st):
+        return
+    if await browse_tg.handle_tg_text(message, bot, st):
+        return
+
+
+async def main() -> None:
+    if not config.BOT_TOKEN:
+        raise RuntimeError("BOT_TOKEN is missing in .env")
+
+    await db.init_db()
+    set_use_icons((await db.get_setting("use_button_icons", "1")) == "1")
+    bot = Bot(token=config.BOT_TOKEN)
+    dp = Dispatcher()
+
+    dp.include_router(onboarding.router)
+    dp.include_router(menu.router)
+    dp.include_router(wallet.router)
+    dp.include_router(browse_tg.router)
+    dp.include_router(admin.router)
+    dp.include_router(text_router)
+
+    await bot.set_my_commands([
+        BotCommand(command="start", description="Start Bot"),
+        BotCommand(command="referral", description="Earn free money!"),
+    ])
+
+    logger.info("Starting BLAZE Store Bot...")
+    try:
+        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+    finally:
+        await db.close_db()
+        await bot.session.close()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

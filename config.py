@@ -1,0 +1,58 @@
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+OWNER_ID = int(os.getenv("OWNER_ID", "8708907310"))
+DB_PATH = os.getenv("DB_PATH", "data/store.db")
+
+DEFAULT_SETTINGS = {
+    "store_name": os.getenv("STORE_NAME", "BLAZE"),
+    "store_subtitle": os.getenv("STORE_SUBTITLE", "PREMIUM TELEGRAM ACCOUNT STORE"),
+    "support_username": os.getenv("SUPPORT_USERNAME", "Zucms"),
+    "founder_username": os.getenv("FOUNDER_USERNAME", "Zucms"),
+    "sales_url": os.getenv("SALES_URL", "https://t.me/+U3m7OgzFHxszNGRh"),
+    "logs_chat_id": os.getenv("LOGS_CHAT_ID", "-1005923382402"),
+    "fsub_enabled": "1",
+    "captcha_enabled": "1",
+    "referral_reward": "0.01",
+    "cheap_api_base": os.getenv("CHEAP_API_BASE", "https://cheap-api.godhosting.online/v1"),
+    "cheap_api_key": os.getenv("CHEAP_API_KEY", ""),
+    "cheap_markup_pct": "0",
+    "cheap_markup_inr": "0",
+    "upi_id": os.getenv("UPI_ID", ""),
+    "upi_name": os.getenv("UPI_NAME", "Blaze Store"),
+    "upi_min": "30",
+    "upi_max": "299",
+    "crypto_min": "10",
+    "ccpayment_app_id": os.getenv("CCPAYMENT_APP_ID", ""),
+    "ccpayment_secret": os.getenv("CCPAYMENT_SECRET", ""),
+    "crypto_wallet_address": os.getenv("CRYPTO_WALLET_ADDRESS", ""),
+    "crypto_network": os.getenv("CRYPTO_NETWORK", "USDT (TRC20 / BEP20)"),
+    "usd_to_inr": "86.0",
+    "binance_pay_id": os.getenv("BINANCE_PAY_ID", ""),
+    "binance_min": "10",
+    "use_button_icons": "1",
+}
+
+DEFAULT_FSUB_CHANNELS = [
+    {
+        "chat_id": -1005912896285,
+        "title": "Blaze Store",
+        "invite_link": "https://t.me/+U3m7OgzFHxszNGRh",
+        "sort_order": 1,
+    },
+    {
+        "chat_id": -1005747295420,
+        "title": "Blaze Chat",
+        "invite_link": "https://t.me/+eLqhV1-C0Y04YmEx",
+        "sort_order": 2,
+    },
+    {
+        "chat_id": -1005923382402,
+        "title": "Blaze Store Logs",
+        "invite_link": "https://t.me/+dnvIiu01cDI1Y2Yx",
+        "sort_order": 3,
+    },
+]
