@@ -290,14 +290,29 @@ async def _render_country_items(
             {"item_id": f"m_{r['id']}", "country_code": iso, "price_inr": float(r["price_inr"])}
             for r in slice_r
         ]
+        total_acc = total_items
     else:
         cached_hit = await cheap_api.has_cached_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
+        sort_mode = prefs["sort"]
+
+        async def _safe_country_stock() -> int:
+            try:
+                clist = await cheap_api.fetch_countries(tier, filters, sort_mode)
+                match = next((c for c in clist if c["code"] == iso), None)
+                return int(match.get("stock") or 0) if match else 0
+            except Exception:
+                return 0
+
         try:
             if cached_hit or call is None:
-                res = await cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
-            else:
-                res, _ = await asyncio.gather(
+                res, c_stock = await asyncio.gather(
                     cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE),
+                    _safe_country_stock(),
+                )
+            else:
+                res, c_stock, _ = await asyncio.gather(
+                    cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE),
+                    _safe_country_stock(),
                     safe_answer(call, answer_text),
                 )
                 answered = True
@@ -313,6 +328,7 @@ async def _render_country_items(
         total_items = res["total_items"]
         total_pages = res["total_pages"]
         min_p = res["min_price_inr"]
+        total_acc = max(total_items, c_stock)
         if not items:
             empty_txt = f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>\n{DIVIDER}\n<blockquote>No accounts found with current filters.</blockquote>"
             empty_kb = kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]])
@@ -327,6 +343,7 @@ async def _render_country_items(
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Available', f'<b>{total_items:,}</b>')}\n"
+        f"{spec('Total Acc', f'<b>{total_acc:,}</b>')}\n"
         f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}\n"
         f"{spec('Page', f'{page} / {total_pages}')}"
         f"</blockquote>"
