@@ -1,5 +1,6 @@
 import asyncio
 import time
+from typing import Optional
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
@@ -37,7 +38,7 @@ CONFIG_KEYS = [
 ]
 
 
-async def _render_admin_home(target: Message, edit: bool = True) -> None:
+async def _render_admin_home(target: Message, edit: bool = True, call: Optional[CallbackQuery] = None, answer_text: Optional[str] = None) -> None:
     conn = await db.get_db()
 
     async def _cnt(sql: str) -> int:
@@ -106,7 +107,9 @@ async def _render_admin_home(target: Message, edit: bool = True) -> None:
         ],
     ])
     markup = kb(rows)
-    if edit:
+    if call is not None:
+        await edit_and_answer(call, text, markup, answer_text)
+    elif edit:
         await safe_edit(target, text, markup)
     else:
         await safe_send(target, text, markup)
@@ -127,11 +130,8 @@ async def cb_admin_home(call: CallbackQuery) -> None:
         await safe_answer(call, "Unauthorized", show_alert=True)
         return
     clear_user_state(call.from_user.id)
-    await asyncio.gather(
-        safe_answer(call),
-        tg_sessions.cancel_phone_login(call.from_user.id),
-    )
-    await _render_admin_home(call.message, edit=True)
+    await tg_sessions.cancel_phone_login(call.from_user.id)
+    await _render_admin_home(call.message, edit=True, call=call)
 
 
 @router.callback_query(F.data == "adm:togicons")
@@ -141,8 +141,7 @@ async def cb_toggle_icons(call: CallbackQuery) -> None:
     new_val = not get_use_icons()
     set_use_icons(new_val)
     await db.set_setting("use_button_icons", "1" if new_val else "0")
-    await call.answer(f"Button icons {'enabled' if new_val else 'disabled'}.")
-    await _render_admin_home(call.message, edit=True)
+    await _render_admin_home(call.message, edit=True, call=call, answer_text=f"Button icons {'enabled' if new_val else 'disabled'}.")
 
 
 @router.callback_query(F.data == "adm:clearcache")
@@ -163,12 +162,11 @@ async def cb_admin_deps(call: CallbackQuery) -> None:
     )
     rows = await cur.fetchall()
     if not rows:
-        await safe_edit(
-            call.message,
+        await edit_and_answer(
+            call,
             f"{pe('cash', '💳')} <b>{mbold('PENDING DEPOSITS')}</b>\n{DIVIDER}\nNo pending deposits.",
             kb([[btn("Back", cb="adm:home", style="success", icon=ICONS["back"])]]),
         )
-        await call.answer()
         return
 
     lines = [f"{pe('cash', '💳')} <b>{mbold('PENDING DEPOSITS')}</b>", DIVIDER]
@@ -182,8 +180,7 @@ async def cb_admin_deps(call: CallbackQuery) -> None:
             btn(f"Reject #{d['id']}", cb=f"adm:dep_no:{d['id']}", style="danger", icon=PACK_ICONS["cross"]),
         ])
     btns.append([btn("Back", cb="adm:home", style="success", icon=ICONS["back"])])
-    await safe_edit(call.message, "\n".join(lines), kb(btns))
-    await call.answer()
+    await edit_and_answer(call, "\n".join(lines), kb(btns))
 
 
 @router.callback_query(F.data.startswith("adm:dep_ok:"))
@@ -247,15 +244,14 @@ async def cb_adm_users(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
     set_user_state(call.from_user.id, "adm_lookup_user", {})
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"{pe('user', '👤')} <b>{mbold('MANAGE USER')}</b>\n{DIVIDER}\nSend the <b>User ID</b> (e.g. <code>8708907310</code>):",
         kb([[btn("Cancel", cb="adm:home", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
-async def _show_admin_user_card(target: Message, target_uid: int, viewer_uid: int, edit: bool = False) -> None:
+async def _show_admin_user_card(target: Message, target_uid: int, viewer_uid: int, edit: bool = False, call: Optional[CallbackQuery] = None, answer_text: Optional[str] = None) -> None:
     u = await db.get_user(target_uid)
     if not u:
         msg = f"{pe('cross', '❌')} User <code>{target_uid}</code> not found in database."
@@ -311,7 +307,9 @@ async def _show_admin_user_card(target: Message, target_uid: int, viewer_uid: in
             rows.append(role_row)
     rows.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
     markup = kb(rows)
-    if edit:
+    if call is not None:
+        await edit_and_answer(call, text, markup, answer_text)
+    elif edit:
         await safe_edit(target, text, markup)
     else:
         await safe_send(target, text, markup)
@@ -324,12 +322,11 @@ async def cb_adm_bal(call: CallbackQuery) -> None:
     _, _, uid_str, op = call.data.split(":")
     set_user_state(call.from_user.id, "adm_bal_amt", {"target_uid": int(uid_str), "op": op})
     verb = "add to" if op == "add" else "deduct from"
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"Send INR amount to {verb} user <code>{uid_str}</code>:",
         kb([[btn("Cancel", cb="adm:home", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 @router.callback_query(F.data.startswith("adm:ban:"))
@@ -344,8 +341,7 @@ async def cb_adm_ban(call: CallbackQuery) -> None:
     conn = await db.get_db()
     await conn.execute("UPDATE users SET is_banned = ? WHERE user_id = ?", (new_val, target_uid))
     await conn.commit()
-    await _show_admin_user_card(call.message, target_uid, call.from_user.id, edit=True)
-    await call.answer("Updated.")
+    await _show_admin_user_card(call.message, target_uid, call.from_user.id, edit=True, call=call, answer_text="Updated.")
 
 
 @router.callback_query(F.data.startswith("adm:role:"))
@@ -378,7 +374,7 @@ async def cb_adm_user_role(call: CallbackQuery, bot: Bot) -> None:
     await _show_admin_user_card(call.message, target_uid, call.from_user.id, edit=True)
 
 
-async def _render_team_panel(target: Message, edit: bool = True) -> None:
+async def _render_team_panel(target: Message, edit: bool = True, call: Optional[CallbackQuery] = None, answer_text: Optional[str] = None) -> None:
     staff = await db.list_staff()
     owners = [s for s in staff if s["role"] == "owner"]
     admins = [s for s in staff if s["role"] == "admin"]
@@ -411,7 +407,9 @@ async def _render_team_panel(target: Message, edit: bool = True) -> None:
     lines.append("</blockquote>")
     lines.append("<i>Owners have full access (Team + API/Payments). Admins manage orders, stock & users.</i>")
     btns.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
-    if edit:
+    if call is not None:
+        await edit_and_answer(call, "\n".join(lines), kb(btns), answer_text)
+    elif edit:
         await safe_edit(target, "\n".join(lines), kb(btns))
     else:
         await safe_send(target, "\n".join(lines), kb(btns))
@@ -423,8 +421,7 @@ async def cb_adm_team(call: CallbackQuery) -> None:
         await call.answer("Only Owners can manage Admins & Owners.", show_alert=True)
         return
     clear_user_state(call.from_user.id)
-    await _render_team_panel(call.message, edit=True)
-    await call.answer()
+    await _render_team_panel(call.message, edit=True, call=call)
 
 
 @router.callback_query(F.data.startswith("adm:team_add:"))
@@ -437,13 +434,12 @@ async def cb_adm_team_add(call: CallbackQuery) -> None:
     title = "ADD OWNER" if role == "owner" else "ADD ADMIN"
     ico = "crown" if role == "owner" else "lock"
     fb = "👑" if role == "owner" else "🔑"
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"{card_head(ico, fb, title)}\n{DIVIDER}\n"
         f"Send the user's <b>Telegram ID</b> (or <code>@username</code> if they already started the bot):",
         kb([[btn("Cancel", cb="adm:team", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 @router.callback_query(F.data.startswith("adm:team_tog:"))
@@ -461,8 +457,7 @@ async def cb_adm_team_tog(call: CallbackQuery) -> None:
     cur_role = await db.get_staff_role(tuid)
     new_role = "admin" if cur_role == "owner" else "owner"
     await db.set_staff_role(tuid, new_role, call.from_user.id)
-    await call.answer(f"Changed to {new_role.title()}!")
-    await _render_team_panel(call.message, edit=True)
+    await _render_team_panel(call.message, edit=True, call=call, answer_text=f"Changed to {new_role.title()}!")
 
 
 @router.callback_query(F.data.startswith("adm:team_del:"))
@@ -478,8 +473,7 @@ async def cb_adm_team_del(call: CallbackQuery) -> None:
         await call.answer("You cannot remove yourself.", show_alert=True)
         return
     await db.remove_staff(tuid)
-    await call.answer("Removed from team.")
-    await _render_team_panel(call.message, edit=True)
+    await _render_team_panel(call.message, edit=True, call=call, answer_text="Removed from team.")
 
 
 @router.callback_query(F.data == "adm:stock")
@@ -505,8 +499,7 @@ async def cb_adm_stock(call: CallbackQuery) -> None:
             lines.append(f"<code>#{r['id']}</code>  {r['country_code']}  ·  ₹{float(r['price_inr']):.2f}  ({esc(r['origin'])})")
             btns.append([btn(f"Delete #{r['id']} ({r['country_code']} ₹{float(r['price_inr']):g})", cb=f"adm:stock_del:{r['id']}", style="danger", icon=PACK_ICONS["trash"])])
     btns.append([btn("Back", cb="adm:home", style="success", icon=ICONS["back"])])
-    await safe_edit(call.message, "\n".join(lines), kb(btns))
-    await call.answer()
+    await edit_and_answer(call, "\n".join(lines), kb(btns))
 
 
 @router.callback_query(F.data == "adm:stock_login")
@@ -515,14 +508,13 @@ async def cb_adm_stock_login(call: CallbackQuery) -> None:
         return
     await tg_sessions.cancel_phone_login(call.from_user.id)
     set_user_state(call.from_user.id, "adm_login_phone", {})
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"{pe('phone', '📱')} <b>{mbold('LOGIN ACCOUNT VIA PHONE')}</b>\n{DIVIDER}\n"
         f"Send the Telegram account's <b>phone number</b> with country code:\n\n"
         f"Example: <code>+919876543210</code>",
         kb([[btn("Cancel", cb="adm:stock_cancel", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 @router.callback_query(F.data == "adm:stock_resend")
@@ -547,15 +539,14 @@ async def cb_adm_stock_add(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
     set_user_state(call.from_user.id, "adm_stock_add", {})
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"{pe('plus', '➕')} <b>ADD TELEGRAM ACCOUNT(S)</b>\n{DIVIDER}\n"
         f"Send one or more lines in this format:\n"
         f"<code>CC | PriceINR | Origin | LoginData</code>\n\n"
         f"Example:\n<code>IN | 35 | Autoreg | +919876543210 | 2FA: none | session_link</code>",
         kb([[btn("Cancel", cb="adm:stock", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 @router.callback_query(F.data.startswith("adm:stock_del:"))
@@ -593,8 +584,7 @@ async def cb_adm_fsub(call: CallbackQuery) -> None:
             btn("Delete", cb=f"adm:fsub_del:{ch['id']}", style="danger", icon=PACK_ICONS["trash"]),
         ])
     btns.append([btn("Back", cb="adm:home", style="success", icon=ICONS["back"])])
-    await safe_edit(call.message, "\n".join(lines), kb(btns))
-    await call.answer()
+    await edit_and_answer(call, "\n".join(lines), kb(btns))
 
 
 @router.callback_query(F.data == "adm:fsub_toggle_global")
@@ -641,14 +631,13 @@ async def cb_fsub_add(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
     set_user_state(call.from_user.id, "adm_fsub_add", {})
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"{pe('plus', '➕')} <b>ADD FORCE-SUB CHANNEL</b>\n{DIVIDER}\n"
         f"Make sure the bot is Admin in that channel, then send:\n"
         f"<code>chat_id | Title | https://t.me/+invite</code>",
         kb([[btn("Cancel", cb="adm:fsub", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 @router.callback_query(F.data == "adm:cfg")
@@ -705,12 +694,11 @@ async def cb_adm_set_key(call: CallbackQuery) -> None:
     cur = await db.get_setting(key, "")
     is_secret = key == "tg_api_credentials" or any(t in key for t in ("token", "secret", "key"))
     cur_disp = "(hidden)" if (is_secret and cur) else (cur or "(empty)")
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"Edit <b>{esc(key)}</b>\nCurrent: <code>{esc(cur_disp)}</code>\n\nSend new value (or <code>CLEAR</code> to empty):",
         kb([[btn("Cancel", cb="adm:cfg", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 @router.callback_query(F.data == "adm:bc")
@@ -718,12 +706,11 @@ async def cb_adm_bc(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
         return
     set_user_state(call.from_user.id, "adm_broadcast", {})
-    await safe_edit(
-        call.message,
+    await edit_and_answer(
+        call,
         f"{pe('megaphone', '📣')} <b>{mbold('BROADCAST')}</b>\n{DIVIDER}\nSend the message (HTML supported) to broadcast to all users:",
         kb([[btn("Cancel", cb="adm:home", style="danger", icon=PACK_ICONS["cross"])]]),
     )
-    await call.answer()
 
 
 async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:

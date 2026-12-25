@@ -1,12 +1,15 @@
+import asyncio
 import json
 import time
-from typing import Any, Optional
+from typing import Any, Callable, Coroutine, Optional
 import httpx
 
 import db
 from services.countries import country_info
 
-_cache: dict[str, tuple[float, Any]] = {}
+# cache_key -> (soft_expiry, hard_expiry, data)
+_cache: dict[str, tuple[float, float, Any]] = {}
+_refreshing: set[str] = set()
 _client: Optional[httpx.AsyncClient] = None
 
 
@@ -28,20 +31,47 @@ async def close_client() -> None:
         _client = None
 
 
-def _get_cached(key: str) -> Any:
+def _get_cached(key: str) -> tuple[Any, bool]:
+    """Returns (data_or_None, needs_background_refresh)."""
     entry = _cache.get(key)
-    if entry and entry[0] > time.time():
-        return entry[1]
-    return None
+    if not entry:
+        return None, False
+    soft_exp, hard_exp, data = entry
+    now = time.time()
+    if now > hard_exp:
+        return None, False
+    return data, (now > soft_exp)
 
 
-def _set_cached(key: str, data: Any, ttl: int = 60) -> Any:
-    _cache[key] = (time.time() + ttl, data)
+def _set_cached(key: str, data: Any, soft_ttl: int = 60, hard_ttl: Optional[int] = None) -> Any:
+    now = time.time()
+    h = hard_ttl if hard_ttl is not None else max(soft_ttl * 4, soft_ttl + 120)
+    _cache[key] = (now + soft_ttl, now + h, data)
     return data
+
+
+def _trigger_bg_refresh(key: str, coro_factory: Callable[[], Coroutine[Any, Any, Any]]) -> None:
+    if key in _refreshing:
+        return
+    _refreshing.add(key)
+
+    async def _runner() -> None:
+        try:
+            await coro_factory()
+        except Exception:
+            pass
+        finally:
+            _refreshing.discard(key)
+
+    try:
+        asyncio.create_task(_runner())
+    except RuntimeError:
+        _refreshing.discard(key)
 
 
 def clear_cache() -> None:
     _cache.clear()
+    _refreshing.clear()
 
 
 async def _cfg() -> tuple[str, str, float, float]:
@@ -109,11 +139,13 @@ async def _request(
 
 async def get_supplier_wallet(force: bool = False) -> dict[str, Any]:
     if not force:
-        cached = _get_cached("cheap:wallet")
+        cached, stale = _get_cached("cheap:wallet")
         if cached is not None:
+            if stale:
+                _trigger_bg_refresh("cheap:wallet", lambda: get_supplier_wallet(force=True))
             return cached
     data = await _request("GET", "/wallet", timeout=10.0)
-    return _set_cached("cheap:wallet", data, ttl=30)
+    return _set_cached("cheap:wallet", data, soft_ttl=30, hard_ttl=300)
 
 
 def _tier_origin_param(tier: str, filters: dict[str, str]) -> Optional[str]:
@@ -150,12 +182,16 @@ def _build_filter_params(tier: str, filters: dict[str, str]) -> dict[str, Any]:
     return params
 
 
-async def fetch_countries(tier: str, filters: dict[str, str], sort_mode: str = "price_asc") -> list[dict]:
+async def fetch_countries(tier: str, filters: dict[str, str], sort_mode: str = "price_asc", force: bool = False) -> list[dict]:
     _, _, markup_pct, markup_inr = await _cfg()
     cache_key = f"cheap:countries:{tier}:{sorted(filters.items())}:{sort_mode}:{markup_pct}:{markup_inr}"
-    cached = _get_cached(cache_key)
-    if cached is not None:
-        return cached
+    if not force:
+        cached, stale = _get_cached(cache_key)
+        if cached is not None:
+            if stale:
+                flt_copy = dict(filters)
+                _trigger_bg_refresh(cache_key, lambda: fetch_countries(tier, flt_copy, sort_mode, force=True))
+            return cached
 
     params = _build_filter_params(tier, filters)
     params["sort"] = {"az": "name", "price_asc": "price", "price_desc": "price"}.get(sort_mode, "price")
@@ -190,7 +226,7 @@ async def fetch_countries(tier: str, filters: dict[str, str], sort_mode: str = "
     else:
         result.sort(key=lambda c: (c["min_price_inr"], c["name"]))
 
-    return _set_cached(cache_key, result, ttl=120)
+    return _set_cached(cache_key, result, soft_ttl=90, hard_ttl=600)
 
 
 def _offers_cache_key(tier: str, country_code: str, page: int, filters: dict[str, str], per_page: int, markup_pct: float, markup_inr: float) -> str:
@@ -205,7 +241,8 @@ async def has_cached_offers(
     per_page: int = 16,
 ) -> bool:
     _, _, markup_pct, markup_inr = await _cfg()
-    return _get_cached(_offers_cache_key(tier, country_code, page, filters, per_page, markup_pct, markup_inr)) is not None
+    cached, _ = _get_cached(_offers_cache_key(tier, country_code, page, filters, per_page, markup_pct, markup_inr))
+    return cached is not None
 
 
 async def fetch_country_offers(
@@ -214,12 +251,17 @@ async def fetch_country_offers(
     page: int,
     filters: dict[str, str],
     per_page: int = 16,
+    force: bool = False,
 ) -> dict[str, Any]:
     _, _, markup_pct, markup_inr = await _cfg()
-    cache_key = f"cheap:offers:{tier}:{country_code}:{page}:{per_page}:{sorted(filters.items())}:{markup_pct}:{markup_inr}"
-    cached = _get_cached(cache_key)
-    if cached is not None:
-        return cached
+    cache_key = _offers_cache_key(tier, country_code, page, filters, per_page, markup_pct, markup_inr)
+    if not force:
+        cached, stale = _get_cached(cache_key)
+        if cached is not None:
+            if stale:
+                flt_copy = dict(filters)
+                _trigger_bg_refresh(cache_key, lambda: fetch_country_offers(tier, country_code, page, flt_copy, per_page, force=True))
+            return cached
 
     params = _build_filter_params(tier, filters)
     params.update({
@@ -259,15 +301,17 @@ async def fetch_country_offers(
         "total_pages": total_pages,
         "min_price_inr": min_price,
     }
-    return _set_cached(cache_key, res, ttl=45)
+    return _set_cached(cache_key, res, soft_ttl=45, hard_ttl=240)
 
 
 async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, Any]:
     _, _, markup_pct, markup_inr = await _cfg()
     cache_key = f"cheap:detail:{offer_id}:{markup_pct}:{markup_inr}"
     if not force:
-        cached = _get_cached(cache_key)
+        cached, stale = _get_cached(cache_key)
         if cached is not None:
+            if stale:
+                _trigger_bg_refresh(cache_key, lambda: fetch_offer_detail(offer_id, force=True))
             return cached
     data = await _request("GET", f"/catalog/{offer_id}")
     it = data.get("item") or data.get("offer") or data.get("account") or data
@@ -300,7 +344,7 @@ async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, An
         "spam_state": str(it.get("spam_state") or ""),
         "twofa": bool(it.get("two_fa")),
         "has_email": bool(it.get("email_linked")),
-    }, ttl=45)
+    }, soft_ttl=30, hard_ttl=120)
 
 
 async def check_offer_health(offer_id: str) -> dict[str, Any]:

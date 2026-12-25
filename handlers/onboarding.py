@@ -8,18 +8,20 @@ from aiogram.types import CallbackQuery, Message
 
 import db
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, btn, card_head, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
+from ui import DIVIDER, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
 # In-memory captcha state: user_id -> {a, b, ans, attempts}
 _captcha_state: dict[int, dict] = {}
-# Short-lived pass cache for Force-Sub to avoid 3 API checks on every click
-_fsub_pass_cache: dict[int, float] = {}
+# SWR pass cache for Force-Sub: user_id -> (soft_exp, hard_exp)
+_fsub_pass_cache: dict[int, tuple[float, float]] = {}
+_fsub_refreshing: set[int] = set()
 
 
 def invalidate_fsub_pass_cache() -> None:
     _fsub_pass_cache.clear()
+    _fsub_refreshing.clear()
 
 
 def _build_captcha_view(user_id: int) -> tuple[str, object]:
@@ -52,8 +54,23 @@ def _build_captcha_view(user_id: int) -> tuple[str, object]:
 async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> list:
     if await db.get_setting("fsub_enabled", "1") != "1":
         return []
-    if use_cache and _fsub_pass_cache.get(user_id, 0) > time.time():
-        return []
+    now = time.time()
+    if use_cache:
+        entry = _fsub_pass_cache.get(user_id)
+        if entry and now < entry[1]:
+            if now > entry[0] and user_id not in _fsub_refreshing:
+                _fsub_refreshing.add(user_id)
+
+                async def _bg_recheck() -> None:
+                    try:
+                        await check_fsub_missing(bot, user_id, use_cache=False)
+                    except Exception:
+                        pass
+                    finally:
+                        _fsub_refreshing.discard(user_id)
+
+                asyncio.create_task(_bg_recheck())
+            return []
     channels = await db.get_fsub_channels(only_enabled=True)
     if not channels:
         return []
@@ -67,8 +84,9 @@ async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> 
 
     results = await asyncio.gather(*(_check_one(ch) for ch in channels))
     missing = [r for r in results if r is not None]
+    now2 = time.time()
     if not missing:
-        _fsub_pass_cache[user_id] = time.time() + 120.0
+        _fsub_pass_cache[user_id] = (now2 + 180.0, now2 + 900.0)
     else:
         _fsub_pass_cache.pop(user_id, None)
     return missing
@@ -137,17 +155,18 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
         return False
 
     # Credit referral once user passed captcha & fsub
-    ref_res = await db.credit_referral_if_eligible(user_id)
-    if ref_res:
-        ref_id, reward = ref_res
-        try:
-            await bot.send_message(
-                ref_id,
-                f"{pe('gift', '🎉')} New referral verified! <b>+₹{reward:.2f}</b> credited to your wallet.",
-                parse_mode="HTML",
-            )
-        except Exception:
-            pass
+    if u["referred_by"] and not u["ref_credited"] and u["captcha_ok"]:
+        ref_res = await db.credit_referral_if_eligible(user_id)
+        if ref_res:
+            ref_id, reward = ref_res
+            try:
+                await bot.send_message(
+                    ref_id,
+                    f"{pe('gift', '🎉')} New referral verified! <b>+₹{reward:.2f}</b> credited to your wallet.",
+                    parse_mode="HTML",
+                )
+            except Exception:
+                pass
 
     if not u["terms_ok"]:
         text, markup = await build_tos_view()

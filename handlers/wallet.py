@@ -185,8 +185,7 @@ async def cb_deposit_cancel(call: CallbackQuery) -> None:
         btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]),
         btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"]),
     ]])
-    await safe_edit(call.message, "Deposit cancelled.", markup)
-    await call.answer()
+    await edit_and_answer(call, "Deposit cancelled.", markup)
 
 
 async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:

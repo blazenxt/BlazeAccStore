@@ -73,21 +73,23 @@ async def show_main_menu(target: Message, user_id: int, edit: bool = True) -> No
 @router.callback_query(F.data == "menu:main")
 async def cb_main_menu(call: CallbackQuery, bot: Bot) -> None:
     uid = call.from_user.id
-    await asyncio.gather(
-        safe_answer(call),
-        db.ensure_user(uid, call.from_user.username, call.from_user.first_name),
-    )
+    await db.ensure_user(uid, call.from_user.username, call.from_user.first_name)
     if not await ensure_gate(bot, uid, call.message, edit=True):
+        await safe_answer(call)
         return
-    await show_main_menu(call.message, uid, edit=True)
+    clear_user_state(uid)
+    text, markup = await build_main_menu(uid)
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "profile")
 async def cb_profile(call: CallbackQuery) -> None:
     uid = call.from_user.id
-    u = await db.get_user(uid)
-    orders_cnt = await db.count_user_orders(uid)
-    refs_cnt = await db.count_referrals(uid)
+    u, orders_cnt, refs_cnt = await asyncio.gather(
+        db.get_user(uid),
+        db.count_user_orders(uid),
+        db.count_referrals(uid),
+    )
     joined_dt = datetime.fromtimestamp(int(u["created_at"]), tz=timezone.utc).strftime("%d %b %Y")
     uname = f"@{esc(u['username'])}" if u["username"] else "—"
     bal_s = f"<b>₹{float(u['balance']):.2f}</b>"
@@ -224,9 +226,12 @@ async def cb_order_view(call: CallbackQuery) -> None:
     await edit_and_answer(call, text, kb(rows))
 
 
-async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool) -> None:
-    reward = float(await db.get_setting("referral_reward", "0.01"))
-    refs = await db.count_referrals(uid)
+async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool, call: CallbackQuery | None = None) -> None:
+    reward_str, refs = await asyncio.gather(
+        db.get_setting("referral_reward", "0.01"),
+        db.count_referrals(uid),
+    )
+    reward = float(reward_str)
     uname = get_bot_username() or (await bot.get_me()).username
     link = f"https://t.me/{uname}?start=ref{uid}"
     text = (
@@ -240,7 +245,9 @@ async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool)
         f"<i>{pe('sparkle', '✨')} Bonus credits automatically once your friend completes verification.</i>"
     )
     markup = kb([[btn("Home", cb="menu:main", style="success", icon=ICONS["back"])]])
-    if edit:
+    if call is not None:
+        await edit_and_answer(call, text, markup)
+    elif edit:
         await safe_edit(target, text, markup)
     else:
         await safe_send(target, text, markup)
@@ -248,10 +255,7 @@ async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool)
 
 @router.callback_query(F.data == "ref:home")
 async def cb_referral(call: CallbackQuery, bot: Bot) -> None:
-    await asyncio.gather(
-        safe_answer(call),
-        _render_referral_card(call.message, bot, call.from_user.id, edit=True),
-    )
+    await _render_referral_card(call.message, bot, call.from_user.id, edit=True, call=call)
 
 
 @router.message(Command("referral"))
@@ -272,8 +276,7 @@ async def cb_smm_home(call: CallbackQuery) -> None:
         f"Social media services will be available here soon."
     )
     markup = kb([[btn("Back", cb="browse:start", style="success", icon=ICONS["back"])]])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "noop")

@@ -2,6 +2,7 @@ import asyncio
 import json
 import time
 from datetime import datetime, timezone
+from typing import Optional
 from aiogram import Bot, F, Router
 from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
@@ -121,28 +122,43 @@ async def _fetch_manual_countries(filters: dict[str, str]) -> list[dict]:
     return list(by_cc.values())
 
 
-async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> None:
+async def _render_country_list(
+    msg: Message,
+    user_id: int,
+    page: int = 1,
+    call: Optional[CallbackQuery] = None,
+    answer_text: Optional[str] = None,
+) -> None:
     prefs = get_prefs(user_id)
     tier = prefs["tier"]
     filters = prefs["filters"]
     sort_mode = prefs["sort"]
 
-    u = await db.get_user(user_id)
-    bal = float(u["balance"]) if u else 0.0
-    store_name = await db.get_setting("store_name", "BLAZE")
+    async def _get_countries():
+        if tier == "manual":
+            return await _fetch_manual_countries(filters)
+        return await cheap_api.fetch_countries(tier, filters, sort_mode)
 
     try:
-        if tier == "manual":
-            countries = await _fetch_manual_countries(filters)
-        else:
-            countries = await cheap_api.fetch_countries(tier, filters, sort_mode)
+        u, store_name, countries = await asyncio.gather(
+            db.get_user(user_id),
+            db.get_setting("store_name", "BLAZE"),
+            _get_countries(),
+        )
     except Exception as e:
+        store_name = await db.get_setting("store_name", "BLAZE")
         text = (
             f"<b>{mbold(store_name)}</b>\n{DIVIDER}\n"
             f"{pe('warning', '⚠️')} Unable to fetch stock right now: <code>{esc(e)}</code>"
         )
-        await safe_edit(msg, text, kb([[btn("back", cb="browse:tg", style="success", icon=ICONS["back"])]]))
+        markup = kb([[btn("back", cb="browse:tg", style="success", icon=ICONS["back"])]])
+        if call is not None:
+            await edit_and_answer(call, text, markup, answer_text)
+        else:
+            await safe_edit(msg, text, markup)
         return
+
+    bal = float(u["balance"]) if u else 0.0
 
     if not countries:
         if tier == "manual":
@@ -156,7 +172,11 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
                 f"{card_head('fire', '🔥', store_name, 'NO MATCH')}\n{DIVIDER}\n"
                 f"<blockquote>No accounts match your current filters.</blockquote>"
             )
-        await safe_edit(msg, text, kb([[btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"])]]))
+        markup = kb([[btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"])]])
+        if call is not None:
+            await edit_and_answer(call, text, markup, answer_text)
+        else:
+            await safe_edit(msg, text, markup)
         return
 
     if tier == "manual":
@@ -211,14 +231,25 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
         btn(f"Sort: {_sort_label(sort_mode)}", cb="browse_sort", style="success", icon=ICONS["sort"]),
         btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"]),
     ])
-    await safe_edit(msg, text, kb(rows))
+    if call is not None:
+        await edit_and_answer(call, text, kb(rows), answer_text)
+    else:
+        await safe_edit(msg, text, kb(rows))
 
 
-async def _render_country_items(msg: Message, user_id: int, cc: str, page: int = 1) -> None:
+async def _render_country_items(
+    msg: Message,
+    user_id: int,
+    cc: str,
+    page: int = 1,
+    call: Optional[CallbackQuery] = None,
+    answer_text: Optional[str] = None,
+) -> None:
     prefs = get_prefs(user_id)
     tier = prefs["tier"]
     filters = prefs["filters"]
     iso, cname, flag, dial = country_info(cc)
+    answered = False
 
     if tier == "manual":
         conn = await db.get_db()
@@ -242,7 +273,11 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
                 f"{DIVIDER}\n"
                 f"<blockquote>No accounts in vault right now. Please check back soon.</blockquote>"
             )
-            await safe_edit(msg, text, kb([[btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"])]]))
+            markup = kb([[btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"])]])
+            if call is not None:
+                await edit_and_answer(call, text, markup, answer_text)
+            else:
+                await safe_edit(msg, text, markup)
             return
         total_pages = max(1, (total_items + ITEMS_PER_PAGE - 1) // ITEMS_PER_PAGE)
         page = max(1, min(page, total_pages))
@@ -253,27 +288,35 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
             for r in slice_r
         ]
     else:
-        if not await cheap_api.has_cached_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE):
-            await safe_edit(msg, f"{pe('clock', '⏳')} Loading {pe_flag(flag)} {esc(cname)}...", None)
+        cached_hit = await cheap_api.has_cached_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
         try:
-            res = await cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
+            if cached_hit or call is None:
+                res = await cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
+            else:
+                res, _ = await asyncio.gather(
+                    cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE),
+                    safe_answer(call, answer_text),
+                )
+                answered = True
         except Exception as e:
-            await safe_edit(
-                msg,
-                f"{pe('warning', '⚠️')} Error loading {pe_flag(flag)} {esc(cname)}: <code>{esc(e)}</code>",
-                kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]]),
-            )
+            err_txt = f"{pe('warning', '⚠️')} Error loading {pe_flag(flag)} {esc(cname)}: <code>{esc(e)}</code>"
+            err_kb = kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]])
+            if call is not None and not answered:
+                await edit_and_answer(call, err_txt, err_kb, answer_text)
+            else:
+                await safe_edit(msg, err_txt, err_kb)
             return
         items = res["items"]
         total_items = res["total_items"]
         total_pages = res["total_pages"]
         min_p = res["min_price_inr"]
         if not items:
-            await safe_edit(
-                msg,
-                f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>\n{DIVIDER}\n<blockquote>No accounts found with current filters.</blockquote>",
-                kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]]),
-            )
+            empty_txt = f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>\n{DIVIDER}\n<blockquote>No accounts found with current filters.</blockquote>"
+            empty_kb = kb([[btn("Back", cb="cl:1", style="success", icon=ICONS["back"])]])
+            if call is not None and not answered:
+                await edit_and_answer(call, empty_txt, empty_kb, answer_text)
+            else:
+                await safe_edit(msg, empty_txt, empty_kb)
             return
 
     text = (
@@ -309,7 +352,10 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
         btn("Filters", cb=f"cy_filters:{iso}", style="primary", icon=ICONS["filters"]),
         btn("Regions", cb="cl:1", style="success", icon=ICONS["back"]),
     ])
-    await safe_edit(msg, text, kb(rows))
+    if call is not None and not answered:
+        await edit_and_answer(call, text, kb(rows), answer_text)
+    else:
+        await safe_edit(msg, text, kb(rows))
 
 
 def _server_menu_markup():
@@ -361,13 +407,16 @@ async def cb_bcat(call: CallbackQuery) -> None:
     prefs = get_prefs(uid)
     prefs["tier"] = tier
 
-    await safe_answer(call)
+    if tier == "manual":
+        await _render_country_list(call.message, uid, 1, call=call)
+        return
+
     u = await db.get_user(uid)
     now = int(time.time())
 
     if tier == "cheap":
         if now - int(u["s1_terms_at"]) < 86400:
-            await _render_country_list(call.message, uid, 1)
+            await _render_country_list(call.message, uid, 1, call=call)
             return
         text = (
             f"{card_head('bolt', '⚡️', 'TIER 1 · BUDGET DROPS', 'TERMS')}\n"
@@ -383,14 +432,12 @@ async def cb_bcat(call: CallbackQuery) -> None:
             [btn("Accept & Browse Tier 1", cb="bcat_ok:cheap", style="success", icon=PACK_ICONS["check"])],
             [btn("Go Back", cb="browse:tg", style="danger", icon=PACK_ICONS["cross"])],
         ])
-        await safe_edit(call.message, text, markup)
-        await call.answer()
+        await edit_and_answer(call, text, markup)
         return
 
     if tier == "good":
         if now - int(u["s2_terms_at"]) < 86400:
-            await _render_country_list(call.message, uid, 1)
-            await call.answer()
+            await _render_country_list(call.message, uid, 1, call=call)
             return
         text = (
             f"{card_head('diamond', '💎', 'TIER 2 · VERIFIED', '24H SHIELD')}\n"
@@ -406,12 +453,10 @@ async def cb_bcat(call: CallbackQuery) -> None:
             [btn("Accept & Browse Tier 2", cb="bcat_ok:good", style="success", icon=PACK_ICONS["check"])],
             [btn("Go Back", cb="browse:tg", style="danger", icon=PACK_ICONS["cross"])],
         ])
-        await safe_edit(call.message, text, markup)
-        await call.answer()
+        await edit_and_answer(call, text, markup)
         return
 
-    await _render_country_list(call.message, uid, 1)
-    await call.answer()
+    await _render_country_list(call.message, uid, 1, call=call)
 
 
 @router.callback_query(F.data.startswith("bcat_ok:"))
@@ -424,15 +469,13 @@ async def cb_bcat_ok(call: CallbackQuery) -> None:
     col = "s1_terms_at" if tier == "cheap" else "s2_terms_at"
     await conn.execute(f"UPDATE users SET {col} = ? WHERE user_id = ?", (int(time.time()), uid))
     await conn.commit()
-    await _render_country_list(call.message, uid, 1)
-    await call.answer()
+    await _render_country_list(call.message, uid, 1, call=call)
 
 
 @router.callback_query(F.data.startswith("cl:"))
 async def cb_country_page(call: CallbackQuery) -> None:
     page = int(call.data.split(":")[1])
-    await safe_answer(call)
-    await _render_country_list(call.message, call.from_user.id, page)
+    await _render_country_list(call.message, call.from_user.id, page, call=call)
 
 
 @router.callback_query(F.data == "browse_sort")
@@ -452,8 +495,7 @@ async def cb_browse_sort(call: CallbackQuery) -> None:
 async def cb_sort_set(call: CallbackQuery) -> None:
     mode = call.data.split(":")[1]
     get_prefs(call.from_user.id)["sort"] = mode
-    await _render_country_list(call.message, call.from_user.id, 1)
-    await call.answer("Sort updated.")
+    await _render_country_list(call.message, call.from_user.id, 1, call=call, answer_text="Sort updated.")
 
 
 @router.callback_query(F.data == "srch:start:0")
@@ -464,24 +506,27 @@ async def cb_tg_search(call: CallbackQuery) -> None:
         f"Type a country name, ISO code, or dial code:\n\n"
         f"<code>India</code>  ·  <code>IN</code>  ·  <code>+91</code>"
     )
-    await safe_edit(call.message, text, kb([[btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])]]))
-    await call.answer()
+    await edit_and_answer(call, text, kb([[btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])]]))
 
 
 @router.callback_query(F.data == "browse_filters")
 async def cb_browse_filters(call: CallbackQuery) -> None:
-    await _show_filters(call.message, call.from_user.id, "")
-    await call.answer()
+    await _show_filters(call.message, call.from_user.id, "", call=call)
 
 
 @router.callback_query(F.data.startswith("cy_filters:"))
 async def cb_cy_filters(call: CallbackQuery) -> None:
     cc = call.data.split(":")[1]
-    await _show_filters(call.message, call.from_user.id, cc)
-    await call.answer()
+    await _show_filters(call.message, call.from_user.id, cc, call=call)
 
 
-async def _show_filters(msg: Message, user_id: int, cc: str) -> None:
+async def _show_filters(
+    msg: Message,
+    user_id: int,
+    cc: str,
+    call: Optional[CallbackQuery] = None,
+    answer_text: Optional[str] = None,
+) -> None:
     flt = get_prefs(user_id)["filters"]
     is_default = all((v == "any" if k != "keyword" else not v) for k, v in flt.items())
     tag = "Default" if is_default else "Active"
@@ -527,7 +572,10 @@ async def _show_filters(msg: Message, user_id: int, cc: str) -> None:
         [btn("Keyword", cb=f"flt2:keyword:{cc}", style="primary", icon=ICONS["search"]), btn("Reset", cb=f"flt2:clear:{cc}", style="danger", icon=PACK_ICONS["refresh"])],
         [btn("Apply & Return", cb=back_cb, style="success", icon=ICONS["back"])],
     ]
-    await safe_edit(msg, text, kb(rows))
+    if call is not None:
+        await edit_and_answer(call, text, kb(rows), answer_text)
+    else:
+        await safe_edit(msg, text, kb(rows))
 
 
 @router.callback_query(F.data.startswith("flt2:"))
@@ -541,15 +589,13 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
     if action == "clear":
         cc = parts[2] if len(parts) > 2 else ""
         flt.update({"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""})
-        await _show_filters(call.message, uid, cc)
-        await call.answer("Filters reset.")
+        await _show_filters(call.message, uid, cc, call=call, answer_text="Filters reset.")
         return
 
     if action == "back":
         cc = parts[2] if len(parts) > 2 else ""
         clear_user_state(uid)
-        await _show_filters(call.message, uid, cc)
-        await call.answer()
+        await _show_filters(call.message, uid, cc, call=call)
         return
 
     if action == "spam":
@@ -574,15 +620,13 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
             for code, lbl, ico in opts
         ]
         rows.append([btn("Filters", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
-        await safe_edit(call.message, text, kb(rows))
-        await call.answer()
+        await edit_and_answer(call, text, kb(rows))
         return
 
     if action == "spam_set":
         val, cc = parts[2], parts[3]
         flt["spam"] = val
-        await _show_filters(call.message, uid, cc)
-        await call.answer("Spam filter updated.")
+        await _show_filters(call.message, uid, cc, call=call, answer_text="Spam filter updated.")
         return
 
     if action == "premium":
@@ -600,15 +644,13 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
             for code, lbl, ico in opts
         ]
         rows.append([btn("Filters", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
-        await safe_edit(call.message, text, kb(rows))
-        await call.answer()
+        await edit_and_answer(call, text, kb(rows))
         return
 
     if action == "prem_set":
         val, cc = parts[2], parts[3]
         flt["premium"] = val
-        await _show_filters(call.message, uid, cc)
-        await call.answer("Premium filter updated.")
+        await _show_filters(call.message, uid, cc, call=call, answer_text="Premium filter updated.")
         return
 
     if action == "origin":
@@ -627,15 +669,13 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
             for code, lbl in opts
         ]
         rows.append([btn("Filters", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])])
-        await safe_edit(call.message, text, kb(rows))
-        await call.answer()
+        await edit_and_answer(call, text, kb(rows))
         return
 
     if action == "origin_set":
         val, cc = parts[2], parts[3]
         flt["origin"] = val
-        await _show_filters(call.message, uid, cc)
-        await call.answer("Origin filter updated.")
+        await _show_filters(call.message, uid, cc, call=call, answer_text="Origin filter updated.")
         return
 
     if action == "email":
@@ -643,42 +683,35 @@ async def cb_filter_toggle(call: CallbackQuery) -> None:
         opts = ["any", "yes", "no"]
         cur = flt.get("email", "any")
         flt["email"] = opts[(opts.index(cur) + 1) % len(opts)] if cur in opts else "any"
-        await _show_filters(call.message, uid, cc)
-        await call.answer(f"Email: {flt['email'].title()}")
+        await _show_filters(call.message, uid, cc, call=call, answer_text=f"Email: {flt['email'].title()}")
         return
 
     if action == "keyword":
         cc = parts[2] if len(parts) > 2 else ""
         set_user_state(uid, "tg_filter_kw", {"cc": cc})
         cur_kw = esc(flt["keyword"]) if flt["keyword"] else "—"
-        await safe_edit(
-            call.message,
+        await edit_and_answer(
+            call,
             f"{pe('search', '🔎')} <b>{mbold('SEARCH KEYWORD')}</b>\n\nCurrent: {cur_kw}\n\nType a keyword to filter account titles, or tap Clear to remove.",
             kb([
                 [btn("Clear Keyword", cb=f"flt2:kw_clear:{cc}", style="danger", icon=PACK_ICONS["trash"])],
                 [btn("Back", cb=f"flt2:back:{cc}", style="success", icon=ICONS["back"])],
             ]),
         )
-        await call.answer()
         return
 
     if action == "kw_clear":
         cc = parts[2] if len(parts) > 2 else ""
         clear_user_state(uid)
         flt["keyword"] = ""
-        await _show_filters(call.message, uid, cc)
-        await call.answer("Keyword cleared.")
+        await _show_filters(call.message, uid, cc, call=call, answer_text="Keyword cleared.")
         return
 
 
 @router.callback_query(F.data.startswith("cy:"))
 async def cb_country_items(call: CallbackQuery) -> None:
     _, cc, p_str = call.data.split(":")
-    try:
-        await call.answer()
-    except Exception:
-        pass
-    await _render_country_items(call.message, call.from_user.id, cc, int(p_str))
+    await _render_country_items(call.message, call.from_user.id, cc, int(p_str), call=call)
 
 
 @router.callback_query(F.data.startswith("ad:"))
@@ -722,8 +755,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
                 btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
             ],
         ])
-        await safe_edit(call.message, text, markup)
-        await call.answer()
+        await edit_and_answer(call, text, markup)
         return
 
     try:
@@ -772,11 +804,10 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             btn("Region", cb=f"cy:{iso}:{page_str}", style="success", icon=ICONS["back"]),
         ],
     ])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
-async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str) -> None:
+async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str, call: Optional[CallbackQuery] = None) -> None:
     short = max(0.0, need - have)
     text = (
         f"{card_head('alert', '❗️', 'LOW WALLET BALANCE')}\n"
@@ -792,7 +823,10 @@ async def _show_insufficient_balance(msg: Message, need: float, have: float, bac
         btn("Deposit Funds", cb="wal:main", style="primary", icon=ICONS["wallet"]),
         btn("Back", cb=back_cb, style="success", icon=ICONS["back"]),
     ]])
-    await safe_edit(msg, text, markup)
+    if call is not None:
+        await edit_and_answer(call, text, markup)
+    else:
+        await safe_edit(msg, text, markup)
 
 
 @router.callback_query(F.data.startswith("buy:confirm:"))
@@ -810,8 +844,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
         expected_price = float(price_str)
 
         if bal < expected_price:
-            await call.answer()
-            await _show_insufficient_balance(call.message, expected_price, bal, "menu:main")
+            await _show_insufficient_balance(call.message, expected_price, bal, "menu:main", call=call)
             return
 
         if item_id.startswith("m_"):
@@ -881,8 +914,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
                 btn("My Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
                 btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"]),
             ])
-            await safe_edit(call.message, text, kb(m_rows))
-            await call.answer("Order completed!")
+            await edit_and_answer(call, text, kb(m_rows), answer_text="Order completed!")
             return
 
         # cheap-api live purchase
@@ -903,9 +935,8 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             await _show_insufficient_balance(call.message, price, bal, f"cy:{it['country_code']}:1")
             return
 
-        await call.answer()
-        await safe_edit(
-            call.message,
+        await edit_and_answer(
+            call,
             f"{pe('clock', '⏳')} <b>{mbold('BUYING ACCOUNT...')}</b>\n\n"
             f"Country : {pe_flag(it['flag'])} {esc(it['country_name'])}\n"
             f"Offer   : <code>{esc(item_id)}</code>\n"
@@ -1114,16 +1145,14 @@ async def cb_bulk_start(call: CallbackQuery) -> None:
         [btn("3", cb="bk:q:3", style="danger"), btn("7", cb="bk:q:7", style="danger"), btn("15", cb="bk:q:15", style="danger")],
         [btn("Back", cb=f"bk:x:{iso}", style="success", icon=ICONS["back"])],
     ])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data.startswith("bk:x:"))
 async def cb_bulk_back(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
     cc = call.data.split(":")[2]
-    await _render_country_items(call.message, call.from_user.id, cc, 1)
-    await call.answer()
+    await _render_country_items(call.message, call.from_user.id, cc, 1, call=call)
 
 
 async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qty: int, edit: bool) -> None:

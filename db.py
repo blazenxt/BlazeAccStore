@@ -186,6 +186,15 @@ async def init_db() -> None:
             "INSERT INTO admins(user_id, added_by, role, created_at) VALUES (?, ?, 'owner', ?) ON CONFLICT(user_id) DO UPDATE SET role = 'owner'",
             (oid, OWNER_ID, now_ts),
         )
+    await db.executescript(
+        """
+        CREATE INDEX IF NOT EXISTS idx_orders_user_id ON orders(user_id);
+        CREATE INDEX IF NOT EXISTS idx_users_ref ON users(referred_by, ref_credited);
+        CREATE INDEX IF NOT EXISTS idx_tx_user_id ON transactions(user_id);
+        CREATE INDEX IF NOT EXISTS idx_manual_avail_cc ON manual_accounts(status, country_code);
+        CREATE INDEX IF NOT EXISTS idx_deposits_status ON deposits(status);
+        """
+    )
     await db.commit()
 
 
