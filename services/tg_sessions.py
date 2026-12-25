@@ -244,8 +244,9 @@ async def read_otp_from_session(session_str: str, wait_sec: int = 35) -> dict:
 
     last_err = "No OTP yet."
     for api_id, api_hash in pool:
-        client = TelegramClient(StringSession(session_str), api_id, api_hash)
+        client = None
         try:
+            client = TelegramClient(StringSession(session_str), api_id, api_hash)
             await client.connect()
             if not await client.is_user_authorized():
                 return {"ok": False, "message": "Session is unauthorized or expired."}
@@ -263,10 +264,13 @@ async def read_otp_from_session(session_str: str, wait_sec: int = 35) -> dict:
                 await asyncio.sleep(3.0)
         except Exception as e:
             last_err = str(e)
+            if "not a valid string" in last_err.lower():
+                return {"ok": False, "message": "Session is not a Telethon StringSession."}
             continue
         finally:
-            try:
-                await client.disconnect()
-            except Exception:
-                pass
+            if client is not None:
+                try:
+                    await client.disconnect()
+                except Exception:
+                    pass
     return {"ok": False, "message": f"Session OTP error: {last_err[:120]}"}

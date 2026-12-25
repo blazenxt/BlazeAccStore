@@ -3,7 +3,7 @@ import html
 import logging
 import re
 from typing import Optional
-from aiogram.exceptions import TelegramBadRequest
+from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from services.premium_emojis import PACK_ICONS, flag_icon_id
@@ -147,71 +147,45 @@ async def safe_edit(
     disable_web_page_preview: bool = True,
 ) -> Message:
     global _USE_ICONS
-    try:
-        return await msg.edit_text(
-            text=text,
-            reply_markup=reply_markup,
-            parse_mode=parse_mode,
-            disable_web_page_preview=disable_web_page_preview,
-        )
-    except TelegramBadRequest as e:
-        low = str(e).lower()
-        if "message is not modified" in low:
-            return msg
-        if ("emoji" in low or "premium" in low or "icon" in low or "privacy" in low or "document" in low):
-            _USE_ICONS = False
-            logger.warning("Disabling custom button icons due to Telegram restriction: %s", e)
+    for attempt in range(2):
+        try:
             return await msg.edit_text(
-                text=_strip_tg_emojis(text),
-                reply_markup=_strip_icons(reply_markup) if reply_markup else None,
-                parse_mode=parse_mode,
-                disable_web_page_preview=disable_web_page_preview,
-            )
-        # Fallback if message had photo/media and cannot be edited to text
-        if "there is no text in the message" in low or "message can't be edited" in low:
-            try:
-                await msg.delete()
-            except Exception:
-                pass
-            return await safe_send(
-                msg,
                 text=text,
                 reply_markup=reply_markup,
                 parse_mode=parse_mode,
                 disable_web_page_preview=disable_web_page_preview,
             )
-        raise
-
-
-async def safe_answer(call: CallbackQuery, text: Optional[str] = None, show_alert: bool = False) -> None:
-    try:
-        await call.answer(text, show_alert=show_alert)
-    except Exception:
-        pass
-
-
-async def edit_and_answer(
-    call: CallbackQuery,
-    text: str,
-    reply_markup: Optional[InlineKeyboardMarkup] = None,
-    answer_text: Optional[str] = None,
-) -> None:
-    await asyncio.gather(
-        safe_edit(call.message, text, reply_markup),
-        safe_answer(call, answer_text),
-    )
-
-
-_cached_bot_username: str = ""
-
-
-def set_bot_username(username: str) -> None:
-    global _cached_bot_username
-    _cached_bot_username = (username or "").lstrip("@")
-
-
-def get_bot_username() -> str:
-    return _cached_bot_username
+        except TelegramNetworkError:
+            if attempt == 0:
+                continue
+            raise
+        except TelegramBadRequest as e:
+            low = str(e).lower()
+            if "message is not modified" in low:
+                return msg
+            if ("emoji" in low or "premium" in low or "icon" in low or "privacy" in low or "document" in low):
+                _USE_ICONS = False
+                logger.warning("Disabling custom button icons due to Telegram restriction: %s", e)
+                return await msg.edit_text(
+                    text=_strip_tg_emojis(text),
+                    reply_markup=_strip_icons(reply_markup) if reply_markup else None,
+                    parse_mode=parse_mode,
+                    disable_web_page_preview=disable_web_page_preview,
+                )
+            # Fallback if message had photo/media and cannot be edited to text
+            if "there is no text in the message" in low or "message can't be edited" in low:
+                try:
+                    await msg.delete()
+                except Exception:
+                    pass
+                return await safe_send(
+                    msg,
+                    text=text,
+                    reply_markup=reply_markup,
+                    parse_mode=parse_mode,
+                    disable_web_page_preview=disable_web_page_preview,
+                )
+            raise
 
 
 async def safe_send(
@@ -222,25 +196,30 @@ async def safe_send(
     disable_web_page_preview: bool = True,
 ) -> Message:
     global _USE_ICONS
-    try:
-        return await target.answer(
-            text=text,
-            reply_markup=reply_markup,
-            parse_mode=parse_mode,
-            disable_web_page_preview=disable_web_page_preview,
-        )
-    except TelegramBadRequest as e:
-        low = str(e).lower()
-        if ("emoji" in low or "premium" in low or "icon" in low or "privacy" in low or "document" in low):
-            _USE_ICONS = False
-            logger.warning("Disabling custom button icons due to Telegram restriction: %s", e)
+    for attempt in range(2):
+        try:
             return await target.answer(
-                text=_strip_tg_emojis(text),
-                reply_markup=_strip_icons(reply_markup) if reply_markup else None,
+                text=text,
+                reply_markup=reply_markup,
                 parse_mode=parse_mode,
                 disable_web_page_preview=disable_web_page_preview,
             )
-        raise
+        except TelegramNetworkError:
+            if attempt == 0:
+                continue
+            raise
+        except TelegramBadRequest as e:
+            low = str(e).lower()
+            if ("emoji" in low or "premium" in low or "icon" in low or "privacy" in low or "document" in low):
+                _USE_ICONS = False
+                logger.warning("Disabling custom button icons due to Telegram restriction: %s", e)
+                return await target.answer(
+                    text=_strip_tg_emojis(text),
+                    reply_markup=_strip_icons(reply_markup) if reply_markup else None,
+                    parse_mode=parse_mode,
+                    disable_web_page_preview=disable_web_page_preview,
+                )
+            raise
 
 
 async def safe_answer(call: CallbackQuery, text: Optional[str] = None, show_alert: bool = False) -> None:

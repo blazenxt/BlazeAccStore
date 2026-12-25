@@ -74,6 +74,18 @@ def clear_cache() -> None:
     _refreshing.clear()
 
 
+def invalidate_offer(offer_id: str) -> None:
+    oid_s = str(offer_id)
+    for k in [k for k in _cache if k.startswith(f"cheap:detail:{oid_s}:")]:
+        _cache.pop(k, None)
+    for k, entry in list(_cache.items()):
+        if k.startswith("cheap:offers:") and isinstance(entry[2], dict):
+            items = entry[2].get("items") or []
+            filtered = [it for it in items if str(it.get("item_id")) != oid_s]
+            if len(filtered) != len(items):
+                entry[2]["items"] = filtered
+
+
 async def _cfg() -> tuple[str, str, float, float]:
     s = await db.get_all_settings()
     base = s.get("cheap_api_base", "https://cheap-api.godhosting.online/v1").rstrip("/")
@@ -270,7 +282,7 @@ async def fetch_country_offers(
         "per_page": per_page,
         "sort": "price_asc",
     })
-    data = await _request("GET", "/catalog", params=params)
+    data = await _request("GET", "/catalog", params=params, timeout=15.0)
     raw_items = data.get("items") or []
     parsed = []
     for it in raw_items:
@@ -301,7 +313,7 @@ async def fetch_country_offers(
         "total_pages": total_pages,
         "min_price_inr": min_price,
     }
-    return _set_cached(cache_key, res, soft_ttl=45, hard_ttl=240)
+    return _set_cached(cache_key, res, soft_ttl=15, hard_ttl=45)
 
 
 async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, Any]:
@@ -313,7 +325,7 @@ async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, An
             if stale:
                 _trigger_bg_refresh(cache_key, lambda: fetch_offer_detail(offer_id, force=True))
             return cached
-    data = await _request("GET", f"/catalog/{offer_id}")
+    data = await _request("GET", f"/catalog/{offer_id}", timeout=15.0)
     it = data.get("item") or data.get("offer") or data.get("account") or data
     if it.get("available") is False:
         raise RuntimeError("Account no longer available")
@@ -344,11 +356,11 @@ async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, An
         "spam_state": str(it.get("spam_state") or ""),
         "twofa": bool(it.get("two_fa")),
         "has_email": bool(it.get("email_linked")),
-    }, soft_ttl=30, hard_ttl=120)
+    }, soft_ttl=10, hard_ttl=30)
 
 
 async def check_offer_health(offer_id: str) -> dict[str, Any]:
-    return await _request("GET", f"/catalog/{offer_id}/health", timeout=15.0)
+    return await _request("GET", f"/catalog/{offer_id}/health", timeout=10.0)
 
 
 def _extract_order_id(obj: dict) -> str:
@@ -372,10 +384,9 @@ def _extract_creds(obj: dict) -> tuple[str, str, str]:
 
 
 async def place_order(offer_id: str, user_id: int, max_base_price: Optional[float] = None) -> dict[str, Any]:
-    import asyncio
-
     health = await check_offer_health(offer_id)
     if not health.get("buyable", True):
+        invalidate_offer(offer_id)
         raise RuntimeError("Session not healthy — please pick another account.")
 
     body: dict[str, Any] = {
@@ -385,7 +396,11 @@ async def place_order(offer_id: str, user_id: int, max_base_price: Optional[floa
     if max_base_price is not None:
         body["max_price"] = round(float(max_base_price) * 1.02 + 0.5, 2)
 
-    data = await _request("POST", "/orders", json_body=body, timeout=45.0)
+    try:
+        data = await _request("POST", "/orders", json_body=body, timeout=45.0)
+    except Exception:
+        invalidate_offer(offer_id)
+        raise
     clear_cache()
     order = data.get("order") if isinstance(data.get("order"), dict) else data
     order_no = _extract_order_id(order) or _extract_order_id(data)
@@ -493,13 +508,13 @@ async def place_bulk_order(
     }
 
 
-async def get_order_otp(order_no: str, wait: int = 40) -> dict[str, Any]:
+async def get_order_otp(order_no: str, wait: int = 25) -> dict[str, Any]:
     for method, path, params, body in [
         ("GET", f"/orders/{order_no}/otp", {"wait": wait}, None),
         ("POST", f"/orders/{order_no}/otp", {"wait": wait}, {"wait": wait}),
     ]:
         try:
-            data = await _request(method, path, params=params, json_body=body, timeout=max(50.0, wait + 15.0))
+            data = await _request(method, path, params=params, json_body=body, timeout=max(35.0, wait + 12.0))
             cur = data.get("data") if isinstance(data.get("data"), dict) else data
             code = str(
                 cur.get("code") or cur.get("otp") or cur.get("login_code") or cur.get("telegram_code") or ""
@@ -509,6 +524,7 @@ async def get_order_otp(order_no: str, wait: int = 40) -> dict[str, Any]:
                 code = str(first.get("code") or first.get("otp") if isinstance(first, dict) else first).strip()
             if code:
                 return {"ok": True, "code": code}
+            return {"ok": False, "message": "No login code yet. Enter the phone in Telegram, request the code, wait 5-10s, then tap Get OTP again."}
         except Exception:
             continue
     return {"ok": False, "message": "No login code yet. Enter the phone in Telegram, request the code, wait 5-10s, then tap Get OTP again."}

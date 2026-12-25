@@ -924,14 +924,14 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
 
         # cheap-api live purchase
         try:
-            it = await cheap_api.fetch_offer_detail(item_id)
+            it = await cheap_api.fetch_offer_detail(item_id, force=True)
         except Exception as e:
-            await safe_edit(
-                call.message,
+            cheap_api.invalidate_offer(item_id)
+            await edit_and_answer(
+                call,
                 f"{pe('cross', '❌')} <b>{mbold('UNAVAILABLE')}</b>\n\n<i>{esc(e)}</i>",
                 kb([[btn("Browse Stock", cb="cl:1", style="primary", icon=ICONS["browse"]), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])]]),
             )
-            await call.answer()
             return
 
         price = it["price_inr"]
@@ -959,10 +959,10 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             await db.adjust_balance(uid, price, "refund", "supplier_fail", item_id, add_spent=-price)
             err_s = str(buy_err)
             err_l = err_s.lower()
-            if "balance" in err_l or "insufficient" in err_l or "credit" in err_l:
+            if any(k in err_l for k in ("sold", "removed", "deleted", "not available", "unavailable", "healthy", "conflict")):
+                tip = "Account was sold or removed by supplier — pick another lot."
+            elif "balance is back" not in err_l and any(k in err_l for k in ("insufficient", "low balance", "not enough", "top up", "add funds", "credit")):
                 tip = "Supplier API balance low — contact support."
-            elif "sold" in err_l or "not available" in err_l or "healthy" in err_l:
-                tip = "Account was sold or unavailable — pick another account."
             else:
                 tip = "Please try another account."
             await safe_edit(
@@ -1062,12 +1062,13 @@ async def cb_order_otp(call: CallbackQuery) -> None:
         await call.answer("OTP polling is only for API or session orders.", show_alert=True)
         return
 
-    await call.answer("Checking for OTP (up to 40s)...")
+    await call.answer("Checking for OTP (up to 25s)...")
     res = {"ok": False, "message": "No OTP yet."}
     if sup_oid:
-        res = await cheap_api.get_order_otp(sup_oid, wait=40)
-    if not res.get("ok") and sess_str:
-        res = await tg_sessions.read_otp_from_session(sess_str, wait_sec=35)
+        res = await cheap_api.get_order_otp(sup_oid, wait=25)
+    valid_sess = tg_sessions.extract_string_session(sess_str) if sess_str else None
+    if not res.get("ok") and valid_sess and (not sup_oid):
+        res = await tg_sessions.read_otp_from_session(valid_sess, wait_sec=25)
     if res.get("ok"):
         code = res["code"]
         await safe_send(

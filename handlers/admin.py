@@ -101,7 +101,9 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
         ])
         rows.append([
-            btn(f"Top-Up  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+            btn(f"Top-Up Supplier  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+        ])
+        rows.append([
             btn(f"Direct API Pay: {'ON' if direct_pay else 'OFF'}", cb="adm:togdirectpay", style="success" if direct_pay else "danger", icon=PACK_ICONS["bolt"]),
         ])
     rows.extend([

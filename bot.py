@@ -46,7 +46,7 @@ async def main() -> None:
     set_use_icons((await db.get_setting("use_button_icons", "1")) == "1")
     await fx.init_fx()
     session = AiohttpSession()
-    session._connector_init["keepalive_timeout"] = 120.0
+    session._connector_init["keepalive_timeout"] = 45.0
     session._connector_init["family"] = socket.AF_INET
     bot = Bot(token=config.BOT_TOKEN, session=session)
     dp = Dispatcher()
