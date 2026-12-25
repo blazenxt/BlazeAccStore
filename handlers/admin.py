@@ -772,11 +772,28 @@ async def cb_adm_bc(call: CallbackQuery) -> None:
     )
 
 
+def _parse_dismissed_topups(raw: str) -> set[int]:
+    out: set[int] = set()
+    for part in str(raw or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            out.add(int(part))
+    return out
+
+
+async def _dismiss_supplier_topup(tid: int) -> None:
+    cur = _parse_dismissed_topups(await db.get_setting("dismissed_supplier_topups", ""))
+    cur.add(int(tid))
+    kept = sorted(cur)[-30:]
+    await db.set_setting("dismissed_supplier_topups", ",".join(str(x) for x in kept))
+
+
 async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery] = None, answer_text: Optional[str] = None) -> None:
     try:
-        wallet, topups_res = await asyncio.gather(
+        wallet, topups_res, dismissed_raw = await asyncio.gather(
             cheap_api.get_supplier_wallet(force=True),
             cheap_api.list_supplier_topups(limit=5),
+            db.get_setting("dismissed_supplier_topups", ""),
         )
     except Exception as e:
         err_txt = f"{card_head('money', '💰', 'SUPPLIER WALLET')}\n{DIVIDER}\n{pe('warning', '⚠️')} Unable to load supplier wallet: <code>{esc(e)}</code>"
@@ -787,6 +804,7 @@ async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery]
             await safe_send(target, err_txt, err_kb)
         return
 
+    dismissed = _parse_dismissed_topups(dismissed_raw)
     bal_disp = wallet.get("balance_display") or f"₹{wallet.get('balance', '0')}"
     limits = wallet.get("limits") or {}
     min_inr = limits.get("min_inr", 50)
@@ -799,17 +817,25 @@ async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery]
 
     items = topups_res.get("items") or []
     raw_pend = wallet.get("pending_topup")
-    pend = raw_pend if isinstance(raw_pend, dict) else None
+    pend = raw_pend if (isinstance(raw_pend, dict) and int(raw_pend.get("topup_id") or raw_pend.get("id") or 0) not in dismissed) else None
     if not pend:
         pend = next(
             (
                 it for it in items
                 if isinstance(it, dict)
+                and int(it.get("topup_id") or it.get("id") or 0) not in dismissed
                 and str(it.get("status") or "").lower() not in ("paid", "expired", "rejected", "cancelled", "failed")
             ),
             None,
         )
-    pend_amt_line = f"\n{spec('Pending', f'<b>₹{int(raw_pend) / 100:.2f}</b>')}" if isinstance(raw_pend, int) and raw_pend > 0 else ""
+    pend_amt_str = ""
+    if pend and pend.get("amount_display"):
+        pend_amt_str = str(pend["amount_display"])
+    elif pend and isinstance(raw_pend, int) and raw_pend > 0:
+        pend_amt_str = f"₹{int(raw_pend) / 100:.2f}"
+    elif not items and isinstance(raw_pend, int) and raw_pend > 0:
+        pend_amt_str = f"₹{int(raw_pend) / 100:.2f}"
+    pend_amt_line = f"\n{spec('Pending', f'<b>{esc(pend_amt_str)}</b>')}" if pend_amt_str else ""
 
     lines = [
         card_head("money", "💰", "SUPPLIER WALLET", "CHEAP-API"),
@@ -828,6 +854,8 @@ async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery]
             tid = it.get("topup_id") or it.get("id")
             amt_s = it.get("amount_display") or f"₹{it.get('amount', '0')}"
             st_s = str(it.get("status") or "").upper()
+            if tid and int(tid) in dismissed and st_s == "PENDING":
+                st_s = "CANCELLED"
             prov = str(it.get("provider") or it.get("network") or "upi").upper()
             lines.append(f"▸ <code>#{tid}</code>  {esc(amt_s)}  •  <b>{esc(st_s)}</b>  <i>({esc(prov)})</i>")
         lines.append("</blockquote>")
@@ -849,7 +877,7 @@ async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery]
         await safe_send(target, "\n".join(lines), kb(rows))
 
 
-def _format_topup_detail(it: dict) -> tuple[str, object]:
+def _format_topup_detail(it: dict, dismissed: Optional[set[int]] = None) -> tuple[str, object]:
     tid = it.get("topup_id") or it.get("id")
     status = str(it.get("status") or "pending").lower()
     amt_s = it.get("amount_display") or f"₹{it.get('amount', '0')}"
@@ -857,9 +885,13 @@ def _format_topup_detail(it: dict) -> tuple[str, object]:
     prov = str(it.get("provider") or ("crypto" if it.get("crypto_address") else "fampay")).lower()
     is_paid = status == "paid"
     is_dead = status in ("expired", "rejected", "cancelled", "failed")
+    is_dismissed = bool(tid and dismissed and int(tid) in dismissed) and not is_paid and not is_dead
 
+    head_key = "check" if is_paid else ("cross" if (is_dead or is_dismissed) else "bolt")
+    head_fb = "✅" if is_paid else ("❌" if (is_dead or is_dismissed) else "⚡️")
+    head_tag = "CANCELLED" if is_dismissed else status.upper()
     lines = [
-        card_head("check" if is_paid else "bolt", "✅" if is_paid else "⚡️", f"SUPPLIER TOP-UP #{tid}", status.upper()),
+        card_head(head_key, head_fb, f"SUPPLIER TOP-UP #{tid}", head_tag),
         DIVIDER,
         "<blockquote>",
         spec("Amount", f"<b>{esc(amt_s)}</b>"),
@@ -880,11 +912,11 @@ def _format_topup_detail(it: dict) -> tuple[str, object]:
     if it.get("note"):
         lines.append(spec("Note", esc(it["note"])))
     lines.append("</blockquote>")
-    if it.get("upi_intent") and not is_paid and not is_dead:
+    if it.get("upi_intent") and not is_paid and not is_dead and not is_dismissed:
         lines.append(f"{pe('link', '🔗')} <b>UPI Pay Link:</b>\n<code>{esc(it['upi_intent'])}</code>")
 
     rows = []
-    if not is_paid and not is_dead:
+    if not is_paid and not is_dead and not is_dismissed:
         if it.get("crypto_address") or prov == "crypto":
             rows.append([
                 btn("Submit TXID / Hash", cb=f"adm:st_txid:{tid}", style="success", icon=PACK_ICONS["doc"]),
@@ -895,6 +927,7 @@ def _format_topup_detail(it: dict) -> tuple[str, object]:
                 btn("Verify Auto-Pay", cb=f"adm:st_chk:{tid}", style="success", icon=PACK_ICONS["check"]),
                 btn("Submit UTR", cb=f"adm:st_utr:{tid}", style="primary", icon=PACK_ICONS["doc"]),
             ])
+        rows.append([btn("Cancel Pending", cb=f"adm:st_cancel:{tid}", style="danger", icon=PACK_ICONS["cross"])])
     rows.append([
         btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"]),
         btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"]),
@@ -1036,14 +1069,38 @@ async def cb_adm_st_view(call: CallbackQuery) -> None:
         return
     tid = int(call.data.split(":")[2])
     try:
-        res = await cheap_api.get_supplier_topup(tid)
+        res, dismissed_raw = await asyncio.gather(
+            cheap_api.get_supplier_topup(tid),
+            db.get_setting("dismissed_supplier_topups", ""),
+        )
         it = res.get("topup") if isinstance(res.get("topup"), dict) else res
         if str(it.get("status") or "").lower() == "paid":
             cheap_api._cache.pop("cheap:wallet", None)
-        text, markup = _format_topup_detail(it)
+        text, markup = _format_topup_detail(it, dismissed=_parse_dismissed_topups(dismissed_raw))
         await edit_and_answer(call, text, markup)
     except Exception as e:
         await safe_answer(call, f"Error: {e}", show_alert=True)
+
+
+@router.callback_query(F.data.startswith("adm:st_cancel:"))
+async def cb_adm_st_cancel(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    if not await db.is_owner(uid):
+        await safe_answer(call, "Only Owners can manage supplier top-ups.", show_alert=True)
+        return
+    tid = int(call.data.split(":")[2])
+    clear_user_state(uid)
+    await _dismiss_supplier_topup(tid)
+    text = (
+        f"{card_head('cross', '❌', f'SUPPLIER TOP-UP #{tid}', 'CANCELLED')}\n{DIVIDER}\n"
+        f"<blockquote>Pending top-up <code>#{tid}</code> has been cancelled &amp; removed from active view.</blockquote>\n"
+        f"<i>Note: Cheap-API has no remote cancel endpoint — do not pay it and it will auto-expire on the gateway.</i>"
+    )
+    markup = kb([[
+        btn("Supplier Wallet", cb="adm:suptop", style="primary", icon=ICONS["wallet"]),
+        btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"]),
+    ]])
+    await edit_and_answer(call, text, markup, f"Top-Up #{tid} cancelled.")
 
 
 @router.callback_query(F.data.startswith("adm:st_chk:"))
