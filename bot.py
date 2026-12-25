@@ -7,7 +7,8 @@ import config
 import db
 from handlers import admin, browse_tg, menu, onboarding, wallet
 from handlers.state import get_user_state
-from ui import set_use_icons
+from services import cheap_api
+from ui import set_bot_username, set_use_icons
 
 logging.basicConfig(
     level=logging.INFO,
@@ -51,15 +52,32 @@ async def main() -> None:
     dp.include_router(admin.router)
     dp.include_router(text_router)
 
-    await bot.set_my_commands([
-        BotCommand(command="start", description="Start Bot"),
-        BotCommand(command="referral", description="Earn free money!"),
-    ])
+    await asyncio.gather(
+        bot.set_my_commands([
+            BotCommand(command="start", description="Start Bot"),
+            BotCommand(command="referral", description="Earn free money!"),
+        ]),
+        bot.get_me(),
+    )
+    me = await bot.get_me()
+    set_bot_username(me.username or "")
+
+    async def _prewarm_cache() -> None:
+        empty_f = {"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""}
+        await asyncio.gather(
+            cheap_api.fetch_countries("cheap", empty_f, "price_asc"),
+            cheap_api.fetch_countries("good", empty_f, "price_asc"),
+            cheap_api.get_supplier_wallet(),
+            return_exceptions=True,
+        )
+
+    asyncio.create_task(_prewarm_cache())
 
     logger.info("Starting BLAZE Store Bot...")
     try:
         await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
     finally:
+        await cheap_api.close_client()
         await db.close_db()
         await bot.session.close()
 

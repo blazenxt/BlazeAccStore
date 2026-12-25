@@ -7,7 +7,7 @@ import db
 from handlers.state import clear_user_state, get_user_state, set_user_state
 from services.payments import build_upi_qr, create_ccpayment_invoice
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, esc, kb, mbold, pe, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -60,8 +60,7 @@ async def cb_wallet_main(call: CallbackQuery) -> None:
         ],
         [btn("Home", cb="menu:main", style="success", icon=ICONS["back"])],
     ])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data.startswith("wal:txns"))
@@ -84,8 +83,7 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
             [btn("1 / 1", cb="noop", style="danger")],
             [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])],
         ])
-        await safe_edit(call.message, text, markup)
-        await call.answer()
+        await edit_and_answer(call, text, markup)
         return
 
     total_pages = max(1, (total + per_page - 1) // per_page)
@@ -114,8 +112,7 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
         nav.append(btn("›", cb=f"wal:txns:{page+1}", style="danger"))
 
     markup = kb([nav, [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])]])
-    await safe_edit(call.message, "\n".join(lines), markup)
-    await call.answer()
+    await edit_and_answer(call, "\n".join(lines), markup)
 
 
 @router.callback_query(F.data == "wallet:add_funds")
@@ -134,8 +131,7 @@ async def cb_add_funds(call: CallbackQuery) -> None:
         ],
         [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])],
     ])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "deposit:upi")
@@ -151,8 +147,7 @@ async def cb_deposit_upi(call: CallbackQuery) -> None:
         f"Send the deposit amount (INR):"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "deposit:ccpayment")
@@ -166,8 +161,7 @@ async def cb_deposit_ccpayment(call: CallbackQuery) -> None:
         f"Send the deposit amount in INR:"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "deposit:binance")
@@ -181,8 +175,7 @@ async def cb_deposit_binance(call: CallbackQuery) -> None:
         f"Send the deposit amount in INR:"
     )
     markup = kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "deposit:cancel")

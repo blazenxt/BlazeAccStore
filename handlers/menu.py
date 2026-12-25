@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import datetime, timezone
 from aiogram import Bot, F, Router
@@ -8,20 +9,23 @@ import db
 from handlers.onboarding import ensure_gate
 from handlers.state import clear_user_state
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, esc, kb, mbold, pe, safe_edit, safe_send, scaps, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mbold, pe, safe_answer, safe_edit, safe_send, scaps, spec
 
 router = Router()
 
 
 async def build_main_menu(user_id: int) -> tuple[str, object]:
-    s = await db.get_all_settings()
-    u = await db.get_user(user_id)
+    s, u, orders_cnt, is_adm = await asyncio.gather(
+        db.get_all_settings(),
+        db.get_user(user_id),
+        db.count_user_orders(user_id),
+        db.is_admin(user_id),
+    )
     store_name = s.get("store_name", "BLAZE")
     sales_url = s.get("sales_url", "https://t.me/+U3m7OgzFHxszNGRh")
     support_user = s.get("support_username", "Zucms").lstrip("@")
     first_name = esc(u["first_name"] if u else "User")
     bal = float(u["balance"]) if u else 0.0
-    orders_cnt = await db.count_user_orders(user_id)
 
     text = (
         f"{card_head('fire', '🔥', store_name, 'TG ACC HUB')}\n"
@@ -51,7 +55,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
         ],
         [btn("Store Rules", cb="policy", style="danger", icon=ICONS["terms"])],
     ]
-    if await db.is_admin(user_id):
+    if is_adm:
         rows.append([btn("Control Center", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])])
 
     return text, kb(rows)
@@ -69,12 +73,13 @@ async def show_main_menu(target: Message, user_id: int, edit: bool = True) -> No
 @router.callback_query(F.data == "menu:main")
 async def cb_main_menu(call: CallbackQuery, bot: Bot) -> None:
     uid = call.from_user.id
-    await db.ensure_user(uid, call.from_user.username, call.from_user.first_name)
+    await asyncio.gather(
+        safe_answer(call),
+        db.ensure_user(uid, call.from_user.username, call.from_user.first_name),
+    )
     if not await ensure_gate(bot, uid, call.message, edit=True):
-        await call.answer()
         return
     await show_main_menu(call.message, uid, edit=True)
-    await call.answer()
 
 
 @router.callback_query(F.data == "profile")
@@ -105,8 +110,7 @@ async def cb_profile(call: CallbackQuery) -> None:
         btn("Refer & Earn", cb="ref:home", style="primary", icon=PACK_ICONS["gift"]),
         btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
     ]])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "policy")
@@ -124,8 +128,7 @@ async def cb_policy(call: CallbackQuery) -> None:
         f"{pe('info', '🆔')} Founder  ›  @{esc(founder)}"
     )
     markup = kb([[btn("Home", cb="menu:main", style="success", icon=ICONS["back"])]])
-    await safe_edit(call.message, text, markup)
-    await call.answer()
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data.startswith("ord:list:"))
@@ -148,8 +151,7 @@ async def cb_orders_list(call: CallbackQuery) -> None:
             btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"]),
             btn("Home", cb="menu:main", style="primary", icon=ICONS["back"]),
         ]])
-        await safe_edit(call.message, text, markup)
-        await call.answer()
+        await edit_and_answer(call, text, markup)
         return
 
     total_pages = max(1, (total + per_page - 1) // per_page)
@@ -181,8 +183,7 @@ async def cb_orders_list(call: CallbackQuery) -> None:
     rows.append(nav)
     rows.append([btn("Home", cb="menu:main", style="success", icon=ICONS["back"])])
 
-    await safe_edit(call.message, "\n".join(lines), kb(rows))
-    await call.answer()
+    await edit_and_answer(call, "\n".join(lines), kb(rows))
 
 
 @router.callback_query(F.data.startswith("ord:view:"))
@@ -220,15 +221,14 @@ async def cb_order_view(call: CallbackQuery) -> None:
             btn("Session File", cb=f"ord:sess:{o['id']}", style="primary", icon=PACK_ICONS["folder"]),
         ])
     rows.append([btn("Orders", cb=f"ord:list:0:{page}", style="success", icon=ICONS["back"])])
-    await safe_edit(call.message, text, kb(rows))
-    await call.answer()
+    await edit_and_answer(call, text, kb(rows))
 
 
 async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool) -> None:
     reward = float(await db.get_setting("referral_reward", "0.01"))
     refs = await db.count_referrals(uid)
-    me = await bot.get_me()
-    link = f"https://t.me/{me.username}?start=ref{uid}"
+    uname = get_bot_username() or (await bot.get_me()).username
+    link = f"https://t.me/{uname}?start=ref{uid}"
     text = (
         f"{card_head('gift', '🎁', 'REFER & EARN')}\n"
         f"{DIVIDER}\n"
@@ -248,8 +248,10 @@ async def _render_referral_card(target: Message, bot: Bot, uid: int, edit: bool)
 
 @router.callback_query(F.data == "ref:home")
 async def cb_referral(call: CallbackQuery, bot: Bot) -> None:
-    await _render_referral_card(call.message, bot, call.from_user.id, edit=True)
-    await call.answer()
+    await asyncio.gather(
+        safe_answer(call),
+        _render_referral_card(call.message, bot, call.from_user.id, edit=True),
+    )
 
 
 @router.message(Command("referral"))

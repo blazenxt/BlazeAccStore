@@ -1,9 +1,10 @@
+import asyncio
 import html
 import logging
 import re
 from typing import Optional
 from aiogram.exceptions import TelegramBadRequest
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from services.premium_emojis import PACK_ICONS, flag_icon_id
 
@@ -182,6 +183,37 @@ async def safe_edit(
         raise
 
 
+async def safe_answer(call: CallbackQuery, text: Optional[str] = None, show_alert: bool = False) -> None:
+    try:
+        await call.answer(text, show_alert=show_alert)
+    except Exception:
+        pass
+
+
+async def edit_and_answer(
+    call: CallbackQuery,
+    text: str,
+    reply_markup: Optional[InlineKeyboardMarkup] = None,
+    answer_text: Optional[str] = None,
+) -> None:
+    await asyncio.gather(
+        safe_edit(call.message, text, reply_markup),
+        safe_answer(call, answer_text),
+    )
+
+
+_cached_bot_username: str = ""
+
+
+def set_bot_username(username: str) -> None:
+    global _cached_bot_username
+    _cached_bot_username = (username or "").lstrip("@")
+
+
+def get_bot_username() -> str:
+    return _cached_bot_username
+
+
 async def safe_send(
     target: Message,
     text: str,
@@ -209,3 +241,34 @@ async def safe_send(
                 disable_web_page_preview=disable_web_page_preview,
             )
         raise
+
+
+async def safe_answer(call: CallbackQuery, text: Optional[str] = None, show_alert: bool = False) -> None:
+    try:
+        await call.answer(text, show_alert=show_alert)
+    except Exception:
+        pass
+
+
+async def edit_and_answer(
+    call: CallbackQuery,
+    text: str,
+    reply_markup: Optional[InlineKeyboardMarkup] = None,
+    answer_text: Optional[str] = None,
+) -> None:
+    await asyncio.gather(
+        safe_edit(call.message, text, reply_markup),
+        safe_answer(call, answer_text),
+    )
+
+
+_cached_bot_username: str = ""
+
+
+def set_bot_username(username: str) -> None:
+    global _cached_bot_username
+    _cached_bot_username = (username or "").lstrip("@")
+
+
+def get_bot_username() -> str:
+    return _cached_bot_username

@@ -1,3 +1,4 @@
+import asyncio
 import random
 import time
 from typing import Optional
@@ -7,12 +8,18 @@ from aiogram.types import CallbackQuery, Message
 
 import db
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, btn, card_head, esc, kb, mbold, pe, safe_edit, safe_send, spec
+from ui import DIVIDER, btn, card_head, esc, kb, mbold, pe, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
 # In-memory captcha state: user_id -> {a, b, ans, attempts}
 _captcha_state: dict[int, dict] = {}
+# Short-lived pass cache for Force-Sub to avoid 3 API checks on every click
+_fsub_pass_cache: dict[int, float] = {}
+
+
+def invalidate_fsub_pass_cache() -> None:
+    _fsub_pass_cache.clear()
 
 
 def _build_captcha_view(user_id: int) -> tuple[str, object]:
@@ -42,19 +49,28 @@ def _build_captcha_view(user_id: int) -> tuple[str, object]:
     return text, markup
 
 
-async def check_fsub_missing(bot: Bot, user_id: int) -> list:
+async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> list:
     if await db.get_setting("fsub_enabled", "1") != "1":
         return []
+    if use_cache and _fsub_pass_cache.get(user_id, 0) > time.time():
+        return []
     channels = await db.get_fsub_channels(only_enabled=True)
-    missing = []
-    for ch in channels:
+    if not channels:
+        return []
+
+    async def _check_one(ch):
         try:
             member = await bot.get_chat_member(chat_id=int(ch["chat_id"]), user_id=user_id)
-            if member.status in ("left", "kicked"):
-                missing.append(ch)
+            return None if member.status not in ("left", "kicked") else ch
         except Exception:
-            # If bot cannot check or user not member, treat as missing
-            missing.append(ch)
+            return ch
+
+    results = await asyncio.gather(*(_check_one(ch) for ch in channels))
+    missing = [r for r in results if r is not None]
+    if not missing:
+        _fsub_pass_cache[user_id] = time.time() + 120.0
+    else:
+        _fsub_pass_cache.pop(user_id, None)
     return missing
 
 
@@ -213,13 +229,13 @@ async def cb_captcha(call: CallbackQuery, bot: Bot) -> None:
 @router.callback_query(F.data == "fsub:check")
 async def cb_fsub_check(call: CallbackQuery, bot: Bot) -> None:
     uid = call.from_user.id
-    missing = await check_fsub_missing(bot, uid)
+    missing = await check_fsub_missing(bot, uid, use_cache=False)
     if missing:
         names = ", ".join(ch["title"] for ch in missing)
-        await call.answer(f"Please join all channels first: {names}", show_alert=True)
+        await safe_answer(call, f"Please join all channels first: {names}", show_alert=True)
         return
 
-    await call.answer("All good!")
+    await safe_answer(call, "All good!")
     if await ensure_gate(bot, uid, call.message, edit=True):
         from handlers.menu import show_main_menu
         await show_main_menu(call.message, uid, edit=True)

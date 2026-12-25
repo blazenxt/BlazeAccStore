@@ -11,7 +11,7 @@ from services import cheap_api, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, flag_icon_id
-from ui import DIVIDER, ICONS, btn, card_head, esc, kb, mbold, pe, pe_flag, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -147,17 +147,16 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
     if not countries:
         if tier == "manual":
             text = (
-                f"<b>{mbold('SERVER 3  ·  MANUALLY ADDED')}</b>\n"
-                f"<i>{scaps('hand-picked accounts')}</i>\n"
+                f"{card_head('box', '📦', 'TIER 3 · VAULT', 'EMPTY')}\n"
                 f"{DIVIDER}\n"
-                f"<blockquote>No accounts in stock right now. Please check back soon.</blockquote>"
+                f"<blockquote>No accounts in vault right now. Please check back soon.</blockquote>"
             )
         else:
             text = (
-                f"<b>{mbold(store_name)}</b>\n{DIVIDER}\n"
+                f"{card_head('fire', '🔥', store_name, 'NO MATCH')}\n{DIVIDER}\n"
                 f"<blockquote>No accounts match your current filters.</blockquote>"
             )
-        await safe_edit(msg, text, kb([[btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]))
+        await safe_edit(msg, text, kb([[btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"])]]))
         return
 
     if tier == "manual":
@@ -239,12 +238,11 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
         total_items = len(all_rows)
         if total_items == 0:
             text = (
-                f"<b>{mbold('SERVER 3  ·  MANUALLY ADDED')}</b>\n"
-                f"<i>{scaps('hand-picked accounts')}</i>\n"
+                f"{card_head('box', '📦', 'TIER 3 · VAULT', 'EMPTY')}\n"
                 f"{DIVIDER}\n"
-                f"<blockquote>No accounts in stock right now. Please check back soon.</blockquote>"
+                f"<blockquote>No accounts in vault right now. Please check back soon.</blockquote>"
             )
-            await safe_edit(msg, text, kb([[btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]))
+            await safe_edit(msg, text, kb([[btn("Tiers", cb="browse:tg", style="success", icon=ICONS["back"])]]))
             return
         total_pages = max(1, (total_items + ITEMS_PER_PAGE - 1) // ITEMS_PER_PAGE)
         page = max(1, min(page, total_pages))
@@ -255,7 +253,8 @@ async def _render_country_items(msg: Message, user_id: int, cc: str, page: int =
             for r in slice_r
         ]
     else:
-        await safe_edit(msg, f"{pe('clock', '⏳')} Loading {pe_flag(flag)} {esc(cname)}...", None)
+        if not await cheap_api.has_cached_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE):
+            await safe_edit(msg, f"{pe('clock', '⏳')} Loading {pe_flag(flag)} {esc(cname)}...", None)
         try:
             res = await cheap_api.fetch_country_offers(tier, iso, page, filters, per_page=ITEMS_PER_PAGE)
         except Exception as e:
@@ -352,8 +351,7 @@ async def cb_browse_tg(call: CallbackQuery) -> None:
         f"</blockquote>\n"
         f"{pe('signal', '📶')} Pick a tier to browse live inventory:"
     )
-    await safe_edit(call.message, text, _server_menu_markup())
-    await call.answer()
+    await edit_and_answer(call, text, _server_menu_markup())
 
 
 @router.callback_query(F.data.startswith("bcat:"))
@@ -363,13 +361,13 @@ async def cb_bcat(call: CallbackQuery) -> None:
     prefs = get_prefs(uid)
     prefs["tier"] = tier
 
+    await safe_answer(call)
     u = await db.get_user(uid)
     now = int(time.time())
 
     if tier == "cheap":
         if now - int(u["s1_terms_at"]) < 86400:
             await _render_country_list(call.message, uid, 1)
-            await call.answer()
             return
         text = (
             f"{card_head('bolt', '⚡️', 'TIER 1 · BUDGET DROPS', 'TERMS')}\n"
@@ -433,8 +431,8 @@ async def cb_bcat_ok(call: CallbackQuery) -> None:
 @router.callback_query(F.data.startswith("cl:"))
 async def cb_country_page(call: CallbackQuery) -> None:
     page = int(call.data.split(":")[1])
+    await safe_answer(call)
     await _render_country_list(call.message, call.from_user.id, page)
-    await call.answer()
 
 
 @router.callback_query(F.data == "browse_sort")
@@ -447,8 +445,7 @@ async def cb_browse_sort(call: CallbackQuery) -> None:
         for code, lbl in opts
     ]
     rows.append([btn("Regions", cb="cl:1", style="success", icon=ICONS["back"])])
-    await safe_edit(call.message, text, kb(rows))
-    await call.answer()
+    await edit_and_answer(call, text, kb(rows))
 
 
 @router.callback_query(F.data.startswith("sort_set:"))

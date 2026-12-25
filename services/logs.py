@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from aiogram import Bot
 
 import db
-from ui import DIVIDER, btn, card_head, esc, kb, mbold, pe, spec
+from ui import DIVIDER, btn, card_head, esc, get_bot_username, kb, mbold, pe, spec
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -41,7 +41,7 @@ async def post_sale_log(
     if not logs_id:
         return
     try:
-        me = await bot.get_me()
+        uname = get_bot_username() or (await bot.get_me()).username
         store_name = await db.get_setting("store_name", "BLAZE")
         masked_num = mask_phone(phone_raw)
         masked_buyer = mask_user_id(buyer_id)
@@ -59,7 +59,7 @@ async def post_sale_log(
             f"</blockquote>\n"
             f"{pe('clock', '⏱')} {now_ist}"
         )
-        markup = kb([[btn("Open Store", url=f"https://t.me/{me.username}?start=browse", style="success")]])
+        markup = kb([[btn("Open Store", url=f"https://t.me/{uname}?start=browse", style="success")]])
         await bot.send_message(int(logs_id), text, reply_markup=markup, parse_mode="HTML")
     except Exception:
         pass

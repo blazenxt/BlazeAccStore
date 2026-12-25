@@ -7,6 +7,25 @@ import db
 from services.countries import country_info
 
 _cache: dict[str, tuple[float, Any]] = {}
+_client: Optional[httpx.AsyncClient] = None
+
+
+def _http_client() -> httpx.AsyncClient:
+    global _client
+    if _client is None or _client.is_closed:
+        _client = httpx.AsyncClient(
+            timeout=httpx.Timeout(25.0, connect=8.0),
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=40, max_keepalive_connections=20, keepalive_expiry=60.0),
+        )
+    return _client
+
+
+async def close_client() -> None:
+    global _client
+    if _client is not None and not _client.is_closed:
+        await _client.aclose()
+        _client = None
 
 
 def _get_cached(key: str) -> Any:
@@ -67,28 +86,34 @@ async def _request(
         "Authorization": f"Bearer {key}",
         "Accept": "application/json",
     }
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
-        resp = await client.request(
-            method,
-            f"{base}{path}",
-            headers=headers,
-            params=params,
-            json=json_body,
-        )
-        try:
-            data = resp.json()
-        except Exception:
-            data = {"detail": resp.text}
-        if resp.status_code >= 400:
-            msg = data.get("detail") or data.get("error") or data.get("message") or resp.text
-            if isinstance(msg, dict):
-                msg = msg.get("message") or json.dumps(msg)
-            raise RuntimeError(str(msg))
-        return data
+    client = _http_client()
+    resp = await client.request(
+        method,
+        f"{base}{path}",
+        headers=headers,
+        params=params,
+        json=json_body,
+        timeout=timeout,
+    )
+    try:
+        data = resp.json()
+    except Exception:
+        data = {"detail": resp.text}
+    if resp.status_code >= 400:
+        msg = data.get("detail") or data.get("error") or data.get("message") or resp.text
+        if isinstance(msg, dict):
+            msg = msg.get("message") or json.dumps(msg)
+        raise RuntimeError(str(msg))
+    return data
 
 
-async def get_supplier_wallet() -> dict[str, Any]:
-    return await _request("GET", "/wallet", timeout=10.0)
+async def get_supplier_wallet(force: bool = False) -> dict[str, Any]:
+    if not force:
+        cached = _get_cached("cheap:wallet")
+        if cached is not None:
+            return cached
+    data = await _request("GET", "/wallet", timeout=10.0)
+    return _set_cached("cheap:wallet", data, ttl=30)
 
 
 def _tier_origin_param(tier: str, filters: dict[str, str]) -> Optional[str]:
@@ -165,7 +190,22 @@ async def fetch_countries(tier: str, filters: dict[str, str], sort_mode: str = "
     else:
         result.sort(key=lambda c: (c["min_price_inr"], c["name"]))
 
-    return _set_cached(cache_key, result, ttl=60)
+    return _set_cached(cache_key, result, ttl=120)
+
+
+def _offers_cache_key(tier: str, country_code: str, page: int, filters: dict[str, str], per_page: int, markup_pct: float, markup_inr: float) -> str:
+    return f"cheap:offers:{tier}:{country_code}:{page}:{per_page}:{sorted(filters.items())}:{markup_pct}:{markup_inr}"
+
+
+async def has_cached_offers(
+    tier: str,
+    country_code: str,
+    page: int,
+    filters: dict[str, str],
+    per_page: int = 16,
+) -> bool:
+    _, _, markup_pct, markup_inr = await _cfg()
+    return _get_cached(_offers_cache_key(tier, country_code, page, filters, per_page, markup_pct, markup_inr)) is not None
 
 
 async def fetch_country_offers(
@@ -222,8 +262,13 @@ async def fetch_country_offers(
     return _set_cached(cache_key, res, ttl=45)
 
 
-async def fetch_offer_detail(offer_id: str) -> dict[str, Any]:
+async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, Any]:
     _, _, markup_pct, markup_inr = await _cfg()
+    cache_key = f"cheap:detail:{offer_id}:{markup_pct}:{markup_inr}"
+    if not force:
+        cached = _get_cached(cache_key)
+        if cached is not None:
+            return cached
     data = await _request("GET", f"/catalog/{offer_id}")
     it = data.get("item") or data.get("offer") or data.get("account") or data
     if it.get("available") is False:
@@ -234,7 +279,7 @@ async def fetch_offer_detail(offer_id: str) -> dict[str, Any]:
     iso, cname, flag, dial = country_info(cc)
     raw_dial = str(it.get("dial_code") or "").lstrip("+")
     dial_str = f"+{raw_dial}" if raw_dial else dial
-    return {
+    return _set_cached(cache_key, {
         "item_id": str(it.get("offer_id") or offer_id),
         "country_code": iso,
         "country_name": it.get("country_name") or cname,
@@ -255,7 +300,7 @@ async def fetch_offer_detail(offer_id: str) -> dict[str, Any]:
         "spam_state": str(it.get("spam_state") or ""),
         "twofa": bool(it.get("two_fa")),
         "has_email": bool(it.get("email_linked")),
-    }
+    }, ttl=45)
 
 
 async def check_offer_health(offer_id: str) -> dict[str, Any]:
@@ -428,18 +473,18 @@ async def get_order_otp(order_no: str, wait: int = 40) -> dict[str, Any]:
 async def download_order_session(order_no: str) -> tuple[bytes, str]:
     base, key, _, _ = await _cfg()
     headers = {"X-API-Key": key, "Authorization": f"Bearer {key}"}
-    async with httpx.AsyncClient(timeout=25.0, follow_redirects=True) as client:
-        resp = await client.get(f"{base}/orders/{order_no}/session", headers=headers)
-        if resp.status_code >= 400:
-            raise RuntimeError(resp.text[:200])
-        ct = resp.headers.get("content-type", "")
-        if "application/json" in ct:
-            data = resp.json()
-            content = data.get("session") or data.get("string_session") or data.get("content") or ""
-            fname = data.get("filename") or f"{order_no}.session.txt"
-            return str(content).encode("utf-8"), fname
-        fname = f"{order_no}.session"
-        cd = resp.headers.get("content-disposition", "")
-        if "filename=" in cd:
-            fname = cd.split("filename=")[-1].strip(' "\'')
-        return resp.content, fname
+    client = _http_client()
+    resp = await client.get(f"{base}/orders/{order_no}/session", headers=headers, timeout=25.0)
+    if resp.status_code >= 400:
+        raise RuntimeError(resp.text[:200])
+    ct = resp.headers.get("content-type", "")
+    if "application/json" in ct:
+        data = resp.json()
+        content = data.get("session") or data.get("string_session") or data.get("content") or ""
+        fname = data.get("filename") or f"{order_no}.session.txt"
+        return str(content).encode("utf-8"), fname
+    fname = f"{order_no}.session"
+    cd = resp.headers.get("content-disposition", "")
+    if "filename=" in cd:
+        fname = cd.split("filename=")[-1].strip(' "\'')
+    return resp.content, fname

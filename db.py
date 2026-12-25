@@ -6,6 +6,19 @@ import aiosqlite
 from config import DB_PATH, DEFAULT_FSUB_CHANNELS, DEFAULT_SETTINGS, OWNER_ID, OWNER_IDS
 
 _conn: Optional[aiosqlite.Connection] = None
+_settings_cache: Optional[dict[str, str]] = None
+_fsub_cache: Optional[list[aiosqlite.Row]] = None
+_staff_roles_cache: Optional[dict[int, str]] = None
+
+
+def invalidate_fsub_cache() -> None:
+    global _fsub_cache
+    _fsub_cache = None
+
+
+def invalidate_staff_cache() -> None:
+    global _staff_roles_cache
+    _staff_roles_cache = None
 
 
 async def get_db() -> aiosqlite.Connection:
@@ -15,6 +28,9 @@ async def get_db() -> aiosqlite.Connection:
         _conn = await aiosqlite.connect(DB_PATH)
         _conn.row_factory = aiosqlite.Row
         await _conn.execute("PRAGMA journal_mode=WAL;")
+        await _conn.execute("PRAGMA synchronous=NORMAL;")
+        await _conn.execute("PRAGMA temp_store=MEMORY;")
+        await _conn.execute("PRAGMA cache_size=-16000;")
         await _conn.execute("PRAGMA foreign_keys=ON;")
     return _conn
 
@@ -174,42 +190,57 @@ async def init_db() -> None:
 
 
 async def get_setting(key: str, default: str = "") -> str:
-    db = await get_db()
-    cur = await db.execute("SELECT value FROM settings WHERE key = ?", (key,))
-    row = await cur.fetchone()
-    return row["value"] if row else default
+    s = await get_all_settings()
+    return s.get(key, default)
 
 
 async def get_all_settings() -> dict[str, str]:
+    global _settings_cache
+    if _settings_cache is not None:
+        return dict(_settings_cache)
     db = await get_db()
     cur = await db.execute("SELECT key, value FROM settings")
     rows = await cur.fetchall()
-    return {r["key"]: r["value"] for r in rows}
+    _settings_cache = {r["key"]: r["value"] for r in rows}
+    return dict(_settings_cache)
 
 
 async def set_setting(key: str, value: Any) -> None:
+    global _settings_cache
     db = await get_db()
     await db.execute(
         "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (key, str(value)),
     )
     await db.commit()
+    if _settings_cache is not None:
+        _settings_cache[key] = str(value)
 
 
 def is_root_owner(user_id: int) -> bool:
     return user_id in OWNER_IDS
 
 
+async def _load_staff_map() -> dict[int, str]:
+    global _staff_roles_cache
+    if _staff_roles_cache is not None:
+        return _staff_roles_cache
+    db = await get_db()
+    cur = await db.execute("SELECT user_id, role FROM admins")
+    m: dict[int, str] = {
+        int(r["user_id"]): ("owner" if (r["role"] or "").lower() == "owner" else "admin")
+        for r in await cur.fetchall()
+    }
+    for oid in OWNER_IDS:
+        m[oid] = "owner"
+    _staff_roles_cache = m
+    return _staff_roles_cache
+
+
 async def get_staff_role(user_id: int) -> Optional[str]:
     if user_id in OWNER_IDS:
         return "owner"
-    db = await get_db()
-    cur = await db.execute("SELECT role FROM admins WHERE user_id = ?", (user_id,))
-    row = await cur.fetchone()
-    if not row:
-        return None
-    role = (row["role"] or "admin").lower()
-    return "owner" if role == "owner" else "admin"
+    return (await _load_staff_map()).get(user_id)
 
 
 async def is_owner(user_id: int) -> bool:
@@ -221,11 +252,7 @@ async def is_admin(user_id: int) -> bool:
 
 
 async def get_all_staff_ids() -> set[int]:
-    db = await get_db()
-    cur = await db.execute("SELECT user_id FROM admins")
-    ids = {int(r["user_id"]) for r in await cur.fetchall()}
-    ids.update(OWNER_IDS)
-    return ids
+    return set((await _load_staff_map()).keys())
 
 
 async def list_staff() -> list[dict[str, Any]]:
@@ -278,6 +305,7 @@ async def set_staff_role(user_id: int, role: str, added_by: int) -> None:
         (user_id, added_by, clean_role, int(time.time())),
     )
     await db.commit()
+    invalidate_staff_cache()
 
 
 async def remove_staff(user_id: int) -> bool:
@@ -286,6 +314,7 @@ async def remove_staff(user_id: int) -> bool:
     db = await get_db()
     cur = await db.execute("DELETE FROM admins WHERE user_id = ?", (user_id,))
     await db.commit()
+    invalidate_staff_cache()
     return cur.rowcount > 0
 
 
@@ -334,11 +363,16 @@ async def ensure_user(
         )
         await db.commit()
     else:
-        await db.execute(
-            "UPDATE users SET username = ?, first_name = ? WHERE user_id = ?",
-            (username or existing["username"], first_name or existing["first_name"], user_id),
-        )
-        await db.commit()
+        new_u = username or existing["username"]
+        new_f = first_name or existing["first_name"]
+        if new_u != existing["username"] or new_f != existing["first_name"]:
+            await db.execute(
+                "UPDATE users SET username = ?, first_name = ? WHERE user_id = ?",
+                (new_u, new_f, user_id),
+            )
+            await db.commit()
+            return await get_user(user_id)
+        return existing
     return await get_user(user_id)
 
 
@@ -411,10 +445,11 @@ async def adjust_balance(
 
 
 async def get_fsub_channels(only_enabled: bool = True) -> list[aiosqlite.Row]:
-    db = await get_db()
-    sql = "SELECT * FROM fsub_channels"
+    global _fsub_cache
+    if _fsub_cache is None:
+        db = await get_db()
+        cur = await db.execute("SELECT * FROM fsub_channels ORDER BY sort_order ASC, id ASC")
+        _fsub_cache = list(await cur.fetchall())
     if only_enabled:
-        sql += " WHERE enabled = 1"
-    sql += " ORDER BY sort_order ASC, id ASC"
-    cur = await db.execute(sql)
-    return list(await cur.fetchall())
+        return [r for r in _fsub_cache if r["enabled"] == 1]
+    return list(_fsub_cache)

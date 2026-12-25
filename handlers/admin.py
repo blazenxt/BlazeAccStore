@@ -9,7 +9,7 @@ from handlers.state import clear_user_state, set_user_state
 from services import cheap_api, tg_sessions
 from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_edit, safe_send, set_use_icons, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, set_use_icons, spec
 
 router = Router()
 
@@ -39,21 +39,29 @@ CONFIG_KEYS = [
 
 async def _render_admin_home(target: Message, edit: bool = True) -> None:
     conn = await db.get_db()
-    u_cnt = (await (await conn.execute("SELECT COUNT(*) c FROM users")).fetchone())["c"]
-    d_cnt = (await (await conn.execute("SELECT COUNT(*) c FROM deposits WHERE status='pending_review'")).fetchone())["c"]
-    s_cnt = (await (await conn.execute("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'")).fetchone())["c"]
-    o_cnt = (await (await conn.execute("SELECT COUNT(*) c FROM orders")).fetchone())["c"]
 
-    sup_bal = "—"
-    try:
-        w = await cheap_api.get_supplier_wallet()
-        sup_bal = w.get("balance_display") or f"₹{w.get('balance', '0')}"
-    except Exception:
-        pass
-    api_pool_cnt = len(await tg_sessions.get_api_pool())
+    async def _cnt(sql: str) -> int:
+        return int((await (await conn.execute(sql)).fetchone())["c"])
+
+    async def _wallet_str() -> str:
+        try:
+            w = await cheap_api.get_supplier_wallet()
+            return w.get("balance_display") or f"₹{w.get('balance', '0')}"
+        except Exception:
+            return "—"
+
     viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
-    viewer_is_owner = await db.is_owner(viewer_uid)
-    staff = await db.list_staff()
+    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff = await asyncio.gather(
+        _cnt("SELECT COUNT(*) c FROM users"),
+        _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review'"),
+        _cnt("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'"),
+        _cnt("SELECT COUNT(*) c FROM orders"),
+        _wallet_str(),
+        tg_sessions.get_api_pool(),
+        db.is_owner(viewer_uid),
+        db.list_staff(),
+    )
+    api_pool_cnt = len(api_pool)
     o_staff = sum(1 for st in staff if st["role"] == "owner")
     a_staff = sum(1 for st in staff if st["role"] == "admin")
     role_tag = "ROOT OWNER" if db.is_root_owner(viewer_uid) else ("OWNER" if viewer_is_owner else "ADMIN")
@@ -116,12 +124,14 @@ async def cmd_admin(message: Message) -> None:
 @router.callback_query(F.data == "adm:home")
 async def cb_admin_home(call: CallbackQuery) -> None:
     if not await db.is_admin(call.from_user.id):
-        await call.answer("Unauthorized", show_alert=True)
+        await safe_answer(call, "Unauthorized", show_alert=True)
         return
     clear_user_state(call.from_user.id)
-    await tg_sessions.cancel_phone_login(call.from_user.id)
+    await asyncio.gather(
+        safe_answer(call),
+        tg_sessions.cancel_phone_login(call.from_user.id),
+    )
     await _render_admin_home(call.message, edit=True)
-    await call.answer()
 
 
 @router.callback_query(F.data == "adm:togicons")
@@ -593,6 +603,8 @@ async def cb_fsub_global(call: CallbackQuery) -> None:
         return
     cur = await db.get_setting("fsub_enabled", "1")
     await db.set_setting("fsub_enabled", "0" if cur == "1" else "1")
+    from handlers.onboarding import invalidate_fsub_pass_cache
+    invalidate_fsub_pass_cache()
     await cb_adm_fsub(call)
 
 
@@ -604,6 +616,9 @@ async def cb_fsub_tog(call: CallbackQuery) -> None:
     conn = await db.get_db()
     await conn.execute("UPDATE fsub_channels SET enabled = 1 - enabled WHERE id = ?", (cid,))
     await conn.commit()
+    db.invalidate_fsub_cache()
+    from handlers.onboarding import invalidate_fsub_pass_cache
+    invalidate_fsub_pass_cache()
     await cb_adm_fsub(call)
 
 
@@ -615,6 +630,9 @@ async def cb_fsub_del(call: CallbackQuery) -> None:
     conn = await db.get_db()
     await conn.execute("DELETE FROM fsub_channels WHERE id = ?", (cid,))
     await conn.commit()
+    db.invalidate_fsub_cache()
+    from handlers.onboarding import invalidate_fsub_pass_cache
+    invalidate_fsub_pass_cache()
     await cb_adm_fsub(call)
 
 
@@ -674,8 +692,7 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
     if row:
         btns.append(row)
     btns.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
-    await safe_edit(call.message, "\n".join(lines), kb(btns))
-    await call.answer()
+    await edit_and_answer(call, "\n".join(lines), kb(btns))
 
 
 @router.callback_query(F.data.startswith("adm:set:"))
@@ -972,6 +989,9 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
             (int(parts[0]), parts[1], parts[2]),
         )
         await conn.commit()
+        db.invalidate_fsub_cache()
+        from handlers.onboarding import invalidate_fsub_pass_cache
+        invalidate_fsub_pass_cache()
         await safe_send(message, f"{pe('check', '✅')} Force-Sub channel added!", kb([[btn("Force-Sub", cb="adm:fsub", style="primary", icon=ICONS["sales"])]]))
         return True
 
