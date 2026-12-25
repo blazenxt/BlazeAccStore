@@ -3,6 +3,7 @@ import io
 import json
 import time
 from typing import Any, Optional
+from urllib.parse import quote
 import httpx
 import qrcode
 
@@ -20,9 +21,12 @@ def render_qr_png(payload: str) -> bytes:
 
 
 def build_upi_qr(upi_id: str, name: str, amount_inr: float, note: str) -> bytes:
+    pa = quote(upi_id.strip(), safe="@._-")
+    pn = quote(name.strip(), safe="")
+    tn = quote(note.strip(), safe="")
     uri = (
-        f"upi://pay?pa={upi_id}&pn={name}&am={amount_inr:.2f}"
-        f"&cu=INR&tn={note}"
+        f"upi://pay?pa={pa}&pn={pn}&am={amount_inr:.2f}"
+        f"&cu=INR&tn={tn}"
     )
     return render_qr_png(uri)
 
