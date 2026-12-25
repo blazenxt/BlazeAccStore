@@ -14,23 +14,43 @@ from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, 
 router = Router()
 
 
-async def _notify_admins_deposit(bot: Bot, dep_id: int, user_id: int, method: str, amount: float, ref: str) -> None:
+async def _notify_admins_deposit(
+    bot: Bot,
+    dep_id: int,
+    user_id: int,
+    method: str,
+    amount: float,
+    ref: str,
+    auto_paid: bool = False,
+) -> None:
     admin_ids = await db.get_all_staff_ids()
 
     u = await db.get_user(user_id)
     uname = f"@{u['username']}" if u and u["username"] else str(user_id)
-    text = (
-        f"{pe('cash', '💳')} <b>NEW DEPOSIT REQUEST #{dep_id}</b>\n"
-        f"{DIVIDER}\n"
-        f"User    :  {esc(uname)} (<code>{user_id}</code>)\n"
-        f"Method  :  <b>{esc(method.upper())}</b>\n"
-        f"Amount  :  <b>₹{amount:.2f}</b>\n"
-        f"UTR/Ref :  <code>{esc(ref)}</code>"
-    )
-    markup = kb([[
-        btn("Approve", cb=f"adm:dep_ok:{dep_id}", style="success", icon=PACK_ICONS["check"]),
-        btn("Reject", cb=f"adm:dep_no:{dep_id}", style="danger", icon=PACK_ICONS["cross"]),
-    ]])
+    if auto_paid:
+        text = (
+            f"{pe('check', '✅')} <b>AUTO-PAID DEPOSIT #{dep_id}</b>\n"
+            f"{DIVIDER}\n"
+            f"User    :  {esc(uname)} (<code>{user_id}</code>)\n"
+            f"Method  :  <b>{esc(method.upper())}</b>\n"
+            f"Amount  :  <b>₹{amount:.2f}</b>\n"
+            f"UTR/Ref :  <code>{esc(ref)}</code>\n"
+            f"Status  :  <i>Credited automatically</i>"
+        )
+        markup = None
+    else:
+        text = (
+            f"{pe('cash', '💳')} <b>NEW DEPOSIT REQUEST #{dep_id}</b>\n"
+            f"{DIVIDER}\n"
+            f"User    :  {esc(uname)} (<code>{user_id}</code>)\n"
+            f"Method  :  <b>{esc(method.upper())}</b>\n"
+            f"Amount  :  <b>₹{amount:.2f}</b>\n"
+            f"UTR/Ref :  <code>{esc(ref)}</code>"
+        )
+        markup = kb([[
+            btn("Approve", cb=f"adm:dep_ok:{dep_id}", style="success", icon=PACK_ICONS["check"]),
+            btn("Reject", cb=f"adm:dep_no:{dep_id}", style="danger", icon=PACK_ICONS["cross"]),
+        ]])
     for aid in admin_ids:
         try:
             await bot.send_message(aid, text, reply_markup=markup, parse_mode="HTML")
@@ -572,7 +592,7 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                     amt = float(approved["amount_inr"])
                     await db.adjust_balance(uid, amt, "deposit", approved["method"], raw, add_deposited=amt)
                     curr = await db.get_user_currency(uid)
-                    await _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, raw)
+                    await _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, raw, auto_paid=True)
                     await safe_send(
                         message,
                         f"{card_head('check', '✅', f'DEPOSIT #{dep_id} CREDITED')}\n{DIVIDER}\n"
@@ -617,7 +637,7 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                     amt = float(approved["amount_inr"])
                     await db.adjust_balance(uid, amt, "deposit", approved["method"], raw, add_deposited=amt)
                     curr = await db.get_user_currency(uid)
-                    await _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, raw)
+                    await _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, raw, auto_paid=True)
                     await safe_send(
                         message,
                         f"{card_head('check', '✅', f'CRYPTO #{dep_id} CREDITED')}\n{DIVIDER}\n"
@@ -674,7 +694,7 @@ async def cb_dep_api_check(call: CallbackQuery, bot: Bot) -> None:
                 ref_s = esc(approved["utr_or_txid"])
                 await asyncio.gather(
                     safe_answer(call, f"Paid! {fx.fmt_money(amt, curr)} credited!", show_alert=True),
-                    _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, approved["utr_or_txid"]),
+                    _notify_admins_deposit(bot, dep_id, uid, f"{approved['method']} (AUTO-PAID)", amt, approved["utr_or_txid"], auto_paid=True),
                     safe_send(
                         call.message,
                         f"{card_head('check', '✅', f'DEPOSIT #{dep_id} CREDITED')}\n{DIVIDER}\n"
