@@ -46,11 +46,6 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
     )
     rows = [
         [btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
-    ]
-    webapp_url = s.get("webapp_url", "").strip()
-    if webapp_url.startswith("https://"):
-        rows[0].append(btn("Web App", web_app=webapp_url, style="primary", icon=PACK_ICONS["rocket"]))
-    rows.extend([
         [
             btn(f"Wallet · {bal_btn}", cb="wal:main", style="primary", icon=ICONS["wallet"]),
             btn(f"Orders ({orders_cnt})", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
@@ -64,7 +59,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
             btn("Helpdesk", url=f"https://t.me/{support_user}", style="primary", icon=ICONS["support"]),
         ],
         [btn("Store Rules", cb="policy", style="danger", icon=ICONS["terms"])],
-    ])
+    ]
     if is_adm:
         rows.append([btn("Control Center", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])])
 
@@ -299,47 +294,6 @@ async def cb_smm_home(call: CallbackQuery) -> None:
     )
     markup = kb([[btn("Back", cb="browse:start", style="success", icon=ICONS["back"])]])
     await edit_and_answer(call, text, markup)
-
-
-@router.message(Command("web"))
-@router.message(Command("webapp"))
-async def cmd_web(message: Message, bot: Bot) -> None:
-    uid = message.from_user.id
-    await db.ensure_user(uid, message.from_user.username, message.from_user.first_name)
-    if not await ensure_gate(bot, uid, message, edit=False):
-        return
-    wurl = (await db.get_setting("webapp_url", "")).strip()
-    if not wurl.startswith("https://"):
-        await safe_send(message, f"{pe('warning', '⚠️')} Web App URL is not configured yet.")
-        return
-    text = (
-        f"{card_head('rocket', '🚀', 'WEB STORE & MINI APP')}\n{DIVIDER}\n"
-        f"<blockquote>"
-        f"{spec('Mini App', 'Tap <b>Open Web Store</b> below for auto-login')}\n"
-        f"{spec('Browser', f'<code>{esc(wurl)}</code>')}"
-        f"</blockquote>"
-    )
-    markup = kb([
-        [btn("Open Web Store", web_app=wurl, style="success", icon=PACK_ICONS["rocket"])],
-        [btn("Open in Browser", url=wurl, style="primary", icon=PACK_ICONS["globe"])],
-        [btn("Main Menu", cb="menu:main", style="primary", icon=ICONS["back"])],
-    ])
-    await safe_send(message, text, markup)
-
-
-@router.callback_query(F.data.startswith("weblogin:"))
-async def cb_web_login_decision(call: CallbackQuery) -> None:
-    _, action, req_id = call.data.split(":", 2)
-    uid = call.from_user.id
-    status = "approved" if action == "ok" else "denied"
-    ok = await db.set_web_auth_status(req_id, uid, status)
-    if not ok:
-        await edit_and_answer(call, f"{pe('warning', '⚠️')} Login request expired or already used.", None, "Expired")
-        return
-    if status == "approved":
-        await edit_and_answer(call, f"{pe('check', '✅')} <b>Web Login Approved!</b>\nReturn to your browser — you are now signed in.", None, "Approved!")
-    else:
-        await edit_and_answer(call, f"{pe('cross', '❌')} <b>Web Login Denied.</b>", None, "Denied")
 
 
 @router.callback_query(F.data == "noop")
