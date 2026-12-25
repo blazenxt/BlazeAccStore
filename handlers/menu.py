@@ -24,7 +24,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
     bal = float(u["balance"]) if u else 0.0
 
     text = (
-        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b>\n"
+        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b> {pe('fire', '🔥')}\n"
         f"<i>{scaps(subtitle)}</i>\n"
         f"{DIVIDER}\n"
         f"Welcome,  <b>{first_name}</b>\n\n"
@@ -103,7 +103,7 @@ async def cb_profile(call: CallbackQuery) -> None:
 async def cb_policy(call: CallbackQuery) -> None:
     founder = await db.get_setting("founder_username", "Zucms")
     text = (
-        f"{pe('alert', '❗️')} <b>{mbold('TERMS OF SERVICE')}</b>\n"
+        f"{pe('warning', '⚠️')} <b>{mbold('TERMS OF SERVICE')}</b>\n"
         f"<i>{scaps('by using this bot you agree to all terms below')}</i>\n"
         f"{DIVIDER}\n\n"
         f"<b>{mbold('NO REFUNDS')}</b>\n"

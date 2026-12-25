@@ -349,7 +349,7 @@ async def cb_adm_fsub(call: CallbackQuery) -> None:
     enabled = await db.get_setting("fsub_enabled", "1") == "1"
     channels = await db.get_fsub_channels(only_enabled=False)
     lines = [
-        f"📢 <b>{mbold('FORCE-SUB CHANNELS')}</b>",
+        f"{pe('bell', '🔔')} <b>{mbold('FORCE-SUB CHANNELS')}</b>",
         f"Global Status: <b>{'ON' if enabled else 'OFF'}</b>",
         DIVIDER,
     ]

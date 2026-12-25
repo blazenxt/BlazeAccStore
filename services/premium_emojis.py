@@ -1,5 +1,5 @@
 # Auto-generated from Telegram Premium Emoji Packs:
-# FlagsEmoji2024, tgmacicons, Join_Fast_by_fStikBot, ApplicationEmoji
+# FlagsEmoji2024, tgmacicons, Join_Fast_by_fStikBot, ApplicationEmoji, SoLo_HaMiD
 
 FLAG_EMOJI_IDS = {
     "🇦🇫": "5291937511591925566",
@@ -229,8 +229,16 @@ PACK_ICONS = {
     "gift": "6069089247980165250",
     "trash": "5258130763148172425",
     "ban": "5275969776668134187",
-    "globe": "",
+    "globe": "4906943755644306322",
     "infinity": "5271934788037517525",
+    "bell": "4915820259044230152",
+    "pin": "4917985158784615388",
+    "new": "4918438965029110683",
+    "top": "4904832912362309275",
+    "signal": "5121007227779416740",
+    "exchange": "5134438483867206614",
+    "warning": "4915853119839011973",
+    "eye": "5122983123188974322",
     "phone": "5323379047315555501",
     "mail": "5258084656674250503",
     "rocket": "6084852357777071027",
@@ -240,9 +248,9 @@ PACK_ICONS = {
     "clock": "6068846225845653889",
     "calendar": "5258105663359294787",
     "chart": "5258391025281408576",
-    "sparkle": "6069163211611969217",
+    "sparkle": "5172834782823842584",
     "cash": "6089152783976502797",
-    "fire": "6069110765766317910",
+    "fire": "5116113383128564448",
 }
 
 def flag_icon_id(flag_char: str) -> str:

@@ -171,7 +171,7 @@ async def _render_country_list(msg: Message, user_id: int, page: int = 1) -> Non
         f"<i>{scaps('click country to view price and stock')}</i>\n"
         f"{DIVIDER}\n"
         f"{pe('money', '💰')} <b>Balance:</b>  <code>₹{bal:.2f}</code>\n"
-        f"{pe('box', '📦')} <b>Accounts:</b> <code>{total_accounts:,}</code>  |  {pe('globe', '🌍')} <b>Countries:</b> <code>{total_countries}</code>\n"
+        f"{pe('box', '📦')} <b>Accounts:</b> <code>{total_accounts:,}</code>  |  {pe('globe', '🌐')} <b>Countries:</b> <code>{total_countries}</code>\n"
         f"{pe('doc', '📄')} <b>Page:</b>     <code>{page} of {total_pages}</code>\n"
         f"{DIVIDER}"
     )
@@ -315,10 +315,10 @@ async def cb_browse_start_msg(message: Message) -> None:
     clear_user_state(message.from_user.id)
     store_name = await db.get_setting("store_name", "BLAZE")
     text = (
-        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b>\n"
+        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b> {pe('fire', '🔥')}\n"
         f"<i>{scaps('select a server')}</i>\n"
         f"{DIVIDER}\n"
-        f"Choose a server below to browse the available stock, check live prices and buy accounts instantly."
+        f"{pe('signal', '📶')} Choose a server below to browse the available stock, check live prices and buy accounts instantly."
     )
     await safe_send(message, text, _server_menu_markup())
 
@@ -328,10 +328,10 @@ async def cb_browse_tg(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
     store_name = await db.get_setting("store_name", "BLAZE")
     text = (
-        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b>\n"
+        f"{pe('telegram', '✈️')} <b>{mbold(store_name)}</b> {pe('fire', '🔥')}\n"
         f"<i>{scaps('select a server')}</i>\n"
         f"{DIVIDER}\n"
-        f"Choose a server below to browse the available stock, check live prices and buy accounts instantly."
+        f"{pe('signal', '📶')} Choose a server below to browse the available stock, check live prices and buy accounts instantly."
     )
     await safe_edit(call.message, text, _server_menu_markup())
     await call.answer()
