@@ -798,15 +798,24 @@ async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery]
     net_lbl = ", ".join(str(n.get("network", "")).upper() for n in nets if n.get("network")) or "BEP20"
 
     items = topups_res.get("items") or []
-    pend = wallet.get("pending_topup")
+    raw_pend = wallet.get("pending_topup")
+    pend = raw_pend if isinstance(raw_pend, dict) else None
     if not pend:
-        pend = next((it for it in items if str(it.get("status") or "").lower() not in ("paid", "expired", "rejected", "cancelled", "failed")), None)
+        pend = next(
+            (
+                it for it in items
+                if isinstance(it, dict)
+                and str(it.get("status") or "").lower() not in ("paid", "expired", "rejected", "cancelled", "failed")
+            ),
+            None,
+        )
+    pend_amt_line = f"\n{spec('Pending', f'<b>₹{int(raw_pend) / 100:.2f}</b>')}" if isinstance(raw_pend, int) and raw_pend > 0 else ""
 
     lines = [
         card_head("money", "💰", "SUPPLIER WALLET", "CHEAP-API"),
         DIVIDER,
         "<blockquote>",
-        spec("Balance", f"<b>{esc(bal_disp)}</b>"),
+        spec("Balance", f"<b>{esc(bal_disp)}</b>") + pend_amt_line,
         spec("Limits", f"<code>₹{min_inr:g} – ₹{max_inr:,g}</code>"),
         spec("UPI Auto", f"{'Enabled (' + esc(upi_auto.get('vpa') or 'FamPay') + ')' if upi_auto.get('enabled') else 'Off'}"),
         spec("Crypto", f"{'Enabled (' + esc(net_lbl) + ')' if crypto_m.get('enabled') else 'Off'}"),
@@ -827,8 +836,8 @@ async def _render_supplier_wallet(target: Message, call: Optional[CallbackQuery]
         btn("UPI Auto-Pay (FamPay)", cb="adm:st_new:fampay", style="success", icon=ICONS["upi"]),
         btn("Crypto USDT", cb="adm:st_new:crypto", style="primary", icon=PACK_ICONS["coin"]),
     ]]
-    if pend and (pend.get("topup_id") or pend.get("id")):
-        ptid = pend.get("topup_id") or pend.get("id")
+    ptid = (pend.get("topup_id") or pend.get("id")) if isinstance(pend, dict) else None
+    if ptid:
         rows.append([btn(f"Check Pending #{ptid}", cb=f"adm:st_view:{ptid}", style="primary", icon=PACK_ICONS["bolt"])])
     rows.append([
         btn("Refresh", cb="adm:suptop", style="primary", icon=PACK_ICONS["refresh"]),
