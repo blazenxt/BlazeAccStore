@@ -9,7 +9,7 @@ from handlers.state import clear_user_state, set_user_state
 from services import ekosms, fx
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mask_phone, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -418,10 +418,11 @@ async def _poll_otp_sms(
                 return
 
             if st == "STATUS_CANCEL" and row["status"] == "pending":
+                masked_dd = f"Phone: {mask_phone(phone)}\nService: {svc_name}\nStatus: Cancelled (Refunded)"
                 await conn.execute("UPDATE otp_orders SET status = 'cancelled' WHERE id = ?", (otp_oid,))
                 await conn.execute(
-                    "UPDATE orders SET status = 'refunded' WHERE user_id = ? AND item_ref = ?",
-                    (user_id, f"eko:{activation_id}"),
+                    "UPDATE orders SET status = 'refunded', delivery_data = ? WHERE user_id = ? AND item_ref = ?",
+                    (masked_dd, user_id, f"eko:{activation_id}"),
                 )
                 await conn.commit()
                 await db.adjust_balance(user_id, price, "refund", "otp_cancelled", activation_id, add_spent=-price)
@@ -448,10 +449,11 @@ async def _poll_otp_sms(
                     return
             except Exception:
                 pass
+            masked_dd = f"Phone: {mask_phone(phone)}\nService: {svc_name}\nStatus: Expired (Refunded)"
             await conn.execute("UPDATE otp_orders SET status = 'expired' WHERE id = ?", (otp_oid,))
             await conn.execute(
-                "UPDATE orders SET status = 'refunded' WHERE user_id = ? AND item_ref = ?",
-                (user_id, f"eko:{activation_id}"),
+                "UPDATE orders SET status = 'refunded', delivery_data = ? WHERE user_id = ? AND item_ref = ?",
+                (masked_dd, user_id, f"eko:{activation_id}"),
             )
             await conn.commit()
             await db.adjust_balance(user_id, price, "refund", "otp_expired", activation_id, add_spent=-price)
@@ -461,7 +463,7 @@ async def _poll_otp_sms(
                     message_id=message_id,
                     text=(
                         f"{pe('clock', '⏱')} <b>Number Expired</b>\n\n"
-                        f"No SMS arrived in 15 minutes for <code>{esc(phone)}</code>.\n"
+                        f"No SMS arrived in 15 minutes for <code>{esc(mask_phone(phone))}</code>.\n"
                         f"<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet."
                     ),
                     parse_mode="HTML",
@@ -687,10 +689,11 @@ async def cb_otp_cancel(call: CallbackQuery) -> None:
             await safe_answer(call, "Wait a few seconds before cancelling.", show_alert=True)
             return
 
+    masked_dd = f"Phone: {mask_phone(row['phone'])}\nService: {row['service_name']}\nStatus: Cancelled (Refunded)"
     await conn.execute("UPDATE otp_orders SET status = 'cancelled' WHERE id = ?", (otp_oid,))
     await conn.execute(
-        "UPDATE orders SET status = 'refunded' WHERE user_id = ? AND item_ref = ?",
-        (uid, f"eko:{row['activation_id']}"),
+        "UPDATE orders SET status = 'refunded', delivery_data = ? WHERE user_id = ? AND item_ref = ?",
+        (masked_dd, uid, f"eko:{row['activation_id']}"),
     )
     await conn.commit()
     price = float(row["price_inr"])

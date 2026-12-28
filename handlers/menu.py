@@ -10,7 +10,7 @@ from handlers.onboarding import ensure_gate
 from handlers.state import clear_user_state
 from services import cheap_api, fx
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, scaps, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mask_refunded_credentials, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, scaps, spec
 
 router = Router()
 
@@ -148,17 +148,36 @@ async def cb_policy(call: CallbackQuery) -> None:
     await edit_and_answer(call, text, markup)
 
 
+_REFUNDED_STATUSES = ("refunded", "cancelled", "expired")
+_REFUNDED_SQL_LIST = "('refunded', 'cancelled', 'expired')"
+
+
+def _is_refunded_status(status: str | None) -> bool:
+    return (status or "").strip().lower() in _REFUNDED_STATUSES
+
+
 @router.callback_query(F.data.startswith("ord:list:"))
 async def cb_orders_list(call: CallbackQuery) -> None:
     uid = call.from_user.id
     parts = call.data.split(":")
+    raw_tab = parts[2] if len(parts) > 2 else "ok"
+    tab = "ref" if raw_tab == "ref" else "ok"
     page = max(1, int(parts[3])) if len(parts) > 3 and parts[3].isdigit() else 1
     per_page = 6
     conn = await db.get_db()
-    cur = await conn.execute("SELECT COUNT(*) AS cnt FROM orders WHERE user_id = ?", (uid,))
-    total = int((await cur.fetchone())["cnt"])
 
-    if total == 0:
+    cur_ok = await conn.execute(
+        f"SELECT COUNT(*) AS cnt FROM orders WHERE user_id = ? AND LOWER(COALESCE(status, 'completed')) NOT IN {_REFUNDED_SQL_LIST}",
+        (uid,),
+    )
+    cur_ref = await conn.execute(
+        f"SELECT COUNT(*) AS cnt FROM orders WHERE user_id = ? AND LOWER(COALESCE(status, 'completed')) IN {_REFUNDED_SQL_LIST}",
+        (uid,),
+    )
+    ok_cnt = int((await cur_ok.fetchone())["cnt"])
+    ref_cnt = int((await cur_ref.fetchone())["cnt"])
+
+    if ok_cnt == 0 and ref_cnt == 0:
         text = (
             f"{card_head('box', '📦', 'ORDER VAULT')}\n"
             f"{DIVIDER}\n"
@@ -171,36 +190,80 @@ async def cb_orders_list(call: CallbackQuery) -> None:
         await edit_and_answer(call, text, markup)
         return
 
-    total_pages = max(1, (total + per_page - 1) // per_page)
+    # Auto-land on Refunded tab only on initial entry ("0") if user has zero successful orders
+    if raw_tab == "0" and ok_cnt == 0 and ref_cnt > 0:
+        tab = "ref"
+
+    tab_total = ref_cnt if tab == "ref" else ok_cnt
+    section_label = "REFUNDED" if tab == "ref" else "SUCCESS"
+    total_pages = max(1, (tab_total + per_page - 1) // per_page)
     page = min(page, total_pages)
     offset = (page - 1) * per_page
+
+    where_status = (
+        f"LOWER(COALESCE(status, 'completed')) IN {_REFUNDED_SQL_LIST}"
+        if tab == "ref"
+        else f"LOWER(COALESCE(status, 'completed')) NOT IN {_REFUNDED_SQL_LIST}"
+    )
     cur = await conn.execute(
-        "SELECT * FROM orders WHERE user_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+        f"SELECT * FROM orders WHERE user_id = ? AND {where_status} ORDER BY id DESC LIMIT ? OFFSET ?",
         (uid, per_page, offset),
     )
     orders, curr = await asyncio.gather(cur.fetchall(), db.get_user_currency(uid))
 
+    tab_row = [
+        btn(
+            f"Success ({ok_cnt})",
+            cb="ord:list:ok:1",
+            style="success" if tab == "ok" else "primary",
+            icon=PACK_ICONS["check"],
+        ),
+        btn(
+            f"Refunded ({ref_cnt})",
+            cb="ord:list:ref:1",
+            style="danger" if tab == "ref" else "primary",
+            icon=PACK_ICONS["refresh"],
+        ),
+    ]
+
     lines = [
-        card_head("box", "📦", "ORDER VAULT", f"{total} total · Pg {page}/{total_pages}"),
+        card_head("box", "📦", "ORDER VAULT", f"{section_label} · {tab_total} · Pg {page}/{total_pages}"),
         DIVIDER,
     ]
-    rows = []
-    for o in orders:
-        dt = datetime.fromtimestamp(int(o["created_at"]), tz=timezone.utc).strftime("%d %b %H:%M")
-        p_disp = fx.fmt_money(float(o["price_inr"]), curr, compact=True)
-        label = f"#{o['id']}  •  {o['country_code'] or o['category']}  •  {p_disp}"
-        rows.append([btn(label, cb=f"ord:view:{o['id']}:{page}", style="primary", icon=PACK_ICONS["doc"])])
-        lines.append(f"▸ <code>#{o['id']}</code>  {esc(o['country_name'] or o['category'])}  •  <b>{p_disp}</b>  <i>({dt})</i>")
+    rows = [tab_row]
+    if not orders:
+        empty_note = (
+            "No refunded or cancelled orders yet."
+            if tab == "ref"
+            else "No successful orders yet. Tap Refunded above to view refunded orders."
+        )
+        lines.append(f"<blockquote>{empty_note}</blockquote>")
+    else:
+        for o in orders:
+            dt = datetime.fromtimestamp(int(o["created_at"]), tz=timezone.utc).strftime("%d %b %H:%M")
+            p_disp = fx.fmt_money(float(o["price_inr"]), curr, compact=True)
+            label = f"#{o['id']}  •  {o['country_code'] or o['category']}  •  {p_disp}"
+            rows.append([
+                btn(
+                    label,
+                    cb=f"ord:view:{o['id']}:{page}:{tab}",
+                    style="danger" if tab == "ref" else "primary",
+                    icon=PACK_ICONS["refresh"] if tab == "ref" else PACK_ICONS["doc"],
+                )
+            ])
+            st_tag = " · Refunded" if tab == "ref" else ""
+            lines.append(f"▸ <code>#{o['id']}</code>  {esc(o['country_name'] or o['category'])}  •  <b>{p_disp}</b>  <i>({dt}{st_tag})</i>")
 
-    nav = []
-    if page > 1:
-        nav.append(btn("‹ Prev", cb=f"ord:list:0:{page-1}", style="danger"))
-    nav.append(btn(f"{page} / {total_pages}", cb="noop", style="danger"))
-    if page < total_pages:
-        nav.append(btn("Next ›", cb=f"ord:list:0:{page+1}", style="danger"))
-    rows.append(nav)
+        if total_pages > 1:
+            nav = []
+            if page > 1:
+                nav.append(btn("‹ Prev", cb=f"ord:list:{tab}:{page-1}", style="danger"))
+            nav.append(btn(f"{page} / {total_pages}", cb="noop", style="danger"))
+            if page < total_pages:
+                nav.append(btn("Next ›", cb=f"ord:list:{tab}:{page+1}", style="danger"))
+            rows.append(nav)
+
     rows.append([btn("Home", cb="menu:main", style="success", icon=ICONS["back"])])
-
     await edit_and_answer(call, "\n".join(lines), kb(rows))
 
 
@@ -209,19 +272,42 @@ async def cb_order_view(call: CallbackQuery) -> None:
     uid = call.from_user.id
     parts = call.data.split(":")
     oid = int(parts[2])
-    page = int(parts[3]) if len(parts) > 3 else 1
+    page = int(parts[3]) if len(parts) > 3 and parts[3].isdigit() else 1
     conn = await db.get_db()
     cur = await conn.execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (oid, uid))
     o, curr = await asyncio.gather(cur.fetchone(), db.get_user_currency(uid))
     if not o:
         await call.answer("Order not found.", show_alert=True)
         return
-    meta, delivery_data, _ = await cheap_api.ensure_order_credentials(conn, o)
+
+    is_refunded = _is_refunded_status(o["status"])
+    tab = parts[4] if len(parts) > 4 and parts[4] in ("ok", "ref") else ("ref" if is_refunded else "ok")
     dt = datetime.fromtimestamp(int(o["created_at"]), tz=timezone.utc).strftime("%d %b %Y · %H:%M UTC")
     ord_title = f"ORDER #{o['id']}"
     paid_s = f"<b>{fx.fmt_money(float(o['price_inr']), curr)}</b>"
+
+    if is_refunded:
+        masked_details = mask_refunded_credentials(o["delivery_data"] or "")
+        text = (
+            f"{card_head('doc', '📝', ord_title, 'REFUNDED')}\n"
+            f"{DIVIDER}\n"
+            f"<blockquote>"
+            f"{spec('Tier', esc(o['category']))}\n"
+            f"{spec('Region', esc(o['country_name'] or o['country_code'] or '—'))}\n"
+            f"{spec('Refunded', paid_s)}\n"
+            f"{spec('Date', dt)}"
+            f"</blockquote>\n"
+            f"<b>Details (Masked):</b>\n"
+            f"<code>{esc(masked_details)}</code>\n\n"
+            f"<i>{pe('refresh', '↩️')} Amount returned to your wallet — number &amp; credentials are masked.</i>"
+        )
+        rows = [[btn("Back to Refunded", cb=f"ord:list:{tab}:{page}", style="success", icon=ICONS["back"])]]
+        await edit_and_answer(call, text, kb(rows))
+        return
+
+    meta, delivery_data, _ = await cheap_api.ensure_order_credentials(conn, o)
     text = (
-        f"{card_head('doc', '📝', ord_title, o['status'].upper())}\n"
+        f"{card_head('doc', '📝', ord_title, (o['status'] or 'completed').upper())}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Tier', esc(o['category']))}\n"
@@ -238,7 +324,7 @@ async def cb_order_view(call: CallbackQuery) -> None:
             btn("Fetch OTP", cb=f"ord:otp:{o['id']}", style="success", icon=PACK_ICONS["bolt"]),
             btn("Session File", cb=f"ord:sess:{o['id']}", style="primary", icon=PACK_ICONS["folder"]),
         ])
-    rows.append([btn("Orders", cb=f"ord:list:0:{page}", style="success", icon=ICONS["back"])])
+    rows.append([btn("Orders", cb=f"ord:list:{tab}:{page}", style="success", icon=ICONS["back"])])
     await edit_and_answer(call, text, kb(rows))
 
 

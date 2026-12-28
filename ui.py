@@ -93,6 +93,42 @@ def esc(text: str) -> str:
     return html.escape(str(text or ""), quote=False)
 
 
+def mask_phone(phone: str) -> str:
+    """Mask middle digits of a phone number while keeping country prefix & last 2 digits."""
+    clean = re.sub(r"[\s\-()]+", "", str(phone or "").strip())
+    if not clean:
+        return "—"
+    if len(clean) >= 9:
+        keep_front = 5 if clean.startswith("+") else 4
+        return f"{clean[:keep_front]}{'*' * max(4, len(clean) - keep_front - 2)}{clean[-2:]}"
+    if len(clean) >= 6:
+        return f"{clean[:2]}{'*' * (len(clean) - 4)}{clean[-2:]}"
+    return "*" * len(clean)
+
+
+def mask_refunded_credentials(text: str) -> str:
+    """Mask phone numbers and redact sensitive secrets in refunded order details."""
+    if not text:
+        return "N/A"
+    out_lines: list[str] = []
+    for line in str(text).splitlines():
+        m_phone = re.match(r"^(\s*(?:phone|number|tel)\s*:\s*)(.+)$", line, flags=re.IGNORECASE)
+        if m_phone:
+            out_lines.append(f"{m_phone.group(1)}{mask_phone(m_phone.group(2))}")
+            continue
+        m_sec = re.match(r"^(\s*(?:2fa\s*password|password|stringsession|session)\s*:\s*)(.+)$", line, flags=re.IGNORECASE)
+        if m_sec:
+            out_lines.append(f"{m_sec.group(1)}[Redacted]")
+            continue
+        masked_line = re.sub(
+            r"\+\d[\d\s\-]{6,15}\d|\b\d{9,15}\b",
+            lambda m: mask_phone(m.group(0)),
+            line,
+        )
+        out_lines.append(masked_line)
+    return "\n".join(out_lines)
+
+
 def spec(label: str, value: str) -> str:
     return f"▸ <b>{label}</b>  ›  {value}"
 
