@@ -162,6 +162,23 @@ async def init_db() -> None:
             expires_at INTEGER NOT NULL,
             created_at INTEGER NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS otp_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            service_code TEXT NOT NULL,
+            service_name TEXT NOT NULL,
+            activation_id TEXT NOT NULL,
+            country_id TEXT NOT NULL,
+            country_name TEXT NOT NULL,
+            provider_id TEXT NOT NULL DEFAULT 'auto',
+            phone TEXT NOT NULL,
+            price_inr REAL NOT NULL,
+            code TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'pending',
+            expires_at INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        );
         """
     )
 

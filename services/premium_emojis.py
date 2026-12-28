@@ -255,3 +255,33 @@ PACK_ICONS = {
 
 def flag_icon_id(flag_char: str) -> str:
     return FLAG_EMOJI_IDS.get(flag_char, "")
+
+
+# Custom emoji IDs directly from https://t.me/addemoji/ApplicationEmoji
+APP_ICONS = {
+    "wa": "5334998226636390258",   # WhatsApp
+    "tg": "5330237710655306682",   # Telegram
+    "go": "5359758030198031389",   # Google
+    "am": "5346056560537779652",   # Amazon
+    "fb": "5323261730283863478",   # Facebook
+    "ig": "5319160079465857105",   # Instagram
+    "dr": "5359726582447487916",   # OpenAI / ChatGPT
+    "snbo": "5325612636467903082", # Discord (EkoSMS code)
+    "ds": "5325612636467903082",   # Discord
+    "rzws": "5370857634440170316", # Microsoft (EkoSMS code)
+    "mm": "5370857634440170316",   # Microsoft
+    "xt": "5373261557700509032",   # Flipkart / Shopping
+    "fu": "5330248916224983855",   # Snapchat
+    "lf": "5327982530702359565",   # TikTok
+    "tw": "5330337435500951363",   # X / Twitter
+    "wx": "5334955749409834455",   # Apple
+    "nf": "5318911503938634641",   # Netflix
+    "tn": "5346024520081751155",   # LinkedIn
+    "ts": "5364111181415996352",   # PayPal
+    "mt": "5373144051690258848",   # Steam
+}
+
+
+def app_icon_id(service_code: str) -> str:
+    return APP_ICONS.get((service_code or "").strip().lower(), "")
+

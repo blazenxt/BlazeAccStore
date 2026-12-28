@@ -8,10 +8,10 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, get_prefs, has_prefs, set_user_state
-from services import cheap_api, fx, tg_sessions
+from services import cheap_api, ekosms, fx, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
-from services.premium_emojis import PACK_ICONS, flag_icon_id
+from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
@@ -399,42 +399,87 @@ async def _render_country_items(
 
 def _server_menu_markup():
     return kb([
-        [btn("Tier 1  •  Budget Drops", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
-        [btn("Tier 2  •  Verified Quality", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
-        [btn("Tier 3  •  In-House Vault", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
-        [btn("Home", cb="menu:main", style="success", icon=ICONS["back"])],
+        [btn("Tier 1  •  Budget Drops (Sessions)", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
+        [btn("Tier 2  •  Verified Quality (Sessions)", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
+        [btn("Tier 3  •  In-House Vault (Sessions)", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
+        [btn("Telegram OTP Numbers  •  Cheap", cb="otp:svc:tg:1:p", style="success", icon=app_icon_id("tg") or PACK_ICONS["phone"])],
+        [
+            btn("Catalog", cb="browse:start", style="primary", icon=ICONS["back"]),
+            btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
+        ],
     ])
+
+
+def _catalog_hub_markup():
+    rows = []
+    ordered_apps = [
+        ("tg", "Telegram", "✈️"),
+        ("wa", "WhatsApp", "💬"),
+        ("go", "Google / Gmail", "🔍"),
+        ("am", "Amazon", "📦"),
+        ("fb", "Facebook", "📘"),
+        ("ig", "Instagram", "📸"),
+        ("dr", "OpenAI / ChatGPT", "🤖"),
+        ("snbo", "Discord", "🎮"),
+        ("rzws", "Microsoft", "🪟"),
+        ("xt", "Flipkart", "🛍"),
+    ]
+    for i in range(0, len(ordered_apps), 2):
+        row = []
+        for code, name, em in ordered_apps[i:i + 2]:
+            eid = app_icon_id(code)
+            lbl = name if eid else f"{em} {name}"
+            cb = "browse:tg" if code == "tg" else f"otp:svc:{code}:1:p"
+            row.append(btn(lbl, cb=cb, style="primary", icon=eid or PACK_ICONS["phone"]))
+        rows.append(row)
+    rows.append([
+        btn("Search 4,700+ Apps", cb="otp:ss", style="success", icon=ICONS["search"]),
+        btn("All Services", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
+    ])
+    rows.append([btn("Home", cb="menu:main", style="danger", icon=ICONS["back"])])
+    return kb(rows)
+
+
+def _catalog_hub_text(store_name: str) -> str:
+    return (
+        f"{card_head('fire', '🔥', store_name, 'CATALOG')}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>"
+        f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; OTPs\n"
+        f"{pe('phone', '📱')} <b>OTP Numbers</b>  ›  WhatsApp, Google, Amazon &amp; 4,700+ Apps\n"
+        f"{pe('coin', '🪙')} <b>Pricing</b>  ›  Auto-sorted Lowest Price First"
+        f"</blockquote>\n"
+        f"{pe('bolt', '⚡️')} Select an app below or tap <b>Search</b>:"
+    )
 
 
 async def cb_browse_start_msg(message: Message) -> None:
     clear_user_state(message.from_user.id)
     store_name = await db.get_setting("store_name", "BLAZE")
-    text = (
-        f"{card_head('fire', '🔥', store_name, 'SELECT TIER')}\n"
-        f"{DIVIDER}\n"
-        f"<blockquote>"
-        f"{pe('bolt', '⚡️')} <b>Tier 1 · Budget</b> — High-volume cheap drops\n"
-        f"{pe('diamond', '💎')} <b>Tier 2 · Verified</b> — Higher trust + 24h freeze shield\n"
-        f"{pe('box', '📦')} <b>Tier 3 · Vault</b> — Hand-checked in-house stock"
-        f"</blockquote>\n"
-        f"{pe('signal', '📶')} Pick a tier to browse live inventory:"
-    )
-    await safe_send(message, text, _server_menu_markup())
+    await safe_send(message, _catalog_hub_text(store_name), _catalog_hub_markup())
 
 
-@router.callback_query(F.data.in_(("browse:start", "browse:tg")))
+@router.callback_query(F.data == "browse:start")
+async def cb_browse_start(call: CallbackQuery) -> None:
+    clear_user_state(call.from_user.id)
+    store_name = await db.get_setting("store_name", "BLAZE")
+    await edit_and_answer(call, _catalog_hub_text(store_name), _catalog_hub_markup())
+
+
+@router.callback_query(F.data == "browse:tg")
 async def cb_browse_tg(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
     store_name = await db.get_setting("store_name", "BLAZE")
     text = (
-        f"{card_head('fire', '🔥', store_name, 'SELECT TIER')}\n"
+        f"{card_head('telegram', '✈️', store_name, 'TELEGRAM HUB')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{pe('bolt', '⚡️')} <b>Tier 1 · Budget</b> — High-volume cheap drops\n"
+        f"{pe('bolt', '⚡️')} <b>Tier 1 · Budget</b> — High-volume cheap sessions\n"
         f"{pe('diamond', '💎')} <b>Tier 2 · Verified</b> — Higher trust + 24h freeze shield\n"
-        f"{pe('box', '📦')} <b>Tier 3 · Vault</b> — Hand-checked in-house stock"
+        f"{pe('box', '📦')} <b>Tier 3 · Vault</b> — Hand-checked in-house stock\n"
+        f"{pe('phone', '📱')} <b>Telegram OTP</b> — Cheap virtual OTP numbers"
         f"</blockquote>\n"
-        f"{pe('signal', '📶')} Pick a tier to browse live inventory:"
+        f"{pe('signal', '📶')} Pick a Telegram option below:"
     )
     await edit_and_answer(call, text, _server_menu_markup())
 

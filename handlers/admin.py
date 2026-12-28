@@ -7,7 +7,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, set_user_state
-from services import cheap_api, fx, payments, tg_sessions
+from services import cheap_api, ekosms, fx, payments, tg_sessions
 from services.countries import country_info, detect_country_by_phone
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_use_icons, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, set_use_icons, spec
@@ -19,6 +19,9 @@ CONFIG_KEYS = [
     ("cheap_api_base", "API Base URL", "globe"),
     ("cheap_markup_pct", "Price Markup %", "chart"),
     ("cheap_markup_inr", "Flat Markup (₹)", "money"),
+    ("ekosms_api_key", "EkoSMS API Key", "lock"),
+    ("ekosms_markup_pct", "EkoSMS Markup %", "chart"),
+    ("ekosms_markup_inr", "EkoSMS Flat (₹)", "money"),
     ("upi_id", "UPI ID", "bolt"),
     ("upi_name", "UPI Merchant Name", "user"),
     ("upi_min", "UPI Min (INR)", "plus"),
@@ -51,13 +54,21 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         except Exception:
             return "—"
 
+    async def _eko_wallet_str() -> str:
+        try:
+            b = await ekosms.get_balance()
+            return f"₹{b:.2f}"
+        except Exception:
+            return "Not set"
+
     viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
-    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff, direct_pay_s, binance_s, maint_s = await asyncio.gather(
+    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, eko_bal, api_pool, viewer_is_owner, staff, direct_pay_s, binance_s, maint_s = await asyncio.gather(
         _cnt("SELECT COUNT(*) c FROM users"),
         _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review' AND method NOT IN ('upi_api', 'crypto_api')"),
         _cnt("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'"),
         _cnt("SELECT COUNT(*) c FROM orders"),
         _wallet_str(),
+        _eko_wallet_str(),
         tg_sessions.get_api_pool(),
         db.is_owner(viewer_uid),
         db.list_staff(),
@@ -86,6 +97,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         f"{spec('Pending Deposits', f'<b>{d_cnt}</b>')}\n"
         f"{spec('Team', f'<b>{o_staff} Owners · {a_staff} Admins</b>')}\n"
         f"{spec('Supplier Wallet', f'<b>{esc(sup_bal)}</b>')}\n"
+        f"{spec('EkoSMS Wallet', f'<b>{esc(eko_bal)}</b>')}\n"
         f"{spec('Payment Route', pay_route_lbl)}\n"
         f"{spec('Binance Pay', binance_lbl)}\n"
         f"{spec('Maintenance', maint_lbl)}\n"
@@ -109,7 +121,8 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
         ])
         rows.append([
-            btn(f"Top-Up Supplier  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+            btn(f"Top-Up TG API  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+            btn(f"Top-Up EkoSMS  •  {eko_bal}", url="https://ekosms.com/recharge", style="primary", icon=PACK_ICONS["phone"]),
         ])
         rows.append([
             btn(f"Direct API Pay: {'ON' if direct_pay else 'OFF'}", cb="adm:togdirectpay", style="success" if direct_pay else "danger", icon=PACK_ICONS["bolt"]),
@@ -1514,6 +1527,7 @@ async def handle_admin_text(message: Message, bot: Bot, state: dict) -> bool:
             except ValueError:
                 pass
         cheap_api.clear_cache()
+        ekosms.clear_cache()
         await safe_send(message, f"{pe('check', '✅')} Updated <code>{esc(key)}</code>.", kb([[btn("API & Settings", cb="adm:cfg", style="primary", icon=ICONS["add_funds"])]]))
         return True
 

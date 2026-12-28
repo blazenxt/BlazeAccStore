@@ -30,7 +30,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
     bal = float(u["balance"]) if u else 0.0
     bal_disp = fx.fmt_money(bal, curr)
     bal_btn = fx.fmt_money(bal, curr, compact=True)
-    hub_tag = "TG ACC HUB · USD" if curr == "USD" else "TG ACC HUB"
+    hub_tag = "DIGITAL STORE · USD" if curr == "USD" else "DIGITAL STORE"
 
     text = (
         f"{card_head('fire', '🔥', store_name, hub_tag)}\n"
@@ -42,7 +42,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
         f"{spec('Orders', f'<b>{orders_cnt}</b>')}"
         f"</blockquote>\n"
         f"{DIVIDER}\n"
-        f"{pe('bolt', '⚡️')} <i>Instant TG delivery  ·  Live OTP  ·  24/7 Support</i>"
+        f"{pe('bolt', '⚡️')} <i>Instant TG Accounts  ·  Cheap Live OTPs  ·  24/7 Support</i>"
     )
     rows = [
         [btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],

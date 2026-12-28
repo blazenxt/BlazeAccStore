@@ -8,9 +8,9 @@ from aiogram.types import BotCommand, CallbackQuery, Message, TelegramObject
 
 import config
 import db
-from handlers import admin, browse_tg, menu, onboarding, wallet
+from handlers import admin, browse_otp, browse_tg, menu, onboarding, wallet
 from handlers.state import clear_user_state, get_user_state
-from services import cheap_api, fx
+from services import cheap_api, ekosms, fx
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, kb, pe, safe_answer, safe_send, set_bot_username, set_use_icons
 
@@ -82,6 +82,8 @@ async def on_text_message(message: Message, bot: Bot) -> None:
         return
     if await browse_tg.handle_tg_text(message, bot, st):
         return
+    if await browse_otp.handle_otp_text(message, st):
+        return
 
 
 async def main() -> None:
@@ -104,6 +106,7 @@ async def main() -> None:
     dp.include_router(menu.router)
     dp.include_router(wallet.router)
     dp.include_router(browse_tg.router)
+    dp.include_router(browse_otp.router)
     dp.include_router(admin.router)
     dp.include_router(text_router)
 
@@ -143,6 +146,7 @@ async def main() -> None:
         fx_task.cancel()
         await asyncio.gather(
             cheap_api.close_client(),
+            ekosms.close_client(),
             db.close_db(),
             bot.session.close(),
             return_exceptions=True,
