@@ -50,7 +50,7 @@ class MaintenanceMiddleware(BaseMiddleware):
             return None
 
         if isinstance(event, Message) and event.chat.type == "private":
-            store_name = s.get("store_name", "BLAZE")
+            store_name = s.get("store_name", "SGXCODEX Acc Store")
             support = s.get("support_username", "Zucms").lstrip("@")
             text = (
                 f"{card_head('gear', '🛠', 'MAINTENANCE MODE', store_name)}\n"
@@ -139,7 +139,7 @@ async def main() -> None:
     asyncio.create_task(_prewarm_cache())
     fx_task = asyncio.create_task(fx.start_fx_loop())
 
-    logger.info("Starting BLAZE Store Bot...")
+    logger.info("Starting SGXCODEX Acc Store Bot...")
     try:
         await dp.start_polling(bot, polling_timeout=30, allowed_updates=dp.resolve_used_update_types())
     finally:

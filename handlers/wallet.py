@@ -62,13 +62,17 @@ async def _notify_admins_deposit(
 async def cb_wallet_main(call: CallbackQuery) -> None:
     uid = call.from_user.id
     clear_user_state(uid)
-    u, curr = await asyncio.gather(db.get_user(uid), db.get_user_currency(uid))
+    u, curr, store_name = await asyncio.gather(
+        db.get_user(uid),
+        db.get_user_currency(uid),
+        db.get_setting("store_name", "SGXCODEX Acc Store"),
+    )
     bal = float(u["balance"])
     dep = float(u["deposited"])
     spent = float(u["spent"])
     fx_line = f"\n{spec('Live Rate', f'<code>1 USD = ₹{fx.get_usd_rate():.2f}</code>')}" if curr == "USD" else ""
     text = (
-        f"{card_head('money', '💰', 'BLAZE WALLET', curr)}\n"
+        f"{card_head('money', '💰', f'{store_name} · WALLET', curr)}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Available', f'<b>{fx.fmt_money(bal, curr)}</b>')}\n"

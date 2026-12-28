@@ -62,7 +62,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
             return "Not set"
 
     viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
-    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, eko_bal, api_pool, viewer_is_owner, staff, direct_pay_s, binance_s, maint_s = await asyncio.gather(
+    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, eko_bal, api_pool, viewer_is_owner, staff, direct_pay_s, binance_s, maint_s, store_name = await asyncio.gather(
         _cnt("SELECT COUNT(*) c FROM users"),
         _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review' AND method NOT IN ('upi_api', 'crypto_api')"),
         _cnt("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'"),
@@ -75,6 +75,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         db.get_setting("direct_api_payments", "0"),
         db.get_setting("binance_enabled", "1"),
         db.get_setting("maintenance_mode", "0"),
+        db.get_setting("store_name", "SGXCODEX Acc Store"),
     )
     direct_pay = direct_pay_s == "1"
     binance_on = (binance_s == "1") and (not direct_pay)
@@ -88,7 +89,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
     maint_lbl = f"{pe('warning', '🛠')} <b>ON (Users Blocked)</b>" if maint_on else f"{pe('check', '✅')} <b>OFF (Live)</b>"
 
     text = (
-        f"{card_head('gear', '⚙️', 'BLAZE CONTROL CENTER', role_tag)}\n"
+        f"{card_head('gear', '⚙️', f'{store_name} · CONTROL CENTER', role_tag)}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Users', f'<b>{u_cnt}</b>')}\n"

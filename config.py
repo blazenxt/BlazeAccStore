@@ -10,7 +10,7 @@ OWNER_IDS: tuple[int, ...] = tuple(dict.fromkeys([OWNER_ID, *_extra_owners]))
 DB_PATH = os.getenv("DB_PATH", "data/store.db")
 
 DEFAULT_SETTINGS = {
-    "store_name": os.getenv("STORE_NAME", "BLAZE"),
+    "store_name": os.getenv("STORE_NAME", "SGXCODEX Acc Store"),
     "store_subtitle": os.getenv("STORE_SUBTITLE", "PREMIUM TELEGRAM ACCOUNT STORE"),
     "support_username": os.getenv("SUPPORT_USERNAME", "Zucms"),
     "founder_username": os.getenv("FOUNDER_USERNAME", "Zucms"),
@@ -28,7 +28,7 @@ DEFAULT_SETTINGS = {
     "ekosms_markup_pct": "25",
     "ekosms_markup_inr": "0",
     "upi_id": os.getenv("UPI_ID", ""),
-    "upi_name": os.getenv("UPI_NAME", "Blaze Store"),
+    "upi_name": os.getenv("UPI_NAME", "SGXCODEX Acc Store"),
     "upi_min": "30",
     "upi_max": "299",
     "crypto_min": "10",
@@ -50,19 +50,19 @@ DEFAULT_SETTINGS = {
 DEFAULT_FSUB_CHANNELS = [
     {
         "chat_id": -1005912896285,
-        "title": "Blaze Store",
+        "title": "SGXCODEX Store",
         "invite_link": "https://t.me/+U3m7OgzFHxszNGRh",
         "sort_order": 1,
     },
     {
         "chat_id": -1005747295420,
-        "title": "Blaze Chat",
+        "title": "SGXCODEX Chat",
         "invite_link": "https://t.me/+eLqhV1-C0Y04YmEx",
         "sort_order": 2,
     },
     {
         "chat_id": -1005923382402,
-        "title": "Blaze Store Logs",
+        "title": "SGXCODEX Logs",
         "invite_link": "https://t.me/+dnvIiu01cDI1Y2Yx",
         "sort_order": 3,
     },
