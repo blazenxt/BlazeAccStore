@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery, Message
 
 import db
 from services import fx
+from services.policies import build_policy_view
 from services.premium_emojis import PACK_ICONS, flag_icon_id
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
@@ -93,10 +94,10 @@ async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> 
     return missing
 
 
-def build_fsub_view(channels: list) -> tuple[str, object]:
+def build_fsub_view(channels: list, store_name: str = "SGXCODEX Acc Store") -> tuple[str, object]:
     lines = "\n".join(f"▸ <b>{esc(ch['title'])}</b>" for ch in channels)
     text = (
-        f"{card_head('bell', '🔔', 'UNLOCK BLAZE')}\n"
+        f"{card_head('bell', '🔔', f'UNLOCK {store_name}')}\n"
         f"{DIVIDER}\n"
         f"Join our channels below to unlock the store:\n\n"
         f"<blockquote>{lines}</blockquote>\n"
@@ -107,24 +108,8 @@ def build_fsub_view(channels: list) -> tuple[str, object]:
     return text, kb(rows)
 
 
-async def build_tos_view() -> tuple[str, object]:
-    founder = await db.get_setting("founder_username", "Zucms")
-    text = (
-        f"{card_head('warning', '⚠️', 'STORE POLICY', 'READ FIRST')}\n"
-        f"{DIVIDER}\n"
-        f"<blockquote>"
-        f"1. <b>{mbold('NO REFUNDS')}</b> — All sales are final after delivery.\n"
-        f"2. <b>{mbold('SUB-₹14 RULE')}</b> — Budget accounts under ₹14 carry no warranty.\n"
-        f"3. <b>{mbold('ONE LOGIN')}</b> — Sessions close permanently upon delivery.\n"
-        f"4. <b>{mbold('LIABILITY')}</b> — Lifespan and spam status are buyer responsibility."
-        f"</blockquote>\n"
-        f"<i>By tapping Accept & Enter you agree to all rules above.</i>  ·  @{esc(founder)}"
-    )
-    markup = kb([
-        [btn("Accept & Enter", cb="terms:accept", style="success", icon=PACK_ICONS["check"])],
-        [btn("Decline", cb="terms:decline", style="danger", icon=PACK_ICONS["cross"])],
-    ])
-    return text, markup
+async def build_tos_view(user_id: int = 0) -> tuple[str, object]:
+    return await build_policy_view(user_id, tab="tos", onboarding_mode=True)
 
 
 def build_currency_view(first_time: bool = True, current_curr: str = "") -> tuple[str, object]:
@@ -174,8 +159,11 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
 
     missing = await check_fsub_missing(bot, user_id)
     if missing:
-        all_channels = await db.get_fsub_channels(only_enabled=True)
-        text, markup = build_fsub_view(all_channels)
+        all_channels, store_name = await asyncio.gather(
+            db.get_fsub_channels(only_enabled=True),
+            db.get_setting("store_name", "SGXCODEX Acc Store"),
+        )
+        text, markup = build_fsub_view(all_channels, store_name)
         if edit:
             await safe_edit(target, text, markup)
         else:
@@ -197,7 +185,7 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
                 pass
 
     if not u["terms_ok"]:
-        text, markup = await build_tos_view()
+        text, markup = await build_tos_view(user_id)
         if edit:
             await safe_edit(target, text, markup)
         else:
@@ -295,6 +283,13 @@ async def cb_fsub_check(call: CallbackQuery, bot: Bot) -> None:
     if await ensure_gate(bot, uid, call.message, edit=True):
         from handlers.menu import show_main_menu
         await show_main_menu(call.message, uid, edit=True)
+
+
+@router.callback_query(F.data.startswith("pol:onb:"))
+async def cb_onboarding_policy_tab(call: CallbackQuery) -> None:
+    tab = call.data.split(":")[2] if len(call.data.split(":")) > 2 else "tos"
+    text, markup = await build_policy_view(call.from_user.id, tab=tab, onboarding_mode=True)
+    await edit_and_answer(call, text, markup)
 
 
 @router.callback_query(F.data == "terms:accept")

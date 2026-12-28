@@ -9,6 +9,7 @@ import db
 from handlers.onboarding import ensure_gate
 from handlers.state import clear_user_state
 from services import cheap_api, fx
+from services.policies import build_policy_view
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mask_refunded_credentials, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, scaps, spec
 
@@ -58,7 +59,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
             btn("Store Updates", url=sales_url, style="primary", icon=ICONS["sales"]),
             btn("Helpdesk", url=f"https://t.me/{support_user}", style="primary", icon=ICONS["support"]),
         ],
-        [btn("Store Rules", cb="policy", style="danger", icon=ICONS["terms"])],
+        [btn("Terms & Policies", cb="pol:tos", style="danger", icon=ICONS["terms"])],
     ]
     if is_adm:
         rows.append([btn("Control Center", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])])
@@ -127,25 +128,38 @@ async def cb_profile(call: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data == "policy")
+@router.callback_query(F.data.startswith("pol:") & ~F.data.startswith("pol:onb:"))
 async def cb_policy(call: CallbackQuery) -> None:
-    founder, curr = await asyncio.gather(
-        db.get_setting("founder_username", "Zucms"),
-        db.get_user_currency(call.from_user.id),
-    )
-    thr = f"₹14 (~{fx.fmt_money(14.0, 'USD')})" if curr == "USD" else "₹14"
-    text = (
-        f"{card_head('warning', '⚠️', 'STORE RULES', 'POLICY')}\n"
-        f"{DIVIDER}\n"
-        f"<blockquote>"
-        f"1. <b>{mbold('NO REFUNDS')}</b> — All sales are final once credentials or OTPs are delivered.\n"
-        f"2. <b>{mbold('BUDGET RULE')}</b> — No replacement/warranty on budget accounts under {thr}.\n"
-        f"3. <b>{mbold('SINGLE SESSION')}</b> — Sessions close permanently after delivery. One login only.\n"
-        f"4. <b>{mbold('ACCOUNT SAFETY')}</b> — Lifespan, spam status, and 2FA changes are buyer responsibility."
-        f"</blockquote>\n"
-        f"{pe('info', '🆔')} Founder  ›  @{esc(founder)}"
-    )
-    markup = kb([[btn("Home", cb="menu:main", style="success", icon=ICONS["back"])]])
+    tab = "tos"
+    if call.data.startswith("pol:"):
+        parts = call.data.split(":")
+        tab = parts[1] if len(parts) > 1 else "tos"
+    text, markup = await build_policy_view(call.from_user.id, tab=tab, onboarding_mode=False)
     await edit_and_answer(call, text, markup)
+
+
+async def _send_policy_cmd(message: Message, bot: Bot, tab: str) -> None:
+    uid = message.from_user.id
+    await db.ensure_user(uid, message.from_user.username, message.from_user.first_name)
+    if not await ensure_gate(bot, uid, message, edit=False):
+        return
+    text, markup = await build_policy_view(uid, tab=tab, onboarding_mode=False)
+    await safe_send(message, text, markup)
+
+
+@router.message(Command("terms", "tos"))
+async def cmd_terms(message: Message, bot: Bot) -> None:
+    await _send_policy_cmd(message, bot, "tos")
+
+
+@router.message(Command("privacy"))
+async def cmd_privacy(message: Message, bot: Bot) -> None:
+    await _send_policy_cmd(message, bot, "priv")
+
+
+@router.message(Command("refund"))
+async def cmd_refund(message: Message, bot: Bot) -> None:
+    await _send_policy_cmd(message, bot, "ref")
 
 
 _REFUNDED_STATUSES = ("refunded", "cancelled", "expired")

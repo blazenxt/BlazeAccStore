@@ -114,6 +114,9 @@ async def main() -> None:
         bot.set_my_commands([
             BotCommand(command="start", description="Start Bot"),
             BotCommand(command="referral", description="Earn free money!"),
+            BotCommand(command="terms", description="Terms of Service"),
+            BotCommand(command="privacy", description="Privacy Policy"),
+            BotCommand(command="refund", description="Refund Policy"),
         ]),
         bot.get_me(),
     )
