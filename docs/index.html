@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BlazeAccStore — Enterprise Telegram Account Store Bot</title>
+  <meta name="description" content="High-speed Telegram Account Store Bot built with aiogram v3, Telethon, and aiosqlite — featuring live supplier catalog, automated 5-8 digit OTP retrieval, dual INR/USD live FX, UPI QR & Crypto deposits, and full /admin control center." />
+  <meta name="keywords" content="BlazeAccStore, Telegram Account Store Bot, aiogram v3, Telethon, OTP Bot, StringSession, UPI QR, Crypto Payments, Docker, GHCR" />
+  <meta property="og:title" content="BlazeAccStore — Enterprise Telegram Account Store Bot" />
+  <meta property="og:description" content="Automated 3-tier Telegram account storefront with live stock sync, 5-8 digit 777000 OTP retrieval, INR/USD FX, UPI QR, and GHCR Docker images." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://blazenxt.github.io/BlazeAccStore/" />
+  <link rel="canonical" href="https://blazenxt.github.io/BlazeAccStore/" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-card: #0e1626;
+      --bg-code: #0a101d;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(56, 189, 248, 0.4);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --cyan: #38bdf8;
+      --emerald: #22c55e;
+      --amber: #f59e0b;
+      --indigo: #818cf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background:
+        radial-gradient(900px 500px at 15% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(800px 500px at 85% 0%, rgba(34, 197, 94, 0.10), transparent 55%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      min-height: 100vh;
+    }
+    a { color: inherit; text-decoration: none; }
+    code, pre { font-family: 'JetBrains Mono', monospace; }
+
+    .nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 11, 20, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      transition: all 0.18s ease;
+      cursor: pointer;
+    }
+    .btn:hover {
+      border-color: var(--border-hi);
+      transform: translateY(-1px);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
+      border-color: transparent;
+      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.25);
+    }
+    .btn-primary:hover {
+      filter: brightness(1.08);
+      border-color: transparent;
+    }
+    .btn-emerald {
+      background: linear-gradient(135deg, #16a34a, #059669);
+      border-color: transparent;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .hero {
+      padding: 76px 0 48px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      background: rgba(56, 189, 248, 0.08);
+      color: var(--cyan);
+      font-size: 0.82rem;
+      font-weight: 600;
+      margin-bottom: 22px;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.6rem);
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1.1;
+      margin-bottom: 18px;
+    }
+    .gradient-text {
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #22c55e);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero-sub {
+      max-width: 720px;
+      margin: 0 auto 30px;
+      color: var(--muted);
+      font-size: 1.08rem;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 34px;
+    }
+    .tech-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    .tech-chip {
+      padding: 5px 12px;
+      border-radius: 8px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+
+    section { padding: 48px 0; }
+    .section-title {
+      font-size: 1.75rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .section-desc {
+      color: var(--muted);
+      margin-bottom: 28px;
+      max-width: 680px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .card:hover {
+      border-color: var(--border-hi);
+      transform: translateY(-2px);
+    }
+    .card-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      font-size: 1.15rem;
+      margin-bottom: 14px;
+    }
+    .card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+    }
+    .card p {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .deploy-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+    .tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+      overflow-x: auto;
+    }
+    .tab-btn {
+      padding: 13px 20px;
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      white-space: nowrap;
+    }
+    .tab-btn.active {
+      color: var(--cyan);
+      border-bottom-color: var(--cyan);
+      background: rgba(56, 189, 248, 0.05);
+    }
+    .tab-panel { display: none; padding: 20px; position: relative; }
+    .tab-panel.active { display: block; }
+    .code-wrap {
+      position: relative;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 52px 16px 16px;
+      overflow-x: auto;
+      font-size: 0.86rem;
+      color: #e2e8f0;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--border-hi); }
+
+    .arch-flow {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+    .arch-step {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .arch-step .step-num {
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 6px;
+    }
+    .arch-step h4 { font-size: 0.96rem; margin-bottom: 4px; }
+    .arch-step p { font-size: 0.84rem; color: var(--muted); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      font-size: 0.9rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: rgba(255, 255, 255, 0.03);
+      font-weight: 600;
+      color: var(--text);
+    }
+    td { color: var(--muted); }
+    td code { color: var(--cyan); font-size: 0.85rem; }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 32px 0 44px;
+      margin-top: 32px;
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .hero { padding-top: 48px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-dot"></span>
+        <span>BlazeAccStore</span>
+      </a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#deploy">Docker &amp; Setup</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#env">Config</a>
+      </div>
+      <div class="nav-actions">
+        <a class="btn" href="https://github.com/blazenxt/BlazeAccStore/fork" target="_blank" rel="noopener">Fork Repo</a>
+        <a class="btn btn-primary" href="https://github.com/blazenxt/BlazeAccStore" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <section class="hero">
+      <div class="pill">v1.0.0 Public Release · Multi-Arch GHCR Ready</div>
+      <h1>Enterprise <span class="gradient-text">Telegram Account Store</span> Bot</h1>
+      <p class="hero-sub">
+        Built with <code>aiogram</code> v3, <code>Telethon</code>, and <code>aiosqlite</code>. Deliver live upstream stock, instant <code>StringSession</code> files, and automated 5–8 digit Telegram <code>777000</code> OTP codes with dual INR/USD live FX pricing.
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" href="https://github.com/blazenxt/BlazeAccStore/fork" target="_blank" rel="noopener">🍴 Fork on GitHub</a>
+        <a class="btn btn-emerald" href="https://t.me/BLAZE_CHEAP_TG_BOT" target="_blank" rel="noopener">⚡ Live Demo Bot</a>
+        <a class="btn" href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener">🐳 GHCR Package (:1.0.0)</a>
+        <a class="btn" href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v1.0.0" target="_blank" rel="noopener">📦 Release v1.0.0</a>
+      </div>
+      <div class="tech-strip">
+        <span class="tech-chip">Python 3.10+</span>
+        <span class="tech-chip">aiogram 3.30+</span>
+        <span class="tech-chip">Telethon 1.37+</span>
+        <span class="tech-chip">aiosqlite</span>
+        <span class="tech-chip">httpx Async</span>
+        <span class="tech-chip">linux/amd64 + arm64</span>
+        <span class="tech-chip">MIT License</span>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2 class="section-title">Core Capabilities</h2>
+      <p class="section-desc">Designed for high concurrency, zero dead-lot checkouts, and seamless multi-gateway payments directly inside Telegram.</p>
+      <div class="grid-3">
+        <article class="card">
+          <div class="card-icon">🛒</div>
+          <h3>3-Tier Storefront</h3>
+          <p>Budget Drops (Tier 1) &amp; Verified Quality (Tier 2) synced via <code>/v1/catalog/live</code> + <code>/catalog/health</code>, alongside Tier 3 local SQLite Vault with interactive Phone + OTP login.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">🔑</div>
+          <h3>5–8 Digit 777000 OTP Engine</h3>
+          <p>Reads login codes directly from Telegram service chat <code>777000</code> using rotated <code>api_id:api_hash</code> pools, with supplier <code>/otp</code> fallback and credential self-healing.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">💱</div>
+          <h3>Dual Currency Live FX</h3>
+          <p>24/7 synced USD &lt;-&gt; INR exchange rates (<code>services/fx.py</code>), per-user currency switch, percentage + flat markups, and automated max-price protection.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">💳</div>
+          <h3>UPI QR, Crypto &amp; Binance Pay</h3>
+          <p>On-the-fly UPI QR image generation via <code>qrcode</code> + <code>Pillow</code>, UTR submission, optional direct supplier API auto-pay toggle, and Crypto BEP20/TRC20 support.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">🛡️</div>
+          <h3>Onboarding &amp; RBAC Controls</h3>
+          <p>Math CAPTCHA gate, Force-Subscribe channel verification, Terms acceptance, multi-owner/admin delegation, broadcasts, and real-time formatted sales logs.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">🎨</div>
+          <h3>Modern Telegram Bot UI</h3>
+          <p>Animated custom <code>&lt;tg-emoji&gt;</code> pack integration and Bot API styled colored inline buttons (<code>primary</code>, <code>success</code>, <code>danger</code>) with atomic refund protection.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="deploy">
+      <h2 class="section-title">Instant Deployment</h2>
+      <p class="section-desc">Run immediately from the public multi-arch GHCR container image or deploy directly on a Linux VPS with PM2.</p>
+      <div class="deploy-box">
+        <div class="tabs">
+          <button class="tab-btn active" onclick="switchTab('ghcr', this)">Docker / GHCR</button>
+          <button class="tab-btn" onclick="switchTab('compose', this)">Docker Compose</button>
+          <button class="tab-btn" onclick="switchTab('pm2', this)">VPS + PM2</button>
+        </div>
+        <div id="tab-ghcr" class="tab-panel active">
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode('code-ghcr', this)">Copy</button>
+<pre id="code-ghcr">docker pull ghcr.io/blazenxt/blazeaccstore:latest
+
+cp .env.example .env
+mkdir -p data
+
+docker run -d \
+  --name blaze-store-bot \
+  --restart unless-stopped \
+  --env-file .env \
+  -v $(pwd)/data:/app/data \
+  ghcr.io/blazenxt/blazeaccstore:latest</pre>
+          </div>
+        </div>
+        <div id="tab-compose" class="tab-panel">
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode('code-compose', this)">Copy</button>
+<pre id="code-compose">git clone https://github.com/blazenxt/BlazeAccStore.git
+cd BlazeAccStore
+cp .env.example .env
+docker compose up -d</pre>
+          </div>
+        </div>
+        <div id="tab-pm2" class="tab-panel">
+          <div class="code-wrap">
+            <button class="copy-btn" onclick="copyCode('code-pm2', this)">Copy</button>
+<pre id="code-pm2">git clone https://github.com/blazenxt/BlazeAccStore.git
+cd BlazeAccStore
+cp .env.example .env
+
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+
+pm2 start venv/bin/python --name blaze-store-bot -- bot.py
+pm2 save</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2 class="section-title">Checkout &amp; OTP Pipeline</h2>
+      <p class="section-desc">Every purchase passes through live stock checks, atomic ledger locking, cooldown management, and dual-path OTP extraction.</p>
+      <div class="arch-flow">
+        <div class="arch-step">
+          <div class="step-num">Step 01</div>
+          <h4>Onboarding Gate</h4>
+          <p>Math CAPTCHA + Force-Sub verification + INR/USD currency choice.</p>
+        </div>
+        <div class="arch-step">
+          <div class="step-num">Step 02</div>
+          <h4>Live Stock Filter</h4>
+          <p><code>/catalog/live</code> + batch <code>/catalog/health</code> purges dead lots before display.</p>
+        </div>
+        <div class="arch-step">
+          <div class="step-num">Step 03</div>
+          <h4>Atomic Checkout</h4>
+          <p>Locks balance, checks health, handles 30s cooldowns, auto-refunds on fail.</p>
+        </div>
+        <div class="arch-step">
+          <div class="step-num">Step 04</div>
+          <h4>Session &amp; OTP</h4>
+          <p>Delivers validated <code>StringSession</code> and reads 5–8 digit <code>777000</code> OTPs.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="env">
+      <h2 class="section-title">Environment Variables</h2>
+      <p class="section-desc">Configure runtime settings via <code>.env</code> or update store credentials live inside <code>/admin</code>.</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Variable</th><th>Required</th><th>Description</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>BOT_TOKEN</code></td><td>Yes</td><td>Telegram Bot API token from <code>@BotFather</code></td></tr>
+            <tr><td><code>OWNER_ID</code></td><td>Yes</td><td>Primary Telegram numeric user ID for owner access</td></tr>
+            <tr><td><code>OWNER_IDS</code></td><td>No</td><td>Comma-separated additional owner IDs</td></tr>
+            <tr><td><code>CHEAP_API_BASE</code></td><td>Yes</td><td>Supplier API endpoint (default: <code>https://cheap-api.godhosting.online/v1</code>)</td></tr>
+            <tr><td><code>CHEAP_API_KEY</code></td><td>Yes</td><td>Supplier Bearer / X-API-Key token</td></tr>
+            <tr><td><code>TG_API_CREDENTIALS</code></td><td>Yes</td><td>Comma-separated <code>api_id:api_hash</code> pairs for Telethon OTP &amp; Vault login</td></tr>
+            <tr><td><code>DB_PATH</code></td><td>No</td><td>SQLite database file path (default: <code>data/store.db</code>)</td></tr>
+            <tr><td><code>LOGS_CHAT_ID</code></td><td>No</td><td>Channel/Group chat ID for purchase and deposit audit logs</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer>
+      <div>© 2026 <strong>BlazeAccStore</strong> · Licensed under <a href="https://github.com/blazenxt/BlazeAccStore/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--cyan);">MIT License</a></div>
+      <div>
+        <a href="https://github.com/blazenxt/BlazeAccStore" target="_blank" rel="noopener" style="color:var(--cyan);">Repository</a> ·
+        <a href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener" style="color:var(--cyan);">GHCR Registry</a> ·
+        <a href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v1.0.0" target="_blank" rel="noopener" style="color:var(--cyan);">v1.0.0</a>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    function switchTab(id, el) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      el.classList.add('active');
+      document.getElementById('tab-' + id).classList.add('active');
+    }
+    function copyCode(id, btn) {
+      const text = document.getElementById(id).innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        const prev = btn.innerText;
+        btn.innerText = 'Copied!';
+        setTimeout(() => btn.innerText = prev, 1400);
+      });
+    }
+  </script>
+</body>
+</html>

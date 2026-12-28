@@ -8,6 +8,7 @@
 [![Star on GitHub](https://img.shields.io/github/stars/blazenxt/BlazeAccStore?style=for-the-badge&logo=github&color=F59E0B)](https://github.com/blazenxt/BlazeAccStore/stargazers)
 [![Release v1.0.0](https://img.shields.io/github/v/release/blazenxt/BlazeAccStore?style=for-the-badge&color=22C55E)](https://github.com/blazenxt/BlazeAccStore/releases/latest)
 [![GHCR Image](https://img.shields.io/badge/GHCR-blazeaccstore%3Alatest-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/pkgs/container/blazeaccstore)
+[![Docs & Site](https://img.shields.io/badge/Docs-GitHub%20Pages-0EA5E9?style=for-the-badge&logo=githubpages&logoColor=white)](https://blazenxt.github.io/BlazeAccStore/)
 [![Live Bot](https://img.shields.io/badge/Live%20Demo-%40BLAZE__CHEAP__TG__BOT-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/BLAZE_CHEAP_TG_BOT)
 
 <br/>
