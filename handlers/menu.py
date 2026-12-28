@@ -8,7 +8,7 @@ from aiogram.types import CallbackQuery, Message
 import db
 from handlers.onboarding import ensure_gate
 from handlers.state import clear_user_state
-from services import fx
+from services import cheap_api, fx
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, get_bot_username, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, scaps, spec
 
@@ -216,6 +216,7 @@ async def cb_order_view(call: CallbackQuery) -> None:
     if not o:
         await call.answer("Order not found.", show_alert=True)
         return
+    meta, delivery_data, _ = await cheap_api.ensure_order_credentials(conn, o)
     dt = datetime.fromtimestamp(int(o["created_at"]), tz=timezone.utc).strftime("%d %b %Y · %H:%M UTC")
     ord_title = f"ORDER #{o['id']}"
     paid_s = f"<b>{fx.fmt_money(float(o['price_inr']), curr)}</b>"
@@ -229,9 +230,8 @@ async def cb_order_view(call: CallbackQuery) -> None:
         f"{spec('Date', dt)}"
         f"</blockquote>\n"
         f"<b>Credentials:</b>\n"
-        f"<code>{esc(o['delivery_data'] or 'N/A')}</code>"
+        f"<code>{esc(delivery_data or 'N/A')}</code>"
     )
-    meta = json.loads(o["meta_json"] or "{}")
     rows = []
     if meta.get("supplier_order_id") or meta.get("session"):
         rows.append([

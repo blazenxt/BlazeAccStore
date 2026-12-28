@@ -821,9 +821,24 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         return
 
     try:
-        it = await cheap_api.fetch_offer_detail(item_id)
-    except Exception as e:
-        await call.answer(f"Unavailable: {e}", show_alert=True)
+        it, health = await asyncio.gather(
+            cheap_api.fetch_offer_detail(item_id),
+            cheap_api.check_offer_health(item_id),
+        )
+        ok_stock, _ = cheap_api.is_health_in_stock(health)
+        if not ok_stock:
+            raise cheap_api.SupplierError("Already sold or gone", code="item_unavailable")
+    except Exception:
+        cheap_api.invalidate_offer(item_id, dead=True)
+        await _render_country_items(
+            call.message,
+            call.from_user.id,
+            iso,
+            int(page_str) if page_str.isdigit() else 1,
+            call=call,
+            answer_text="Lot already sold — refreshed live stock!",
+            explicit_tier=tier,
+        )
         return
 
     pub_str = _fmt_date_iso(it["listed_at"])
@@ -989,7 +1004,7 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
         try:
             it = await cheap_api.fetch_offer_detail(item_id, force=True)
         except Exception as e:
-            cheap_api.invalidate_offer(item_id)
+            cheap_api.invalidate_offer(item_id, dead=True)
             await edit_and_answer(
                 call,
                 f"{pe('cross', '❌')} <b>{mbold('UNAVAILABLE')}</b>\n\n<i>{esc(e)}</i>",
@@ -1022,8 +1037,15 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             await db.adjust_balance(uid, price, "refund", "supplier_fail", item_id, add_spent=-price)
             err_s = str(buy_err)
             err_l = err_s.lower()
-            if any(k in err_l for k in ("sold", "removed", "deleted", "not available", "unavailable", "healthy", "conflict")):
+            err_code = str(getattr(buy_err, "code", "") or "").lower()
+            if err_code == "order_cooldown" or "cooldown" in err_l or "wait karo" in err_l:
+                tip = "Supplier rate limit cooldown (1 account / 30s) — wait a few seconds and retry."
+            elif cheap_api.is_unavailable_error(buy_err) or any(k in err_l for k in ("sold", "removed", "deleted", "not available", "unavailable", "healthy", "conflict")):
+                cheap_api.invalidate_offer(item_id, dead=True)
                 tip = "Account was sold or removed by supplier — pick another lot."
+            elif "max_price" in err_l:
+                cheap_api.invalidate_offer(item_id, dead=False)
+                tip = "Price changed upstream — refresh the country list and pick again."
             elif "balance is back" not in err_l and any(k in err_l for k in ("insufficient", "low balance", "not enough", "top up", "add funds", "credit")):
                 tip = "Supplier API balance low — contact support."
             else:
@@ -1125,22 +1147,27 @@ async def cb_order_otp(call: CallbackQuery) -> None:
         await call.answer("OTP polling is only for API or session orders.", show_alert=True)
         return
 
-    await call.answer("Checking for OTP (up to 25s)...")
+    await call.answer("Checking for OTP...")
+    meta, _, valid_sess = await cheap_api.ensure_order_credentials(conn, o)
+    sup_oid = meta.get("supplier_order_id")
+    phone = str(meta.get("phone") or "").strip()
+    pw = str(meta.get("password") or "None").strip()
+
     res = {"ok": False, "message": "No OTP yet."}
-    if sup_oid:
-        res = await cheap_api.get_order_otp(sup_oid, wait=25)
-    valid_sess = tg_sessions.extract_string_session(sess_str) if sess_str else None
-    if not res.get("ok") and valid_sess and (not sup_oid):
-        res = await tg_sessions.read_otp_from_session(valid_sess, wait_sec=25)
+    if valid_sess:
+        res = await tg_sessions.read_otp_from_session(valid_sess, wait_sec=12)
+    if not res.get("ok") and sup_oid:
+        res = await cheap_api.get_order_otp(sup_oid, wait=18)
+
     if res.get("ok"):
         code = res["code"]
         await safe_send(
             call.message,
             f"{pe('bolt', '🔑')} <b>LOGIN CODE (Order #{oid})</b>\n"
             f"{DIVIDER}\n"
-            f"Phone : <code>{esc(meta.get('phone', ''))}</code>\n"
+            f"Phone : <code>{esc(phone)}</code>\n"
             f"OTP   : <code>{esc(code)}</code>\n"
-            f"2FA   : <code>{esc(meta.get('password', 'None'))}</code>",
+            f"2FA   : <code>{esc(pw)}</code>",
         )
     else:
         await safe_send(

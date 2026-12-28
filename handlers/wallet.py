@@ -146,11 +146,13 @@ async def cb_wallet_txns(call: CallbackQuery) -> None:
 async def cb_add_funds(call: CallbackQuery) -> None:
     uid = call.from_user.id
     clear_user_state(uid)
-    curr, direct_s = await asyncio.gather(
+    curr, direct_s, binance_s = await asyncio.gather(
         db.get_user_currency(uid),
         db.get_setting("direct_api_payments", "0"),
+        db.get_setting("binance_enabled", "1"),
     )
     direct_on = direct_s == "1"
+    binance_on = (binance_s == "1") and (not direct_on)
     bolt_ico = pe("bolt", "⚡️")
     route_note = f"\n{spec('Verify', f'{bolt_ico} Instant Auto-Credit')}" if direct_on else ""
     if curr == "USD":
@@ -160,11 +162,11 @@ async def cb_add_funds(call: CallbackQuery) -> None:
             f"<blockquote>{spec('Live FX', f'<code>1 USD = ₹{fx.get_usd_rate():.2f}</code>')}{route_note}</blockquote>\n"
             f"Choose a payment rail below:"
         )
+        crypto_row = [btn("Crypto · USDT ($)", cb="deposit:ccpayment", style="success", icon=PACK_ICONS["coin"])]
+        if binance_on:
+            crypto_row.append(btn("Binance Pay ($)", cb="deposit:binance", style="success", icon=ICONS["binance"]))
         rows = [
-            [
-                btn("Crypto · USDT ($)", cb="deposit:ccpayment", style="success", icon=PACK_ICONS["coin"]),
-                btn("Binance Pay ($)", cb="deposit:binance", style="success", icon=ICONS["binance"]),
-            ],
+            crypto_row,
             [btn("UPI Instant (INR → $)", cb="deposit:upi", style="primary", icon=ICONS["upi"])],
             [btn("Wallet", cb="wal:main", style="primary", icon=ICONS["back"])],
         ]
@@ -175,12 +177,12 @@ async def cb_add_funds(call: CallbackQuery) -> None:
             f"{f'<blockquote>{route_note.lstrip()}</blockquote>' + chr(10) if route_note else ''}"
             f"Choose a payment rail below:"
         )
+        crypto_row = [btn("Crypto · USDT", cb="deposit:ccpayment", style="primary", icon=PACK_ICONS["coin"])]
+        if binance_on:
+            crypto_row.append(btn("Binance Pay", cb="deposit:binance", style="primary", icon=ICONS["binance"]))
         rows = [
             [btn("UPI Instant", cb="deposit:upi", style="primary", icon=ICONS["upi"])],
-            [
-                btn("Crypto · USDT", cb="deposit:ccpayment", style="primary", icon=PACK_ICONS["coin"]),
-                btn("Binance Pay", cb="deposit:binance", style="primary", icon=ICONS["binance"]),
-            ],
+            crypto_row,
             [btn("Wallet", cb="wal:main", style="success", icon=ICONS["back"])],
         ]
     await edit_and_answer(call, text, kb(rows))
@@ -261,7 +263,17 @@ async def cb_deposit_ccpayment(call: CallbackQuery) -> None:
 @router.callback_query(F.data == "deposit:binance")
 async def cb_deposit_binance(call: CallbackQuery) -> None:
     uid = call.from_user.id
-    bmin_inr = float(await db.get_setting("binance_min", "10"))
+    s = await db.get_all_settings()
+    if s.get("binance_enabled", "1") != "1" or s.get("direct_api_payments", "0") == "1":
+        clear_user_state(uid)
+        msg = (
+            "Binance Pay is off while API payment mode is ON."
+            if s.get("direct_api_payments", "0") == "1"
+            else "Binance Pay is currently disabled. Please use UPI or Crypto."
+        )
+        await safe_answer(call, msg, show_alert=True)
+        return
+    bmin_inr = float(s.get("binance_min", "10"))
     curr = await db.get_user_currency(uid)
     if curr == "USD":
         min_usd = max(0.20, round(bmin_inr / fx.get_usd_rate(), 2))
@@ -515,6 +527,14 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
             return True
 
         if method == "binance":
+            if s.get("binance_enabled", "1") != "1" or is_direct:
+                clear_user_state(uid)
+                await safe_send(
+                    message,
+                    f"{pe('warning', '⚠️')} Binance Pay is currently disabled. Please use UPI or Crypto.",
+                    kb([[btn("Add Balance", cb="wallet:add_funds", style="primary", icon=ICONS["add_funds"])]]),
+                )
+                return True
             bpay_id = s.get("binance_pay_id", "").strip()
             if not bpay_id:
                 clear_user_state(uid)
@@ -544,6 +564,16 @@ async def handle_deposit_text(message: Message, bot: Bot, state: dict) -> bool:
                             kb([[btn("Cancel", cb="deposit:cancel", style="danger", icon=PACK_ICONS["cross"])]]))
             return True
         method = state["data"]["method"]
+        if method == "binance":
+            s_cur = await db.get_all_settings()
+            if s_cur.get("binance_enabled", "1") != "1" or s_cur.get("direct_api_payments", "0") == "1":
+                clear_user_state(uid)
+                await safe_send(
+                    message,
+                    f"{pe('warning', '⚠️')} Binance Pay is currently disabled. Please use UPI or Crypto.",
+                    kb([[btn("Add Balance", cb="wallet:add_funds", style="primary", icon=ICONS["add_funds"])]]),
+                )
+                return True
         amt = float(state["data"]["amount"])
         gref = state["data"].get("gateway_ref", "")
         clear_user_state(uid)

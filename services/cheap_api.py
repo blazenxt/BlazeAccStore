@@ -74,16 +74,104 @@ def clear_cache() -> None:
     _refreshing.clear()
 
 
-def invalidate_offer(offer_id: str) -> None:
+import re
+
+_DEAD_OFFER_TTL = 900.0
+_dead_offers: dict[str, float] = {}
+_order_lock = asyncio.Lock()
+_last_order_success_ts: float = 0.0
+
+
+class SupplierError(RuntimeError):
+    def __init__(
+        self,
+        message: str,
+        code: str = "",
+        status_code: int = 0,
+        retry_after: Optional[int] = None,
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.status_code = status_code
+        self.retry_after = retry_after
+
+
+def _parse_retry_seconds(text: str) -> Optional[int]:
+    m = re.search(r"(\d+)\s*(?:second|sec|s\b)", text or "", re.IGNORECASE)
+    if m:
+        try:
+            return int(m.group(1))
+        except ValueError:
+            return None
+    return None
+
+
+def _prune_dead_offers() -> None:
+    now = time.monotonic()
+    for oid in [k for k, exp in _dead_offers.items() if exp <= now]:
+        _dead_offers.pop(oid, None)
+
+
+def is_offer_dead(offer_id: str) -> bool:
+    _prune_dead_offers()
+    exp = _dead_offers.get(str(offer_id))
+    return bool(exp and exp > time.monotonic())
+
+
+def is_health_in_stock(health: dict[str, Any]) -> tuple[bool, str]:
+    if not isinstance(health, dict):
+        return True, ""
+    if health.get("buyable") is False:
+        return False, "Session not buyable"
+    for chk in health.get("checks") or []:
+        if isinstance(chk, dict) and chk.get("name") == "in_stock" and chk.get("ok") is False:
+            return False, str(chk.get("detail") or "Lot is gone")
+    verdict = str(health.get("verdict") or "").strip().lower()
+    if verdict in ("dead", "gone", "unavailable", "sold"):
+        return False, verdict
+    return True, ""
+
+
+def is_unavailable_error(err: Exception) -> bool:
+    code = str(getattr(err, "code", "") or "").lower()
+    if code in ("item_unavailable", "offer_unavailable", "sold", "not_found"):
+        return True
+    msg = str(err).lower()
+    return any(
+        k in msg
+        for k in (
+            "already gone",
+            "lot is gone",
+            "removed by the supplier",
+            "sold or deleted",
+            "not available",
+            "unavailable",
+            "refunded by supplier",
+            "удалено",
+            "недействительна",
+        )
+    )
+
+
+def invalidate_offer(offer_id: str, dead: bool = False) -> None:
     oid_s = str(offer_id)
+    if dead:
+        _prune_dead_offers()
+        _dead_offers[oid_s] = time.monotonic() + _DEAD_OFFER_TTL
+        for ck in [k for k in _cache if k.startswith("cheap:countries:")]:
+            _cache.pop(ck, None)
     for k in [k for k in _cache if k.startswith(f"cheap:detail:{oid_s}:")]:
         _cache.pop(k, None)
     for k, entry in list(_cache.items()):
         if k.startswith("cheap:offers:") and isinstance(entry[2], dict):
             items = entry[2].get("items") or []
             filtered = [it for it in items if str(it.get("item_id")) != oid_s]
-            if len(filtered) != len(items):
+            removed = len(items) - len(filtered)
+            if removed > 0:
                 entry[2]["items"] = filtered
+                old_total = int(entry[2].get("total_items") or len(items))
+                entry[2]["total_items"] = max(len(filtered), old_total - removed)
+                entry[2]["min_price_inr"] = min((i["price_inr"] for i in filtered), default=0.0)
 
 
 async def _cfg() -> tuple[str, str, float, float]:
@@ -157,10 +245,19 @@ async def _request(
     except Exception:
         data = {"detail": resp.text}
     if resp.status_code >= 400:
-        msg = data.get("detail") or data.get("error") or data.get("message") or resp.text
+        err_obj = data.get("error") if isinstance(data.get("error"), dict) else {}
+        err_code = str(err_obj.get("code") or data.get("code") or "")
+        msg = data.get("detail") or (err_obj.get("message") if err_obj else None) or data.get("error") or data.get("message") or resp.text
         if isinstance(msg, dict):
             msg = msg.get("message") or json.dumps(msg)
-        raise RuntimeError(str(msg))
+        msg_str = str(msg)
+        ra_hdr = resp.headers.get("Retry-After")
+        retry_after: Optional[int] = None
+        if ra_hdr and str(ra_hdr).strip().isdigit():
+            retry_after = int(str(ra_hdr).strip())
+        elif err_code == "order_cooldown" or "cooldown" in msg_str.lower() or "wait karo" in msg_str.lower():
+            retry_after = _parse_retry_seconds(msg_str)
+        raise SupplierError(msg_str, code=err_code, status_code=resp.status_code, retry_after=retry_after)
     return data
 
 
@@ -272,85 +369,36 @@ async def has_cached_offers(
     return cached is not None
 
 
-async def fetch_country_offers(
-    tier: str,
-    country_code: str,
-    page: int,
-    filters: dict[str, str],
-    per_page: int = 16,
-    force: bool = False,
-) -> dict[str, Any]:
-    _, _, markup_pct, markup_inr = await _cfg()
-    cache_key = _offers_cache_key(tier, country_code, page, filters, per_page, markup_pct, markup_inr)
-    if not force:
-        cached, stale = _get_cached(cache_key)
-        if cached is not None:
-            if stale:
-                flt_copy = dict(filters)
-                _trigger_bg_refresh(cache_key, lambda: fetch_country_offers(tier, country_code, page, flt_copy, per_page, force=True))
-            return cached
-
-    params = _build_filter_params(tier, filters)
-    params.update({
-        "country": country_code.upper(),
-        "page": page,
-        "per_page": per_page,
-        "sort": "price_asc",
-    })
-    data = await _request("GET", "/catalog", params=params, timeout=20.0)
-    raw_items = data.get("items") or []
-    parsed = []
-    for it in raw_items:
-        if it.get("available") is False:
-            continue
-        base_price = _extract_price(it)
-        if base_price <= 0:
-            continue
-        final_price = apply_markup(base_price, markup_pct, markup_inr)
-        parsed.append({
-            "item_id": str(it["offer_id"]),
-            "country_code": (it.get("country") or country_code).upper(),
-            "price_inr": final_price,
-            "base_price_inr": base_price,
-            "origin": it.get("origin_label") or (it.get("origin") or "Unknown").title(),
-            "spam": bool(it.get("spam_block")),
-            "premium": bool(it.get("premium")),
-            "twofa": bool(it.get("two_fa")),
-            "has_email": bool(it.get("email_linked")),
-        })
-
-    total_items = int(data.get("total") or data.get("total_count") or len(parsed))
-    total_pages = max(1, (total_items + per_page - 1) // per_page)
-    min_price = min((i["price_inr"] for i in parsed), default=0.0)
-    res = {
-        "items": parsed,
-        "total_items": total_items,
-        "total_pages": total_pages,
-        "min_price_inr": min_price,
-    }
-    return _set_cached(cache_key, res, soft_ttl=15, hard_ttl=45)
-
-
-async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, Any]:
-    _, _, markup_pct, markup_inr = await _cfg()
-    cache_key = f"cheap:detail:{offer_id}:{markup_pct}:{markup_inr}"
-    if not force:
-        cached, stale = _get_cached(cache_key)
-        if cached is not None:
-            if stale:
-                _trigger_bg_refresh(cache_key, lambda: fetch_offer_detail(offer_id, force=True))
-            return cached
-    data = await _request("GET", f"/catalog/{offer_id}", timeout=15.0)
-    it = data.get("item") or data.get("offer") or data.get("account") or data
+def _parse_offer_summary(it: dict, country_code: str, markup_pct: float, markup_inr: float) -> Optional[dict[str, Any]]:
     if it.get("available") is False:
-        raise RuntimeError("Account no longer available")
+        return None
+    oid_s = str(it.get("offer_id") or "").strip()
+    if not oid_s or is_offer_dead(oid_s):
+        return None
+    base_price = _extract_price(it)
+    if base_price <= 0:
+        return None
+    return {
+        "item_id": oid_s,
+        "country_code": (it.get("country") or country_code).upper(),
+        "price_inr": apply_markup(base_price, markup_pct, markup_inr),
+        "base_price_inr": base_price,
+        "origin": it.get("origin_label") or (it.get("origin") or "Unknown").title(),
+        "spam": bool(it.get("spam_block")),
+        "premium": bool(it.get("premium")),
+        "twofa": bool(it.get("two_fa")),
+        "has_email": bool(it.get("email_linked")),
+    }
+
+
+def _parse_offer_detail(it: dict, offer_id: str, markup_pct: float, markup_inr: float) -> dict[str, Any]:
     base_price = _extract_price(it)
     final_price = apply_markup(base_price, markup_pct, markup_inr)
     cc = (it.get("country") or "US").upper()
     iso, cname, flag, dial = country_info(cc)
     raw_dial = str(it.get("dial_code") or "").lstrip("+")
     dial_str = f"+{raw_dial}" if raw_dial else dial
-    return _set_cached(cache_key, {
+    return {
         "item_id": str(it.get("offer_id") or offer_id),
         "country_code": iso,
         "country_name": it.get("country_name") or cname,
@@ -372,11 +420,211 @@ async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, An
         "twofa": bool(it.get("two_fa")),
         "has_email": bool(it.get("email_linked")),
         "active_sessions": int(it["active_sessions"]) if it.get("active_sessions") is not None else None,
-    }, soft_ttl=10, hard_ttl=30)
+    }
+
+
+def _matches_local_filters(it: dict, filters: dict[str, str]) -> bool:
+    flt_spam = filters.get("spam", "any")
+    if flt_spam in ("no", "free") and it.get("spam_block"):
+        return False
+    if flt_spam in ("yes", "blocked") and not it.get("spam_block"):
+        return False
+    if flt_spam == "unknown":
+        st = str(it.get("spam_state") or "").lower()
+        if st and st != "unknown":
+            return False
+    flt_prem = filters.get("premium", "any")
+    if flt_prem == "yes" and not it.get("premium"):
+        return False
+    if flt_prem == "no" and it.get("premium"):
+        return False
+    flt_email = filters.get("email", "any")
+    if flt_email == "yes" and not it.get("email_linked"):
+        return False
+    if flt_email == "no" and it.get("email_linked"):
+        return False
+    kw = (filters.get("keyword") or "").strip().lower()
+    if kw:
+        hay = f"{it.get('title', '')} {it.get('origin_label', '')} {it.get('country_name', '')}".lower()
+        if kw not in hay:
+            return False
+    return True
+
+
+async def fetch_country_offers(
+    tier: str,
+    country_code: str,
+    page: int,
+    filters: dict[str, str],
+    per_page: int = 16,
+    force: bool = False,
+) -> dict[str, Any]:
+    _, _, markup_pct, markup_inr = await _cfg()
+    cache_key = _offers_cache_key(tier, country_code, page, filters, per_page, markup_pct, markup_inr)
+    if not force:
+        cached, stale = _get_cached(cache_key)
+        if cached is not None:
+            if stale:
+                flt_copy = dict(filters)
+                _trigger_bg_refresh(cache_key, lambda: fetch_country_offers(tier, country_code, page, flt_copy, per_page, force=True))
+            return cached
+
+    iso = country_code.upper()
+    params = _build_filter_params(tier, filters)
+    params.update({
+        "country": iso,
+        "page": page,
+        "per_page": per_page,
+        "sort": "price_asc",
+    })
+
+    # Page 1: fetch live upstream LZT catalog (/catalog/live, health=false) alongside
+    # synced /catalog so stale sold cheapest lots are eliminated before listing.
+    if page == 1 and not filters.get("keyword"):
+        live_params: dict[str, Any] = {
+            "country": iso,
+            "min_price": 1,
+            "max_price": 5000,
+            "limit": 40,
+            "health": "false",
+            "sort": "price_asc",
+        }
+        origin = _tier_origin_param(tier, filters)
+        if origin:
+            live_params["origin"] = origin
+        if filters.get("spam") in ("no", "free"):
+            live_params["spam"] = "no"
+        if filters.get("premium") == "yes":
+            live_params["premium"] = "true"
+        elif filters.get("premium") == "no":
+            live_params["premium"] = "false"
+        if filters.get("email") == "yes":
+            live_params["email_linked"] = "true"
+        elif filters.get("email") == "no":
+            live_params["email_linked"] = "false"
+
+        live_res, sync_res = await asyncio.gather(
+            _request("GET", "/catalog/live", params=live_params, timeout=8.0),
+            _request("GET", "/catalog", params=params, timeout=15.0),
+            return_exceptions=True,
+        )
+
+        if isinstance(live_res, dict) and (live_res.get("items") or []):
+            raw_live = live_res.get("items") or []
+            live_parsed = []
+            for it in raw_live:
+                if not _matches_local_filters(it, filters):
+                    continue
+                summary = _parse_offer_summary(it, iso, markup_pct, markup_inr)
+                if summary is None:
+                    continue
+                oid_s = summary["item_id"]
+                _set_cached(
+                    f"cheap:detail:{oid_s}:{markup_pct}:{markup_inr}",
+                    _parse_offer_detail(it, oid_s, markup_pct, markup_inr),
+                    soft_ttl=15,
+                    hard_ttl=45,
+                )
+                live_parsed.append(summary)
+
+            if live_parsed:
+                shown = live_parsed[:per_page]
+                sync_total = 0
+                if isinstance(sync_res, dict):
+                    sync_total = int(sync_res.get("total") or sync_res.get("total_count") or 0)
+                if len(raw_live) < 40:
+                    total_items = len(live_parsed)
+                else:
+                    total_items = max(len(live_parsed), sync_total)
+                total_pages = max(1, (total_items + per_page - 1) // per_page)
+                min_price = min((i["price_inr"] for i in shown), default=0.0)
+                res = {
+                    "items": shown,
+                    "total_items": total_items,
+                    "total_pages": total_pages,
+                    "min_price_inr": min_price,
+                }
+                return _set_cached(cache_key, res, soft_ttl=20, hard_ttl=55)
+
+        if isinstance(sync_res, Exception):
+            raise sync_res
+        data = sync_res
+    else:
+        data = await _request("GET", "/catalog", params=params, timeout=20.0)
+
+    raw_items = data.get("items") or []
+    parsed = []
+    dead_removed = 0
+    for it in raw_items:
+        summary = _parse_offer_summary(it, iso, markup_pct, markup_inr)
+        if summary is None:
+            dead_removed += 1
+            continue
+        parsed.append(summary)
+
+    if parsed:
+        health_map = await check_offers_health_batch([p["item_id"] for p in parsed])
+        if health_map:
+            live_parsed = []
+            for p in parsed:
+                ok_st, _ = health_map.get(p["item_id"], (True, ""))
+                if not ok_st:
+                    invalidate_offer(p["item_id"], dead=True)
+                    dead_removed += 1
+                else:
+                    live_parsed.append(p)
+            parsed = live_parsed
+
+    raw_total = int(data.get("total") or data.get("total_count") or len(raw_items))
+    total_items = max(len(parsed), raw_total - dead_removed)
+    total_pages = max(1, (total_items + per_page - 1) // per_page)
+    min_price = min((i["price_inr"] for i in parsed), default=0.0)
+    res = {
+        "items": parsed,
+        "total_items": total_items,
+        "total_pages": total_pages,
+        "min_price_inr": min_price,
+    }
+    return _set_cached(cache_key, res, soft_ttl=15, hard_ttl=45)
+
+
+async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, Any]:
+    if is_offer_dead(str(offer_id)):
+        raise SupplierError("Lot was already sold or removed.", code="item_unavailable")
+    _, _, markup_pct, markup_inr = await _cfg()
+    cache_key = f"cheap:detail:{offer_id}:{markup_pct}:{markup_inr}"
+    if not force:
+        cached, stale = _get_cached(cache_key)
+        if cached is not None:
+            if stale:
+                _trigger_bg_refresh(cache_key, lambda: fetch_offer_detail(offer_id, force=True))
+            return cached
+    data = await _request("GET", f"/catalog/{offer_id}", timeout=15.0)
+    it = data.get("item") or data.get("offer") or data.get("account") or data
+    if it.get("available") is False:
+        invalidate_offer(offer_id, dead=True)
+        raise SupplierError("Account no longer available", code="item_unavailable")
+    return _set_cached(cache_key, _parse_offer_detail(it, offer_id, markup_pct, markup_inr), soft_ttl=10, hard_ttl=30)
 
 
 async def check_offer_health(offer_id: str) -> dict[str, Any]:
     return await _request("GET", f"/catalog/{offer_id}/health", timeout=10.0)
+
+
+async def check_offers_health_batch(offer_ids: list[str]) -> dict[str, tuple[bool, str]]:
+    numeric_ids = [int(x) for x in offer_ids[:25] if str(x).isdigit()]
+    if not numeric_ids:
+        return {}
+    try:
+        data = await _request("POST", "/catalog/health", json_body={"offer_ids": numeric_ids}, timeout=4.5)
+    except Exception:
+        return {}
+    out: dict[str, tuple[bool, str]] = {}
+    for item in (data.get("items") or []):
+        oid = item.get("offer_id")
+        if oid is not None:
+            out[str(oid)] = is_health_in_stock(item)
+    return out
 
 
 def _extract_order_id(obj: dict) -> str:
@@ -400,23 +648,58 @@ def _extract_creds(obj: dict) -> tuple[str, str, str]:
 
 
 async def place_order(offer_id: str, user_id: int, max_base_price: Optional[float] = None) -> dict[str, Any]:
+    global _last_order_success_ts
     health = await check_offer_health(offer_id)
-    if not health.get("buyable", True):
-        invalidate_offer(offer_id)
-        raise RuntimeError("Session not healthy — please pick another account.")
+    ok_stock, reason = is_health_in_stock(health)
+    if not ok_stock:
+        invalidate_offer(offer_id, dead=True)
+        raise SupplierError(f"Lot is already sold or removed ({reason}).", code="item_unavailable")
 
-    body: dict[str, Any] = {
-        "offer_id": int(offer_id) if str(offer_id).isdigit() else offer_id,
-        "idempotency_key": f"blz-{user_id}-{offer_id}-{int(time.time())}",
-    }
-    if max_base_price is not None:
-        body["max_price"] = round(float(max_base_price) * 1.02 + 0.5, 2)
+    offer_val: Any = int(offer_id) if str(offer_id).isdigit() else offer_id
+    data: Optional[dict[str, Any]] = None
 
-    try:
-        data = await _request("POST", "/orders", json_body=body, timeout=45.0)
-    except Exception:
-        invalidate_offer(offer_id)
-        raise
+    async with _order_lock:
+        if _last_order_success_ts > 0:
+            elapsed = time.monotonic() - _last_order_success_ts
+            if elapsed < 30.5:
+                await asyncio.sleep(30.5 - elapsed)
+
+        for attempt in range(2):
+            idem_key = f"blz-{user_id}-{offer_id}-{int(time.time())}-{attempt}"
+            body: dict[str, Any] = {
+                "offer_id": offer_val,
+                "idempotency_key": idem_key,
+            }
+            if max_base_price is not None:
+                body["max_price"] = round(float(max_base_price) * 1.02 + 0.5, 2)
+
+            try:
+                data = await _request("POST", "/orders", json_body=body, timeout=45.0)
+                break
+            except SupplierError as se:
+                if se.code == "order_cooldown" and attempt == 0:
+                    wait_s = min(32.0, max(2.0, float(se.retry_after or 15) + 1.0))
+                    await asyncio.sleep(wait_s)
+                    continue
+                invalidate_offer(offer_id, dead=is_unavailable_error(se))
+                raise
+            except Exception as exc:
+                err_l = str(exc).lower()
+                if "timeout" in err_l or "timed out" in err_l:
+                    try:
+                        lookup = await _request("GET", "/orders", params={"idempotency_key": idem_key}, timeout=10.0)
+                        items = lookup.get("items") or ([lookup] if lookup.get("order_id") else [])
+                        if items:
+                            data = items[0]
+                            break
+                    except Exception:
+                        pass
+                invalidate_offer(offer_id, dead=is_unavailable_error(exc))
+                raise
+
+    if data is None:
+        raise SupplierError("Supplier did not return order data.", code="order_failed")
+
     clear_cache()
     order = data.get("order") if isinstance(data.get("order"), dict) else data
     order_no = _extract_order_id(order) or _extract_order_id(data)
@@ -429,7 +712,7 @@ async def place_order(offer_id: str, user_id: int, max_base_price: Optional[floa
 
     status = str(order.get("status") or data.get("status") or "").lower()
     if order_no and not phone and status not in ("failed", "refunded", "cancelled", "canceled"):
-        for attempt in range(6):
+        for attempt in range(15):
             try:
                 det = await _request("GET", f"/orders/{order_no}")
                 d_obj = det.get("order") if isinstance(det.get("order"), dict) else det
@@ -439,7 +722,13 @@ async def place_order(offer_id: str, user_id: int, max_base_price: Optional[floa
                 password = password or pw_d
                 session_str = session_str or s_d
                 if status in ("failed", "refunded", "cancelled", "canceled"):
-                    raise RuntimeError(f"Order {status} by supplier")
+                    d_err = d_obj.get("error") if isinstance(d_obj.get("error"), dict) else {}
+                    e_code = str(d_err.get("code") or "item_unavailable")
+                    e_msg = str(d_err.get("message") or f"Order {status} by supplier")
+                    invalidate_offer(offer_id, dead=True)
+                    raise SupplierError(e_msg, code=e_code)
+            except SupplierError:
+                raise
             except RuntimeError:
                 raise
             except Exception:
@@ -464,10 +753,22 @@ async def place_order(offer_id: str, user_id: int, max_base_price: Optional[floa
                     pass
             if phone:
                 break
-            await asyncio.sleep(min(1.5 + attempt * 0.5, 3.0))
+            await asyncio.sleep(min(2.0 + attempt * 0.3, 3.0))
 
     if status in ("refunded", "failed", "cancelled", "canceled"):
-        raise RuntimeError(f"Order {status} by supplier")
+        o_err = order.get("error") if isinstance(order.get("error"), dict) else (data.get("error") if isinstance(data.get("error"), dict) else {})
+        e_code = str(o_err.get("code") or "item_unavailable")
+        e_msg = str(o_err.get("message") or f"Order {status} by supplier")
+        invalidate_offer(offer_id, dead=True)
+        raise SupplierError(e_msg, code=e_code)
+
+    if order_no and (not session_str or not session_str.startswith("1")):
+        s_txt = await get_order_session_string(order_no)
+        if s_txt:
+            session_str = s_txt
+
+    _last_order_success_ts = time.monotonic()
+    invalidate_offer(offer_id, dead=True)
 
     return {
         "order_no": order_no,
@@ -544,6 +845,84 @@ async def get_order_otp(order_no: str, wait: int = 25) -> dict[str, Any]:
         except Exception:
             continue
     return {"ok": False, "message": "No login code yet. Enter the phone in Telegram, request the code, wait 5-10s, then tap Get OTP again."}
+
+
+async def refresh_order_creds(order_no: str) -> tuple[str, str]:
+    phone, password = "", ""
+    for call in (
+        lambda: _request("POST", f"/orders/{order_no}/reveal", json_body={}, timeout=12.0),
+        lambda: _request("GET", f"/orders/{order_no}", timeout=12.0),
+    ):
+        try:
+            d = await call()
+            obj = d.get("order") if isinstance(d.get("order"), dict) else d
+            p, pw, _ = _extract_creds(obj)
+            phone = phone or p
+            password = password or pw
+            if phone:
+                break
+        except Exception:
+            pass
+    return phone, password
+
+
+async def get_order_session_string(order_no: str) -> str:
+    try:
+        raw_bytes, _ = await download_order_session(order_no)
+        txt = raw_bytes.decode("utf-8", errors="ignore").strip()
+        from services import tg_sessions
+        return tg_sessions.extract_string_session(txt) or ""
+    except Exception:
+        return ""
+
+
+async def ensure_order_credentials(conn: Any, o: Any) -> tuple[dict[str, Any], str, Optional[str]]:
+    """Recover missing phone/2FA/Telethon StringSession for a completed supplier order and persist it."""
+    from services import tg_sessions
+
+    meta: dict[str, Any] = json.loads(o["meta_json"] or "{}")
+    delivery_data: str = o["delivery_data"] or ""
+    sup_oid: str = str(meta.get("supplier_order_id") or "").strip()
+    valid_sess: Optional[str] = tg_sessions.extract_string_session(meta.get("session") or delivery_data)
+    phone: str = str(meta.get("phone") or "").strip()
+    pw: str = str(meta.get("password") or "None").strip()
+
+    if sup_oid and (not valid_sess or not phone or phone == "Pending"):
+        dirty = False
+        need_sess = not valid_sess
+        need_creds = not phone or phone == "Pending"
+        fetched_sess = ""
+        rec_p, rec_pw = "", ""
+
+        if need_sess and need_creds:
+            fetched_sess, (rec_p, rec_pw) = await asyncio.gather(
+                get_order_session_string(sup_oid),
+                refresh_order_creds(sup_oid),
+            )
+        elif need_sess:
+            fetched_sess = await get_order_session_string(sup_oid)
+        elif need_creds:
+            rec_p, rec_pw = await refresh_order_creds(sup_oid)
+
+        if fetched_sess:
+            valid_sess = fetched_sess
+            meta["session"] = fetched_sess
+            dirty = True
+        if rec_p:
+            phone = rec_p
+            pw = rec_pw or pw or "None"
+            meta["phone"] = phone
+            meta["password"] = pw
+            dirty = True
+        if dirty:
+            delivery_data = f"Phone: {phone or 'Pending'}\n2FA Password: {pw or 'None'}\nSupplier Order: {sup_oid}"
+            await conn.execute(
+                "UPDATE orders SET meta_json = ?, delivery_data = ? WHERE id = ?",
+                (json.dumps(meta), delivery_data, o["id"]),
+            )
+            await conn.commit()
+
+    return meta, delivery_data, valid_sess
 
 
 async def download_order_session(order_no: str) -> tuple[bytes, str]:

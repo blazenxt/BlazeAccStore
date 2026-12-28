@@ -1,16 +1,18 @@
 import asyncio
 import logging
 import socket
-from aiogram import Bot, Dispatcher, F, Router
+from typing import Any, Awaitable, Callable
+from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.types import BotCommand, Message
+from aiogram.types import BotCommand, CallbackQuery, Message, TelegramObject
 
 import config
 import db
 from handlers import admin, browse_tg, menu, onboarding, wallet
-from handlers.state import get_user_state
+from handlers.state import clear_user_state, get_user_state
 from services import cheap_api, fx
-from ui import set_bot_username, set_use_icons
+from services.premium_emojis import PACK_ICONS
+from ui import DIVIDER, ICONS, btn, card_head, kb, pe, safe_answer, safe_send, set_bot_username, set_use_icons
 
 logging.basicConfig(
     level=logging.INFO,
@@ -19,6 +21,50 @@ logging.basicConfig(
 logger = logging.getLogger("blaze-store")
 
 text_router = Router()
+
+
+class MaintenanceMiddleware(BaseMiddleware):
+    """Blocks non-admin user messages and callbacks while maintenance_mode == '1'."""
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        s = await db.get_all_settings()
+        if s.get("maintenance_mode", "0") != "1":
+            return await handler(event, data)
+
+        user = getattr(event, "from_user", None)
+        if not user or await db.is_admin(user.id):
+            return await handler(event, data)
+
+        clear_user_state(user.id)
+        if isinstance(event, CallbackQuery):
+            await safe_answer(
+                event,
+                "Bot is under maintenance right now. Please try again shortly.",
+                show_alert=True,
+            )
+            return None
+
+        if isinstance(event, Message) and event.chat.type == "private":
+            store_name = s.get("store_name", "BLAZE")
+            support = s.get("support_username", "Zucms").lstrip("@")
+            text = (
+                f"{card_head('gear', '🛠', 'MAINTENANCE MODE', store_name)}\n"
+                f"{DIVIDER}\n"
+                f"<blockquote>"
+                f"{pe('warning', '⚠️')} The store is currently undergoing maintenance &amp; upgrades.\n"
+                f"{pe('clock', '⏱')} We'll be back online shortly. Thank you for your patience!"
+                f"</blockquote>"
+            )
+            markup = kb([[btn("Support", url=f"https://t.me/{support}", style="primary", icon=ICONS["support"])]])
+            await safe_send(event, text, markup)
+            return None
+
+        return None
 
 
 @text_router.message(F.text)
@@ -50,6 +96,9 @@ async def main() -> None:
     session._connector_init["family"] = socket.AF_INET
     bot = Bot(token=config.BOT_TOKEN, session=session)
     dp = Dispatcher()
+    maint_mw = MaintenanceMiddleware()
+    dp.message.outer_middleware(maint_mw)
+    dp.callback_query.outer_middleware(maint_mw)
 
     dp.include_router(onboarding.router)
     dp.include_router(menu.router)

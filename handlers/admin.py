@@ -52,7 +52,7 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
             return "—"
 
     viewer_uid = target.chat.id if edit else (target.from_user.id if target.from_user else target.chat.id)
-    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff, direct_pay_s = await asyncio.gather(
+    u_cnt, d_cnt, s_cnt, o_cnt, sup_bal, api_pool, viewer_is_owner, staff, direct_pay_s, binance_s, maint_s = await asyncio.gather(
         _cnt("SELECT COUNT(*) c FROM users"),
         _cnt("SELECT COUNT(*) c FROM deposits WHERE status='pending_review' AND method NOT IN ('upi_api', 'crypto_api')"),
         _cnt("SELECT COUNT(*) c FROM manual_accounts WHERE status='available'"),
@@ -62,13 +62,19 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         db.is_owner(viewer_uid),
         db.list_staff(),
         db.get_setting("direct_api_payments", "0"),
+        db.get_setting("binance_enabled", "1"),
+        db.get_setting("maintenance_mode", "0"),
     )
     direct_pay = direct_pay_s == "1"
+    binance_on = (binance_s == "1") and (not direct_pay)
+    maint_on = maint_s == "1"
     api_pool_cnt = len(api_pool)
     o_staff = sum(1 for st in staff if st["role"] == "owner")
     a_staff = sum(1 for st in staff if st["role"] == "admin")
     role_tag = "ROOT OWNER" if db.is_root_owner(viewer_uid) else ("OWNER" if viewer_is_owner else "ADMIN")
     pay_route_lbl = f"{pe('bolt', '⚡️')} <b>ON (Direct Supplier API)</b>" if direct_pay else f"{pe('lock', '🔑')} Store Credentials"
+    binance_lbl = f"{pe('check', '✅')} <b>ON</b>" if binance_on else (f"{pe('cross', '❌')} <b>OFF (API Mode)</b>" if direct_pay else f"{pe('cross', '❌')} <b>OFF</b>")
+    maint_lbl = f"{pe('warning', '🛠')} <b>ON (Users Blocked)</b>" if maint_on else f"{pe('check', '✅')} <b>OFF (Live)</b>"
 
     text = (
         f"{card_head('gear', '⚙️', 'BLAZE CONTROL CENTER', role_tag)}\n"
@@ -81,6 +87,8 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         f"{spec('Team', f'<b>{o_staff} Owners · {a_staff} Admins</b>')}\n"
         f"{spec('Supplier Wallet', f'<b>{esc(sup_bal)}</b>')}\n"
         f"{spec('Payment Route', pay_route_lbl)}\n"
+        f"{spec('Binance Pay', binance_lbl)}\n"
+        f"{spec('Maintenance', maint_lbl)}\n"
         f"{spec('TG API Pool', f'<b>{api_pool_cnt} pairs</b>')}"
         f"</blockquote>"
     )
@@ -105,6 +113,15 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         ])
         rows.append([
             btn(f"Direct API Pay: {'ON' if direct_pay else 'OFF'}", cb="adm:togdirectpay", style="success" if direct_pay else "danger", icon=PACK_ICONS["bolt"]),
+            btn(f"Binance Pay: {'ON' if binance_on else 'OFF'}", cb="adm:togbinance", style="success" if binance_on else "danger", icon=ICONS["binance"]),
+        ])
+        rows.append([
+            btn(
+                f"Maintenance: {'ON' if maint_on else 'OFF'}",
+                cb="adm:togmaint",
+                style="danger" if maint_on else "primary",
+                icon=PACK_ICONS["warning"] if maint_on else PACK_ICONS["gear"],
+            ),
         ])
     rows.extend([
         [
@@ -162,7 +179,49 @@ async def cb_toggle_direct_pay(call: CallbackQuery) -> None:
     cur = await db.get_setting("direct_api_payments", "0")
     new_val = "0" if cur == "1" else "1"
     await db.set_setting("direct_api_payments", new_val)
-    msg = "Direct API Pay ON — payments route to Supplier API!" if new_val == "1" else "Direct API Pay OFF — payments route to Store Credentials!"
+    msg = (
+        "Direct API Pay ON — payments route to Supplier API (Binance Pay OFF)."
+        if new_val == "1"
+        else "Direct API Pay OFF — payments route to Store Credentials!"
+    )
+    await _render_admin_home(call.message, edit=True, call=call, answer_text=msg)
+
+
+@router.callback_query(F.data.startswith("adm:togbinance"))
+async def cb_toggle_binance(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Only Owners can toggle Binance Pay.", show_alert=True)
+        return
+    if await db.get_setting("direct_api_payments", "0") == "1":
+        await safe_answer(
+            call,
+            "Binance Pay stays OFF while Direct API Pay is ON. Turn OFF Direct API Pay first.",
+            show_alert=True,
+        )
+        return
+    cur = await db.get_setting("binance_enabled", "1")
+    new_val = "0" if cur == "1" else "1"
+    await db.set_setting("binance_enabled", new_val)
+    msg = "Binance Pay ON — users can deposit via Binance Pay." if new_val == "1" else "Binance Pay OFF — hidden from deposit menu."
+    if call.data == "adm:togbinance:cfg":
+        await cb_adm_cfg(call, answer_text=msg)
+    else:
+        await _render_admin_home(call.message, edit=True, call=call, answer_text=msg)
+
+
+@router.callback_query(F.data == "adm:togmaint")
+async def cb_toggle_maintenance(call: CallbackQuery) -> None:
+    if not await db.is_owner(call.from_user.id):
+        await safe_answer(call, "Only Owners can toggle Maintenance Mode.", show_alert=True)
+        return
+    cur = await db.get_setting("maintenance_mode", "0")
+    new_val = "0" if cur == "1" else "1"
+    await db.set_setting("maintenance_mode", new_val)
+    msg = (
+        "Maintenance Mode ON — only Admins/Owners can use the bot."
+        if new_val == "1"
+        else "Maintenance Mode OFF — store is live for all users!"
+    )
     await _render_admin_home(call.message, edit=True, call=call, answer_text=msg)
 
 
@@ -661,7 +720,7 @@ async def cb_fsub_add(call: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data == "adm:cfg")
-async def cb_adm_cfg(call: CallbackQuery) -> None:
+async def cb_adm_cfg(call: CallbackQuery, answer_text: Optional[str] = None) -> None:
     if not await db.is_owner(call.from_user.id):
         await call.answer("Only Owners can edit API & Payment settings.", show_alert=True)
         return
@@ -701,17 +760,24 @@ async def cb_adm_cfg(call: CallbackQuery) -> None:
     if row:
         btns.append(row)
     auto_fx = s.get("auto_sync_usd", "1") == "1"
+    direct_pay = s.get("direct_api_payments", "0") == "1"
+    binance_on = (s.get("binance_enabled", "1") == "1") and (not direct_pay)
     fx_st = fx.get_fx_status()
+    binance_st_txt = "OFF (API Mode ON)" if direct_pay else ("ON" if binance_on else "OFF")
     lines.append(
+        f"{pe('cash', '💵')} <b>Binance Pay:</b> <code>{binance_st_txt}</code>\n"
         f"{pe('exchange', '💱')} <b>24/7 FX Sync:</b> <code>{'ON' if auto_fx else 'OFF'}</code> · "
         f"<code>1$ = ₹{fx_st['rate']:.2f}</code> <i>({esc(fx_st['source'])})</i>"
     )
+    btns.append([
+        btn(f"Binance Pay: {'ON' if binance_on else 'OFF'}", cb="adm:togbinance:cfg", style="success" if binance_on else "danger", icon=ICONS["binance"]),
+    ])
     btns.append([
         btn(f"24/7 FX Sync: {'ON' if auto_fx else 'OFF'}", cb="adm:fx_tog", style="success" if auto_fx else "danger", icon=PACK_ICONS["refresh"]),
         btn("Sync Live FX Now", cb="adm:fx_sync", style="primary", icon=PACK_ICONS["exchange"]),
     ])
     btns.append([btn("Control Center", cb="adm:home", style="success", icon=ICONS["back"])])
-    await edit_and_answer(call, "\n".join(lines), kb(btns))
+    await edit_and_answer(call, "\n".join(lines), kb(btns), answer_text)
 
 
 @router.callback_query(F.data == "adm:fx_tog")

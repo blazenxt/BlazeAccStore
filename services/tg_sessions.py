@@ -42,10 +42,22 @@ def ordered_pool(pool: list[tuple[int, str]]) -> list[tuple[int, str]]:
 
 
 def extract_string_session(text: str) -> Optional[str]:
-    """Extract a likely Telethon StringSession token (base64url starting with '1') from text."""
+    """Extract a validated Telethon StringSession token from text (ignoring hex auth keys)."""
+    from telethon.sessions import StringSession
+
     for tok in re.split(r"[\s|,;]+", (text or "").strip()):
-        if len(tok) >= 120 and tok.startswith("1") and re.fullmatch(r"[A-Za-z0-9_\-=]+", tok):
-            return tok
+        if len(tok) < 120 or not tok.startswith("1"):
+            continue
+        if re.fullmatch(r"[0-9a-fA-F]+", tok):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9_\-=]+", tok):
+            continue
+        try:
+            ss = StringSession(tok)
+            if ss.auth_key and len(ss.auth_key.key) == 256:
+                return tok
+        except Exception:
+            continue
     return None
 
 
@@ -230,8 +242,22 @@ async def submit_phone_2fa(admin_uid: int, password: str) -> dict[str, Any]:
         return {"status": "error", "message": str(e)}
 
 
+def _extract_otp_code(txt: str) -> Optional[str]:
+    if not txt:
+        return None
+    low = txt.lower()
+    m = re.search(r"(?:login\s*code|verification\s*code|code)\s*[:\-]?\s*(\d{5,8})\b", txt, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    if any(k in low for k in ("code", "telegram", "login")):
+        m2 = re.search(r"\b(\d{5,8})\b", txt)
+        if m2:
+            return m2.group(1)
+    return None
+
+
 async def read_otp_from_session(session_str: str, wait_sec: int = 35) -> dict:
-    """Connect using rotated Telegram API credentials and fetch latest 5-digit OTP from 777000."""
+    """Connect using rotated Telegram API credentials and fetch latest 5-8 digit OTP from 777000."""
     try:
         from telethon import TelegramClient
         from telethon.sessions import StringSession
@@ -247,30 +273,29 @@ async def read_otp_from_session(session_str: str, wait_sec: int = 35) -> dict:
         client = None
         try:
             client = TelegramClient(StringSession(session_str), api_id, api_hash)
-            await client.connect()
-            if not await client.is_user_authorized():
+            await asyncio.wait_for(client.connect(), timeout=7.0)
+            if not await asyncio.wait_for(client.is_user_authorized(), timeout=5.0):
                 return {"ok": False, "message": "Session is unauthorized or expired."}
 
             deadline = asyncio.get_running_loop().time() + max(5, wait_sec)
             while True:
-                msgs = await client.get_messages(777000, limit=3)
+                msgs = await asyncio.wait_for(client.get_messages(777000, limit=5), timeout=7.0)
                 for m in msgs:
-                    txt = m.message or ""
-                    match = re.search(r"\b(\d{5})\b", txt)
-                    if match and ("code" in txt.lower() or "telegram" in txt.lower() or "login" in txt.lower()):
-                        return {"ok": True, "code": match.group(1), "api_id": api_id}
+                    code = _extract_otp_code(m.message or "")
+                    if code:
+                        return {"ok": True, "code": code, "api_id": api_id}
                 if asyncio.get_running_loop().time() >= deadline:
                     return {"ok": False, "message": "No login code yet. Request OTP in Telegram and tap Refresh OTP."}
-                await asyncio.sleep(3.0)
+                await asyncio.sleep(2.5)
         except Exception as e:
-            last_err = str(e)
+            last_err = str(e) or type(e).__name__
             if "not a valid string" in last_err.lower():
                 return {"ok": False, "message": "Session is not a Telethon StringSession."}
             continue
         finally:
             if client is not None:
                 try:
-                    await client.disconnect()
+                    await asyncio.wait_for(client.disconnect(), timeout=3.0)
                 except Exception:
                     pass
     return {"ok": False, "message": f"Session OTP error: {last_err[:120]}"}

@@ -35,6 +35,8 @@ DEFAULT_SETTINGS = {
     "usd_to_inr": "92.95",
     "auto_sync_usd": "1",
     "direct_api_payments": "0",
+    "maintenance_mode": "0",
+    "binance_enabled": "1",
     "binance_pay_id": os.getenv("BINANCE_PAY_ID", ""),
     "binance_min": "10",
     "tg_api_credentials": os.getenv("TG_API_CREDENTIALS", ""),
