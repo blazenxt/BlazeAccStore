@@ -7,6 +7,7 @@
 [![Fork Repo](https://img.shields.io/badge/Fork%20Repository-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/fork)
 [![Star on GitHub](https://img.shields.io/github/stars/blazenxt/BlazeAccStore?style=for-the-badge&logo=github&color=F59E0B)](https://github.com/blazenxt/BlazeAccStore/stargazers)
 [![Release v1.0.0](https://img.shields.io/github/v/release/blazenxt/BlazeAccStore?style=for-the-badge&color=22C55E)](https://github.com/blazenxt/BlazeAccStore/releases/latest)
+[![GHCR Image](https://img.shields.io/badge/GHCR-blazeaccstore%3Alatest-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/pkgs/container/blazeaccstore)
 [![Live Bot](https://img.shields.io/badge/Live%20Demo-%40BLAZE__CHEAP__TG__BOT-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/BLAZE_CHEAP_TG_BOT)
 
 <br/>
@@ -162,6 +163,35 @@ python bot.py
 | `STORE_NAME` | ❌ | Storefront header name |
 | `SUPPORT_USERNAME` | ❌ | Telegram support handle (without `@`) |
 | `LOGS_CHAT_ID` | ❌ | Channel/Group ID for purchase & deposit logs |
+
+---
+
+## 🐳 Docker / GHCR Deployment
+
+Pre-built container images are published on **GitHub Container Registry (GHCR)**:
+
+```bash
+docker pull ghcr.io/blazenxt/blazeaccstore:latest
+```
+
+### Run with Docker
+```bash
+cp .env.example .env
+# Edit .env with your credentials
+mkdir -p data
+
+docker run -d \
+  --name blaze-store-bot \
+  --restart unless-stopped \
+  --env-file .env \
+  -v $(pwd)/data:/app/data \
+  ghcr.io/blazenxt/blazeaccstore:latest
+```
+
+### Run with Docker Compose
+```bash
+docker compose up -d
+```
 
 ---
 

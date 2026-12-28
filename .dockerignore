@@ -1,0 +1,14 @@
+.git
+.github
+.env
+.env.*
+!.env.example
+data/
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite*
+*.session*
+.DS_Store
