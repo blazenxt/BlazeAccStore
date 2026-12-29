@@ -455,6 +455,7 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 .hotl s:after{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.8);animation:smr 1.4s infinite}
 #sheet .row .ct,.sheet .row .ct{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800;background:rgba(31,138,91,.16);color:#2ad185;flex:none}
 #sheet .row>svg,.sheet .row>svg{width:17px;height:17px;color:var(--mu);flex:none}
+.qty-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:12px}.qty-btn{height:44px;border-radius:14px;background:var(--card2);border:1px solid var(--line);font-weight:800;font-size:15px;transition:all .15s ease}.qty-btn.on{background:linear-gradient(135deg,#e11d2e,#b81422);border-color:rgba(255,140,150,.55);color:#fff;box-shadow:0 6px 16px rgba(225,29,46,.32)}
 
 /* Glass Drawer (#drw) */
 #drw{
@@ -1524,15 +1525,70 @@ function openRangePicker(svc, cid) {
     </div>`);
 }
 
-async function allocateOtp(svc, iso, rid) {
-  toast("Allocating live number...");
+function isFreeOtpSvc(svc) {
+  const s = (S.data?.otp_services || []).find(x => x.code === svc);
+  if (s && s.price) return !!s.price.free;
+  const c = S.otpCountriesCache[svc];
+  if (c && c.price) return !!c.price.free;
+  return false;
+}
+
+function setQtyPick(n) {
+  const q = Math.max(1, Math.min(20, parseInt(n || 1, 10) || 1));
+  S.qtyPick = q;
+  const inp = document.getElementById("qty-custom");
+  if (inp && Number(inp.value) !== q) inp.value = String(q);
+  document.querySelectorAll(".qty-btn").forEach(b => b.classList.toggle("on", Number(b.dataset.q) === q));
+  const btn = document.getElementById("qty-go");
+  if (btn) btn.textContent = `Get ${q} Free Number${q > 1 ? "s" : ""}`;
+}
+
+function openQtySheet(svc, iso, rid) {
+  const sObj = (S.data?.otp_services || []).find(x => x.code === svc) || { code: svc, name: svc.toUpperCase() };
+  const cCache = S.otpCountriesCache[svc];
+  const cObj = (cCache && cCache.countries || []).find(x => x.country_id === iso);
+  const routeTxt = iso === "BEST" ? "Best Live Traffic" : `${cObj ? cObj.name : iso}${rid && rid !== "auto" ? " · " + rid + "XXX" : " · Best Range"}`;
+  const cur = Math.max(1, Math.min(20, S.qtyPick || 1));
+  openSheet(`
+    <div style="display:flex;align-items:center;gap:12px;padding-inline-end:36px">
+      ${appIconHtml(sObj.code, sObj.name, 42)}
+      <div style="min-width:0">
+        <h2 class="pt" style="font-size:20px;margin:0">How many numbers?</h2>
+        <p class="psub" style="margin-top:2px">${esc(sObj.name)} · ${esc(routeTxt)} <span class="cpl grn" style="margin-left:4px">FREE</span></p>
+      </div>
+    </div>
+    <div class="qty-grid">
+      ${[1, 2, 3, 5, 10].map(n => `<button type="button" class="qty-btn ${cur === n ? "on" : ""}" data-q="${n}" onclick="setQtyPick(${n})">${n}</button>`).join("")}
+    </div>
+    <div class="inp-wrap" style="margin-top:12px">
+      <span style="font-size:12px;font-weight:800;color:var(--mu);white-space:nowrap">Custom (1–20)</span>
+      <input id="qty-custom" type="number" min="1" max="20" value="${cur}" oninput="setQtyPick(this.value)" onkeydown="if(event.key==='Enter')submitQtyAlloc('${esc(svc)}','${esc(iso)}','${esc(rid)}')" style="text-align:right;font-weight:800" />
+    </div>
+    <button id="qty-go" class="pill c" style="width:100%;height:46px;margin-top:14px;font-size:15px" onclick="submitQtyAlloc('${esc(svc)}','${esc(iso)}','${esc(rid)}')">Get ${cur} Free Number${cur > 1 ? "s" : ""}</button>`);
+}
+
+function submitQtyAlloc(svc, iso, rid) {
+  const inp = document.getElementById("qty-custom");
+  const q = Math.max(1, Math.min(20, parseInt((inp && inp.value) || S.qtyPick || 1, 10) || 1));
+  S.qtyPick = q;
+  allocateOtp(svc, iso, rid, q);
+}
+
+async function allocateOtp(svc, iso, rid, qty = null) {
+  if (qty === null && isFreeOtpSvc(svc)) {
+    openQtySheet(svc, iso, rid);
+    return;
+  }
+  const n = Math.max(1, Math.min(20, parseInt(qty || 1, 10) || 1));
+  toast(n > 1 ? `Allocating ${n} live numbers...` : "Allocating live number...");
   closeAllOverlays();
   try {
-    const res = await api("/api/otp/buy", { method: "POST", body: JSON.stringify({ svc, iso, rid }) });
+    const res = await api("/api/otp/buy", { method: "POST", body: JSON.stringify({ svc, iso, rid, qty: n }) });
     beep(760, 60);
-    toast(`Issued: ${res.order.phone}`);
+    const issued = Array.isArray(res.orders) && res.orders.length ? res.orders : (res.order ? [res.order] : []);
+    toast(issued.length > 1 ? `Issued ${issued.length} numbers!` : `Issued: ${issued[0]?.phone || "OK"}`);
     S.data.user.balance = res.balance;
-    S.data.active_otps.unshift(res.order);
+    for (const o of [...issued].reverse()) S.data.active_otps.unshift(o);
     S.tab = "home";
     syncUrl(true);
     render();

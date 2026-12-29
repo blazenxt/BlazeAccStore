@@ -323,7 +323,7 @@ async def api_bootstrap(request: web.Request) -> web.Response:
                 "flag": flag,
                 "dial": dial,
                 "phone_masked": logs_svc.mask_phone(str(h.get("number") or rid)),
-                "otp_masked": logs_svc.mask_otp_code(voltx.extract_otp_code(str(h.get("otp") or h.get("message") or "")) or str(h.get("otp") or "")),
+                "otp_masked": logs_svc.mask_otp_code(str(h.get("otp") or h.get("message") or "")),
                 "price": _fmt_price_obj(p_inr, curr, is_otp=True),
                 "ts": int(h.get("time") or 0),
             })
@@ -479,6 +479,10 @@ async def api_otp_buy(request: web.Request) -> web.Response:
     svc = str(body.get("svc") or "wa").strip().lower()
     iso_arg = str(body.get("iso") or "BEST").strip()
     rid_arg = str(body.get("rid") or "auto").strip()
+    try:
+        qty = max(1, min(20, int(body.get("qty") or 1)))
+    except Exception:
+        qty = 1
     curr = await db.get_user_currency(uid)
 
     try:
@@ -505,84 +509,109 @@ async def api_otp_buy(request: web.Request) -> web.Response:
             return _json_err("Selected country range is no longer active.", "NO_COUNTRY", 404)
         candidates = list(c["ranges"]) if rid_arg == "auto" else [{"rid": rid_arg, "iso": c["iso"], "country_name": c["name"], "flag": c["flag"]}]
 
+    total_price = round(otp_price * qty, 4)
     u = await db.get_user(uid)
     bal = float(u["balance"]) if u else 0.0
-    if otp_price > 0:
-        if bal < otp_price:
+    if total_price > 0:
+        if bal < total_price:
             return _json_err(
-                f"Insufficient balance ({fx.fmt_money(bal, curr)}). Need {fx.fmt_money(otp_price, curr)}.",
+                f"Insufficient balance ({fx.fmt_money(bal, curr)}). Need {fx.fmt_money(total_price, curr)}.",
                 "LOW_BALANCE",
                 402,
             )
-        if not await db.adjust_balance(uid, -otp_price, "purchase", f"otp_{svc}", f"{iso_arg}:{rid_arg}", add_spent=otp_price):
+        if not await db.adjust_balance(uid, -total_price, "purchase", f"otp_{svc}", f"{iso_arg}:{rid_arg}x{qty}", add_spent=total_price):
             return _json_err("Insufficient balance.", "LOW_BALANCE", 402)
 
-    try:
-        alloc = await voltx.allocate_number(candidates, max_attempts=6)
-    except Exception as e:
-        if otp_price > 0:
-            await db.adjust_balance(uid, otp_price, "refund", "otp_buy_fail", f"{iso_arg}:{rid_arg}", add_spent=-otp_price)
-        return _json_err(str(e), getattr(e, "code", None) or "ALLOC_FAILED", 503)
+    allocs: list[dict[str, Any]] = []
+    last_err: Exception | None = None
+    for idx in range(qty):
+        try:
+            alloc = await voltx.allocate_number(candidates, max_attempts=6)
+            allocs.append(alloc)
+        except Exception as e:
+            last_err = e
+            break
+
+    if not allocs:
+        if total_price > 0:
+            await db.adjust_balance(uid, total_price, "refund", "otp_buy_fail", f"{iso_arg}:{rid_arg}x{qty}", add_spent=-total_price)
+        return _json_err(str(last_err or "Allocation failed"), getattr(last_err, "code", None) or "ALLOC_FAILED", 503)
+
+    if total_price > 0 and len(allocs) < qty:
+        refund_diff = round(otp_price * (qty - len(allocs)), 4)
+        if refund_diff > 0:
+            await db.adjust_balance(uid, refund_diff, "refund", "otp_buy_partial", f"{iso_arg}:{rid_arg}", add_spent=-refund_diff)
 
     now = int(time.time())
-    used_rid = alloc["rid"]
-    actual_iso = alloc.get("iso") or c["iso"]
-    actual_cname = alloc.get("country") or c["name"]
-    actual_flag = alloc.get("flag") or c["flag"]
-    act_id = f"vx_{now}_{uid}_{used_rid}"
-    phone = alloc["phone"]
     svc_name = voltx.service_display_name(svc, catalog)
-
     conn = await db.get_db()
-    cur = await conn.execute(
-        "INSERT INTO otp_orders(user_id, service_code, service_name, activation_id, country_id, country_name, provider_id, phone, price_inr, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-        (uid, svc, svc_name, act_id, actual_iso, actual_cname, used_rid, phone, otp_price, now + 1800, now),
-    )
-    otp_oid = cur.lastrowid
-    await conn.execute(
-        "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, created_at) VALUES (?, ?, ?, ?, ?, ?, 'waiting_code', ?, ?)",
-        (uid, f"OTP · {svc_name}", actual_iso, actual_cname, f"vtx:{act_id}", otp_price, f"Phone: {phone}\nService: {svc_name}\nRange: {used_rid}XXX", now),
-    )
+    issued_oids: list[int] = []
+
+    for idx, alloc in enumerate(allocs):
+        used_rid = alloc["rid"]
+        actual_iso = alloc.get("iso") or c["iso"]
+        actual_cname = alloc.get("country") or c["name"]
+        actual_flag = alloc.get("flag") or c["flag"]
+        act_id = f"vx_{now}_{uid}_{used_rid}_{idx}"
+        phone = alloc["phone"]
+
+        cur = await conn.execute(
+            "INSERT INTO otp_orders(user_id, service_code, service_name, activation_id, country_id, country_name, provider_id, phone, price_inr, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
+            (uid, svc, svc_name, act_id, actual_iso, actual_cname, used_rid, phone, otp_price, now + 1800, now),
+        )
+        otp_oid = int(cur.lastrowid)
+        issued_oids.append(otp_oid)
+        await conn.execute(
+            "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, created_at) VALUES (?, ?, ?, ?, ?, ?, 'waiting_code', ?, ?)",
+            (uid, f"OTP · {svc_name}", actual_iso, actual_cname, f"vtx:{act_id}", otp_price, f"Phone: {phone}\nService: {svc_name}\nRange: {used_rid}XXX", now),
+        )
+
+        browse_otp._live_sessions[otp_oid] = {
+            "seen_ids": alloc["seen_ids"],
+            "alloc_ms": alloc["alloc_ms"],
+            "no_plus": alloc["no_plus"],
+            "national": alloc["national"],
+            "iso_mode": iso_arg,
+            "used_rids": {used_rid},
+            "swaps": 0,
+            "last_swap_ts": 0.0,
+            "operator": alloc["operator"],
+            "flag": actual_flag,
+        }
+        if _bot_ref is not None:
+            task = asyncio.create_task(
+                browse_otp._poll_otp_sms(
+                    _bot_ref, uid, 0, otp_oid, act_id, uid, otp_price,
+                    phone, alloc["no_plus"], alloc["national"], actual_cname, svc, svc_name, curr,
+                    alloc["seen_ids"], alloc["alloc_ms"],
+                )
+            )
+            browse_otp._active_otp_tasks[otp_oid] = task
+            asyncio.create_task(
+                logs_svc.post_buy_log(
+                    bot=_bot_ref,
+                    order_label=f"otp{otp_oid}",
+                    server_label=f"OTP · {svc_name}",
+                    country_label=actual_cname,
+                    phone_raw=phone,
+                    amount_inr=otp_price,
+                    buyer_id=uid,
+                    svc_code=svc,
+                )
+            )
+
     await conn.commit()
-
-    browse_otp._live_sessions[otp_oid] = {
-        "seen_ids": alloc["seen_ids"],
-        "alloc_ms": alloc["alloc_ms"],
-        "no_plus": alloc["no_plus"],
-        "national": alloc["national"],
-        "iso_mode": iso_arg,
-        "used_rids": {used_rid},
-        "swaps": 0,
-        "last_swap_ts": 0.0,
-        "operator": alloc["operator"],
-        "flag": actual_flag,
-    }
-    if _bot_ref is not None:
-        task = asyncio.create_task(
-            browse_otp._poll_otp_sms(
-                _bot_ref, uid, 0, otp_oid, act_id, uid, otp_price,
-                phone, alloc["no_plus"], alloc["national"], actual_cname, svc, svc_name, curr,
-                alloc["seen_ids"], alloc["alloc_ms"],
-            )
-        )
-        browse_otp._active_otp_tasks[otp_oid] = task
-        asyncio.create_task(
-            logs_svc.post_buy_log(
-                bot=_bot_ref,
-                order_label=f"otp{otp_oid}",
-                server_label=f"OTP · {svc_name}",
-                country_label=actual_cname,
-                phone_raw=phone,
-                amount_inr=otp_price,
-                buyer_id=uid,
-                svc_code=svc,
-            )
-        )
-
-    row = await (await conn.execute("SELECT * FROM otp_orders WHERE id = ?", (otp_oid,))).fetchone()
+    serialized = []
+    for oid in issued_oids:
+        row = await (await conn.execute("SELECT * FROM otp_orders WHERE id = ?", (oid,))).fetchone()
+        if row:
+            serialized.append(_serialize_otp_row(row, curr))
     u_after = await db.get_user(uid)
     return _json_ok({
-        "order": _serialize_otp_row(row, curr),
+        "order": serialized[0] if serialized else None,
+        "orders": serialized,
+        "allocated_count": len(serialized),
+        "requested_count": qty,
         "balance": _fmt_price_obj(float(u_after["balance"] or 0.0), curr),
     })
 
