@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="web/sgx-logo.svg" alt="SGXCODEX Logo" width="86" height="86" />
+<img src="web/sgx-logo.svg" alt="SGXCODEX Logo" width="88" height="88" />
 
-# ⚡ BlazeAccStore · SGXCODEX Storefront
+# <img src="docs/icons/bolt.svg" alt="" width="28" height="28" align="absmiddle" /> BlazeAccStore · SGXCODEX Storefront
 
 ### Telegram Account Marketplace Bot, Live OTP Engine & Mini App Store (`v2.0.0`)
 
@@ -31,12 +31,12 @@
 
 ---
 
-## ✨ Key Features
+## <img src="docs/icons/miniapp.svg" alt="" width="22" height="22" align="absmiddle" /> Key Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>📱 Telegram Mini App Web Store</h3>
+      <h3><img src="docs/icons/miniapp.svg" alt="" width="18" height="18" align="absmiddle" /> Telegram Mini App Web Store</h3>
       <ul>
         <li><b>Custom SGXCODEX Brand Crest:</b> Crimson shield-bolt vector identity (<code>web/sgx-logo.svg</code>), animated splash, glowing action emblem, and liquid-glass sliding red-lens bottom bar.</li>
         <li><b>Query-Parameter MPA Routing (<code>?p=</code>):</b> Direct URL routes (<code>?p=home</code>, <code>?p=otp&amp;svc=wa</code>, <code>?p=tg&amp;tier=cheap&amp;cc=BD</code>, <code>?p=live</code>, <code>?p=wallet</code>, <code>?p=profile&amp;orders=ok|ref</code>) with <code>popstate</code> history &amp; native Telegram <code>BackButton</code>.</li>
@@ -45,7 +45,7 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>⚡ Live OTP Traffic Engine (VoltX)</h3>
+      <h3><img src="docs/icons/bolt.svg" alt="" width="18" height="18" align="absmiddle" /> Live OTP Traffic Engine (VoltX)</h3>
       <ul>
         <li><b>Real-Time Route Scoring:</b> Continuous 5m/15m/30m hit-velocity ranking (<code>services/voltx.py</code>) across WhatsApp, Facebook, TikTok, IMO, Twilio, Authy, InfoSMS, and more.</li>
         <li><b>Free Swaps &amp; Auto-Refunds:</b> Tear-stub active OTP tickets (<code>.nk</code>) with up to 15 swaps per order and 30-minute timeout protection.</li>
@@ -56,7 +56,7 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>🛒 3-Tier TG Sessions &amp; Order Vault</h3>
+      <h3><img src="docs/icons/tg.svg" alt="" width="18" height="18" align="absmiddle" /> 3-Tier TG Sessions &amp; Order Vault</h3>
       <ul>
         <li><b>Tier 1 · Budget &amp; Tier 2 · Verified:</b> Synced via <code>/catalog/live</code> + batch <code>/catalog/health</code> to purge dead lots before checkout.</li>
         <li><b>Tier 3 · Local Vault:</b> Admin-stocked Phone + OTP / <code>StringSession</code> inventory with instant specs inspection (active devices, 2FA, email status).</li>
@@ -65,7 +65,7 @@
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>💳 USD-Default FX, Payments &amp; Policies</h3>
+      <h3><img src="docs/icons/wallet.svg" alt="" width="18" height="18" align="absmiddle" /> USD-Default FX, Payments &amp; Policies</h3>
       <ul>
         <li><b>USD ($) Default + Live INR (₹) FX:</b> Auto-synced exchange rates (<code>services/fx.py</code>) with instant user currency switching across bot, Mini App, and traffic groups.</li>
         <li><b>Dynamic UPI QR &amp; Crypto:</b> Instant QR generation (<code>qrcode</code> + <code>Pillow</code>), UTR verification, USDT (TRC20/BEP20/CCPayment), and Binance Pay.</li>
@@ -77,7 +77,7 @@
 
 ---
 
-## ⚙️ Architecture Overview
+## <img src="docs/icons/arch.svg" alt="" width="22" height="22" align="absmiddle" /> Architecture Overview
 
 ```mermaid
 flowchart LR
@@ -93,7 +93,7 @@ flowchart LR
 
 ---
 
-## 🔗 Mini App Query Routes (`?p=...`)
+## <img src="docs/icons/routes.svg" alt="" width="22" height="22" align="absmiddle" /> Mini App Query Routes (`?p=...`)
 
 | URL Query | View / Action |
 | :--- | :--- |
@@ -106,7 +106,7 @@ flowchart LR
 
 ---
 
-## 📁 Project Structure
+## <img src="docs/icons/folder.svg" alt="" width="22" height="22" align="absmiddle" /> Project Structure
 
 ```text
 BlazeAccStore/
@@ -118,7 +118,7 @@ BlazeAccStore/
 ├── web/
 │   ├── index.html             # Glassmorphic Mini App frontend & ?p= MPA router
 │   └── sgx-logo.svg           # Custom SGXCODEX crimson shield-bolt brand logo
-├── docs/                      # GitHub Pages static showcase site
+├── docs/                      # GitHub Pages showcase & custom vector SVG icon pack
 ├── Dockerfile                 # Multi-arch Python 3.12 container image (exposes 8792)
 ├── .github/workflows/
 │   ├── ghcr.yml               # Multi-arch GHCR Docker build & publish workflow
@@ -146,7 +146,7 @@ BlazeAccStore/
 
 ---
 
-## 🚀 Quick Start
+## <img src="docs/icons/rocket.svg" alt="" width="22" height="22" align="absmiddle" /> Quick Start
 
 ### 1. Fork & Clone
 Click the **[Fork](https://github.com/blazenxt/BlazeAccStore/fork)** button at the top of this page, then clone your fork:
@@ -165,34 +165,34 @@ Open `.env` and fill in your Telegram Bot Token, Owner ID, Supplier / VoltX API 
 ### 3. Install & Run
 ```bash
 python -m venv venv
-source venv/bin/activate   # Windows: venv\Scripts\activate
+source venv/bin/activate   # Windows: venv\Scriptsctivate
 pip install -r requirements.txt
 python bot.py
 ```
 
 ---
 
-## 🔧 Environment Variables
+## <img src="docs/icons/sliders.svg" alt="" width="22" height="22" align="absmiddle" /> Environment Variables
 
 | Variable | Required | Description |
 | :--- | :---: | :--- |
-| `BOT_TOKEN` | ✅ | Telegram Bot API token from `@BotFather` |
-| `OWNER_ID` | ✅ | Primary numeric Telegram user ID with full owner access |
-| `OWNER_IDS` | ❌ | Comma-separated additional owner user IDs |
-| `CHEAP_API_BASE` | ✅ | TG Supplier API base URL (`https://cheap-api.godhosting.online/v1`) |
-| `CHEAP_API_KEY` | ✅ | TG Supplier API Bearer / X-API-Key token |
-| `VOLTX_API_KEY` | ❌ | VoltX Live OTP API key (also editable in `/admin`) |
-| `VOLTX_APP_PRICES` | ❌ | Per-app OTP overrides e.g. `wa:0,fb:0,tt:0` (`0` = FREE) |
-| `TG_API_CREDENTIALS` | ✅ | Comma-separated `api_id:api_hash` pairs for Telethon OTP & login |
-| `WEBAPP_PORT` | ❌ | Local port for Mini App `aiohttp` server (default: `8792`) |
-| `WEBAPP_URL` | ❌ | Public HTTPS URL (e.g. Cloudflare Tunnel / reverse proxy) for Web Store button |
-| `LOGS_CHAT_ID` | ❌ | Channel/Group ID for purchase, refund & deposit audit logs |
-| `TRAFFIC_LOGS_CHAT_ID` | ❌ | Comma-separated group IDs for live masked `#LiveOTP` traffic feed |
-| `DB_PATH` | ❌ | SQLite database file path (default: `data/store.db`) |
+| `BOT_TOKEN` | <img src="docs/icons/check.svg" alt="" width="16" height="16" align="absmiddle" /> | Telegram Bot API token from `@BotFather` |
+| `OWNER_ID` | <img src="docs/icons/check.svg" alt="" width="16" height="16" align="absmiddle" /> | Primary numeric Telegram user ID with full owner access |
+| `OWNER_IDS` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | Comma-separated additional owner user IDs |
+| `CHEAP_API_BASE` | <img src="docs/icons/check.svg" alt="" width="16" height="16" align="absmiddle" /> | TG Supplier API base URL (`https://cheap-api.godhosting.online/v1`) |
+| `CHEAP_API_KEY` | <img src="docs/icons/check.svg" alt="" width="16" height="16" align="absmiddle" /> | TG Supplier API Bearer / X-API-Key token |
+| `VOLTX_API_KEY` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | VoltX Live OTP API key (also editable in `/admin`) |
+| `VOLTX_APP_PRICES` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | Per-app OTP overrides e.g. `wa:0,fb:0,tt:0` (`0` = FREE) |
+| `TG_API_CREDENTIALS` | <img src="docs/icons/check.svg" alt="" width="16" height="16" align="absmiddle" /> | Comma-separated `api_id:api_hash` pairs for Telethon OTP & login |
+| `WEBAPP_PORT` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | Local port for Mini App `aiohttp` server (default: `8792`) |
+| `WEBAPP_URL` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | Public HTTPS URL (e.g. Cloudflare Tunnel / reverse proxy) for Web Store button |
+| `LOGS_CHAT_ID` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | Channel/Group ID for purchase, refund & deposit audit logs |
+| `TRAFFIC_LOGS_CHAT_ID` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | Comma-separated group IDs for live masked `#LiveOTP` traffic feed |
+| `DB_PATH` | <img src="docs/icons/dash.svg" alt="" width="16" height="16" align="absmiddle" /> | SQLite database file path (default: `data/store.db`) |
 
 ---
 
-## 🐳 Docker / GHCR Deployment
+## <img src="docs/icons/docker.svg" alt="" width="22" height="22" align="absmiddle" /> Docker / GHCR Deployment
 
 Pre-built multi-arch container images (`linux/amd64`, `linux/arm64`) are published on **GitHub Container Registry (GHCR)**:
 
@@ -207,13 +207,7 @@ docker pull ghcr.io/blazenxt/blazeaccstore:2.0.0
 cp .env.example .env
 mkdir -p data
 
-docker run -d \
-  --name blaze-store-bot \
-  --restart unless-stopped \
-  --env-file .env \
-  -p 8792:8792 \
-  -v $(pwd)/data:/app/data \
-  ghcr.io/blazenxt/blazeaccstore:latest
+docker run -d   --name blaze-store-bot   --restart unless-stopped   --env-file .env   -p 8792:8792   -v $(pwd)/data:/app/data   ghcr.io/blazenxt/blazeaccstore:latest
 ```
 
 ### Run with Docker Compose
@@ -223,7 +217,7 @@ docker compose up -d
 
 ---
 
-## 🖥️ Production Deployment (VPS + PM2 + Tunnel)
+## <img src="docs/icons/server.svg" alt="" width="22" height="22" align="absmiddle" /> Production Deployment (VPS + PM2 + Tunnel)
 
 ```bash
 pm2 start venv/bin/python --name blaze-store-bot -- bot.py
@@ -233,7 +227,7 @@ pm2 logs blaze-store-bot
 
 ---
 
-## 🤝 Contributing & Support
+## <img src="docs/icons/handshake.svg" alt="" width="22" height="22" align="absmiddle" /> Contributing & Support
 
 <div align="center">
 
@@ -244,6 +238,6 @@ pm2 logs blaze-store-bot
 
 ---
 
-## 📄 License
+## <img src="docs/icons/license.svg" alt="" width="22" height="22" align="absmiddle" /> License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.

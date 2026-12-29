@@ -71,6 +71,7 @@
       color: var(--text); transition: all 0.18s ease; cursor: pointer;
     }
     .btn:hover { border-color: var(--border-hi); transform: translateY(-1px); }
+    .btn svg { width: 17px; height: 17px; flex: none; }
     .btn-primary {
       background: linear-gradient(135deg, #ee3a48, #b3111c);
       border-color: rgba(255, 255, 255, 0.25);
@@ -83,7 +84,7 @@
 
     .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
     .hero { padding: 72px 0 44px; text-align: center; }
-    .hero-logo { width: 84px; height: 84px; margin: 0 auto 18px; display: block; filter: drop-shadow(0 12px 28px rgba(225, 29, 46, 0.45)); }
+    .hero-logo { width: 88px; height: 88px; margin: 0 auto 18px; display: block; filter: drop-shadow(0 12px 28px rgba(225, 29, 46, 0.45)); }
     .pill {
       display: inline-flex; align-items: center; gap: 8px;
       padding: 6px 14px; border-radius: 999px;
@@ -106,7 +107,8 @@
     .tech-chip { padding: 5px 12px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border); }
 
     section { padding: 44px 0; }
-    .section-title { font-family: 'Bricolage Grotesque', sans-serif; font-size: 1.8rem; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 8px; }
+    .section-title { font-family: 'Bricolage Grotesque', sans-serif; font-size: 1.8rem; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+    .section-title img { width: 26px; height: 26px; }
     .section-desc { color: var(--muted); margin-bottom: 26px; max-width: 700px; }
 
     .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
@@ -117,11 +119,14 @@
     }
     .card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
     .card-icon {
-      width: 40px; height: 40px; border-radius: 12px;
+      width: 44px; height: 44px; border-radius: 13px;
       display: inline-flex; align-items: center; justify-content: center;
-      background: rgba(225, 29, 46, 0.14); border: 1px solid rgba(244, 63, 94, 0.30);
-      font-size: 1.2rem; margin-bottom: 14px;
+      background: linear-gradient(145deg, rgba(225, 29, 46, 0.20), rgba(255, 255, 255, 0.03));
+      border: 1px solid rgba(244, 63, 94, 0.34);
+      box-shadow: 0 8px 18px rgba(0, 0, 0, 0.32);
+      margin-bottom: 14px;
     }
+    .card-icon img { width: 26px; height: 26px; display: block; }
     .card h3 { font-size: 1.06rem; margin-bottom: 8px; }
     .card p { color: var(--muted); font-size: 0.92rem; }
 
@@ -192,10 +197,22 @@
         Powered by <code>aiogram</code> v3, <code>aiohttp</code>, <code>Telethon</code>, and <code>aiosqlite</code>. Includes a full-featured glassmorphic <strong>Telegram Mini App Web Store</strong> with <code>?p=</code> MPA URL routing, 24/7 <strong>Live OTP Traffic Telemetry</strong>, 3-Tier TG Sessions with <code>777000</code> OTP extraction, USD-default FX, and UPI QR + Crypto payments.
       </p>
       <div class="hero-cta">
-        <a class="btn btn-primary" href="https://github.com/blazenxt/BlazeAccStore/fork" target="_blank" rel="noopener">🍴 Fork on GitHub</a>
-        <a class="btn btn-emerald" href="https://t.me/BLAZE_CHEAP_TG_BOT" target="_blank" rel="noopener">⚡ Live Demo Bot</a>
-        <a class="btn" href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener">🐳 GHCR Package (:2.0.0)</a>
-        <a class="btn" href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v2.0.0" target="_blank" rel="noopener">📦 Release v2.0.0</a>
+        <a class="btn btn-primary" href="https://github.com/blazenxt/BlazeAccStore/fork" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9"/><path d="M12 12v3"/></svg>
+          <span>Fork on GitHub</span>
+        </a>
+        <a class="btn btn-emerald" href="https://t.me/BLAZE_CHEAP_TG_BOT" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+          <span>Live Demo Bot</span>
+        </a>
+        <a class="btn" href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M7 8V5h4v3M13 8V5h4v3M8 14h8"/></svg>
+          <span>GHCR Package (:2.0.0)</span>
+        </a>
+        <a class="btn" href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v2.0.0" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#e3b95a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3.3 8.2L12 13l8.7-4.8M12 22V13"/></svg>
+          <span>Release v2.0.0</span>
+        </a>
       </div>
       <div class="tech-strip">
         <span class="tech-chip">Python 3.10+</span>
@@ -209,36 +226,36 @@
     </section>
 
     <section id="features">
-      <h2 class="section-title">What’s Inside v2.0.0</h2>
+      <h2 class="section-title"><img src="icons/miniapp.svg" alt="" /><span>What’s Inside v2.0.0</span></h2>
       <p class="section-desc">Everything needed for instant live OTP numbers, ready Telegram sessions, automated group traffic broadcasting, and a native Mini App storefront.</p>
       <div class="grid-3">
         <article class="card">
-          <div class="card-icon">🪩</div>
+          <div class="card-icon"><img src="icons/miniapp.svg" alt="Mini App" /></div>
           <h3>Mini App Web Store</h3>
           <p>Custom SGXCODEX shield-bolt identity, liquid-glass sliding red-lens nav, 34 full-bleed vector brand icons, cached SVG flags, and HMAC-verified <code>initData</code> auth.</p>
         </article>
         <article class="card">
-          <div class="card-icon">⚡</div>
+          <div class="card-icon"><img src="icons/bolt.svg" alt="Live OTP" /></div>
           <h3>Live OTP Traffic (VoltX)</h3>
           <p>30m rolling hit-velocity ranking, tear-stub <code>.nk</code> active tickets, up to 15 free route swaps, auto-refund protection, and dual-group <code>#LiveOTP</code> masked traffic feeds.</p>
         </article>
         <article class="card">
-          <div class="card-icon">🔑</div>
+          <div class="card-icon"><img src="icons/tg.svg" alt="Telegram Sessions" /></div>
           <h3>3-Tier TG Sessions &amp; 777000</h3>
           <p>Budget &amp; Verified supplier tiers with <code>/catalog/health</code> filtering plus Tier 3 SQLite Vault and built-in Telethon 5–8 digit <code>777000</code> OTP extraction.</p>
         </article>
         <article class="card">
-          <div class="card-icon">💱</div>
+          <div class="card-icon"><img src="icons/fx.svg" alt="Live FX" /></div>
           <h3>USD Default + Live FX</h3>
           <p>Real-time USD &lt;-&gt; INR exchange sync across bot menus, Mini App, and traffic channels, with per-app OTP pricing overrides including <code>FREE</code> mode.</p>
         </article>
         <article class="card">
-          <div class="card-icon">🔒</div>
+          <div class="card-icon"><img src="icons/shield.svg" alt="Order Vault" /></div>
           <h3>Order Vault &amp; Policies</h3>
           <p>Segregated <code>Success</code> and <code>Refunded (Masked)</code> order history with phone/secret redaction plus built-in <code>/terms</code>, <code>/privacy</code>, and <code>/refund</code> policy viewers.</p>
         </article>
         <article class="card">
-          <div class="card-icon">💳</div>
+          <div class="card-icon"><img src="icons/wallet.svg" alt="Wallet" /></div>
           <h3>UPI QR, USDT &amp; Binance Pay</h3>
           <p>Dynamic UPI QR generation (<code>qrcode</code> + <code>Pillow</code>), instant API top-up verification, USDT BEP20/TRC20, and Binance Pay support.</p>
         </article>
@@ -246,7 +263,7 @@
     </section>
 
     <section id="routes">
-      <h2 class="section-title">Mini App <code>?p=</code> MPA URL Routing</h2>
+      <h2 class="section-title"><img src="icons/routes.svg" alt="" /><span>Mini App <code>?p=</code> MPA URL Routing</span></h2>
       <p class="section-desc">Deep-link any store view with query strings while preserving Telegram <code>#tgWebAppData</code> authentication and native <code>BackButton</code> navigation.</p>
       <div class="arch-flow">
         <div class="arch-step">
@@ -273,7 +290,7 @@
     </section>
 
     <section id="deploy">
-      <h2 class="section-title">Instant Deployment</h2>
+      <h2 class="section-title"><img src="icons/docker.svg" alt="" /><span>Instant Deployment</span></h2>
       <p class="section-desc">Pull the multi-arch container image from GitHub Container Registry or run on a VPS with PM2.</p>
       <div class="deploy-box">
         <div class="tabs">
@@ -326,7 +343,7 @@ pm2 save</pre>
     </section>
 
     <section id="env">
-      <h2 class="section-title">Environment Variables</h2>
+      <h2 class="section-title"><img src="icons/sliders.svg" alt="" /><span>Environment Variables</span></h2>
       <p class="section-desc">Configure runtime settings via <code>.env</code> or adjust pricing, WebApp URL, and channels live inside <code>/admin</code>.</p>
       <div style="overflow-x:auto;">
         <table>
@@ -348,7 +365,7 @@ pm2 save</pre>
     </section>
 
     <footer>
-      <div>© 2026 <strong>BlazeAccStore · SGXCODEX</strong> · Licensed under <a href="https://github.com/blazenxt/BlazeAccStore/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--crimson);">MIT License</a></div>
+      <div>&copy; 2026 <strong>BlazeAccStore · SGXCODEX</strong> · Licensed under <a href="https://github.com/blazenxt/BlazeAccStore/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--crimson);">MIT License</a></div>
       <div>
         <a href="https://github.com/blazenxt/BlazeAccStore" target="_blank" rel="noopener" style="color:var(--crimson);">Repository</a> ·
         <a href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener" style="color:var(--crimson);">GHCR Registry</a> ·
