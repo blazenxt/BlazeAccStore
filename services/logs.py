@@ -291,10 +291,10 @@ async def post_live_traffic_hits(
             num_disp = h.get("phone_masked") or f"{rid}XXX"
 
             lines.append(
-                f"{app_pe} <b>{esc(name)}</b>  ·  <b>₹{price_inr:.0f}</b>  ·  {flag_pe} <code>{esc(loc_tag)}</code>\n"
-                f"   └ {esc(num_disp)}  ·  OTP <code>{esc(masked_code)}</code>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
+                f"{app_pe} <b>{esc(name)}</b> · <b>₹{price_inr:.0f}</b> · {flag_pe} <code>{esc(loc_tag)}</code>\n"
+                f"  └ <code>{esc(num_disp)}</code> · OTP <code>{esc(masked_code)}</code> · {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
             )
-            if code not in seen_app_codes and len(unique_apps) < 2:
+            if code not in seen_app_codes:
                 seen_app_codes.add(code)
                 unique_apps.append((code, name, price_inr))
 
@@ -308,13 +308,17 @@ async def post_live_traffic_hits(
         )
 
         rows = []
-        if unique_apps:
-            app_row = []
-            for code, name, p_inr in unique_apps:
-                aid = app_icon_id(code) or PACK_ICONS["phone"]
-                b_lbl = "Buy Number" if len(unique_apps) == 1 else f"Buy {name} • ₹{p_inr:.0f}"
-                app_row.append(btn(b_lbl, url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
-            rows.append(app_row)
+        if len(unique_apps) == 1:
+            code, _, _ = unique_apps[0]
+            aid = app_icon_id(code) or PACK_ICONS["phone"]
+            rows.append([btn("Buy Number", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid)])
+        elif unique_apps:
+            for i in range(0, len(unique_apps), 2):
+                app_row = []
+                for code, name, p_inr in unique_apps[i:i + 2]:
+                    aid = app_icon_id(code) or PACK_ICONS["phone"]
+                    app_row.append(btn(f"{name} • ₹{p_inr:.0f}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
+                rows.append(app_row)
         rows.append([btn("All Live Apps", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
         await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="@SGTGSTORELOGS")
@@ -388,8 +392,7 @@ async def post_live_traffic_radar(
                 f"{idx}. {app_pe} <b>{esc(name)}</b> (<b>₹{p_inr:.0f}</b>)  ›  "
                 f"{flag_pe} <code>{esc(loc_tag)}</code> <code>{esc(top_r['rid'])}XXX</code> · {stat_s}"
             )
-            if len(btn_items) < 4:
-                btn_items.append((code, name, p_inr))
+            btn_items.append((code, name, p_inr))
 
         body = "\n".join(lines)
         text = (
