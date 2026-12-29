@@ -803,7 +803,7 @@ async def api_tg_offers(request: web.Request) -> web.Response:
         return _json_ok({"tier": tier, "cc": cc, "page": 1, "total_pages": 1, "items": items})
 
     try:
-        res = await cheap_api.fetch_country_offers(tier, cc, page, empty_f, sort_mode="price_asc", per_page=16)
+        res = await cheap_api.fetch_country_offers(tier, cc, page, empty_f, per_page=16)
     except Exception as e:
         return _json_err(str(e), "TG_ERROR", 502)
 
