@@ -485,6 +485,8 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
 async def cb_browse_start_msg(message: Message) -> None:
     uid = message.from_user.id
     clear_user_state(uid)
+    from handlers.browse_otp import set_user_origin
+    set_user_origin(uid, "browse:start")
     store_name, curr = await asyncio.gather(
         db.get_setting("store_name", "SGXCODEX Acc Store"),
         db.get_user_currency(uid),
@@ -496,6 +498,8 @@ async def cb_browse_start_msg(message: Message) -> None:
 async def cb_browse_start(call: CallbackQuery) -> None:
     uid = call.from_user.id
     clear_user_state(uid)
+    from handlers.browse_otp import set_user_origin
+    set_user_origin(uid, "browse:start")
     store_name, curr = await asyncio.gather(
         db.get_setting("store_name", "SGXCODEX Acc Store"),
         db.get_user_currency(uid),
@@ -505,7 +509,10 @@ async def cb_browse_start(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "browse:tg")
 async def cb_browse_tg(call: CallbackQuery) -> None:
-    clear_user_state(call.from_user.id)
+    uid = call.from_user.id
+    clear_user_state(uid)
+    from handlers.browse_otp import set_user_origin
+    set_user_origin(uid, "browse:tg")
     store_name = await db.get_setting("store_name", "SGXCODEX Acc Store")
     text = (
         f"{card_head('telegram', '✈️', store_name, 'TELEGRAM HUB')}\n"

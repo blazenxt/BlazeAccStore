@@ -21,6 +21,49 @@ MAX_SWAPS_PER_ORDER = 15
 _active_otp_tasks: dict[int, asyncio.Task] = {}
 # otp_oid -> {seen_ids, alloc_ms, no_plus, national, candidate_rids, swaps, last_swap_ts, operator}
 _live_sessions: dict[int, dict] = {}
+_CORE_OTP_CODES = {c for c, _, _ in voltx.POPULAR_SERVICES}
+_user_svc_origin: dict[int, str] = {}
+_user_search_origin: dict[int, str] = {}
+_user_svc_view: dict[tuple[int, str], tuple[int, str]] = {}
+
+
+def set_user_origin(uid: int, origin: str) -> None:
+    _user_svc_origin[uid] = origin
+    _user_search_origin[uid] = origin
+
+
+def _resolve_svc_back(uid: int, svc: str) -> str:
+    if svc == "tg":
+        return "browse:tg"
+    origin = _user_svc_origin.get(uid)
+    if origin:
+        return origin
+    return "browse:start" if svc in _CORE_OTP_CODES else "otp:all:1"
+
+
+def _origin_label(cb: str) -> str:
+    if cb.startswith("otp:all:"):
+        return "Other Apps"
+    if cb == "otp:home":
+        return "OTP Hub"
+    if cb == "browse:tg":
+        return "Telegram Hub"
+    return "Catalog"
+
+
+def _service_back_row(uid: int, svc: str) -> list:
+    if svc == "tg":
+        return [
+            btn("Telegram Hub", cb="browse:tg", style="primary", icon=ICONS["back"]),
+            btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"]),
+        ]
+    back_cb = _resolve_svc_back(uid, svc)
+    if back_cb in ("otp:home",) or back_cb.startswith("otp:all:"):
+        return [
+            btn(_origin_label(back_cb), cb=back_cb, style="primary", icon=ICONS["back"]),
+            btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"]),
+        ]
+    return [btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"])]
 
 
 def _sort_label(sort_dir: str) -> str:
@@ -62,6 +105,7 @@ async def _show_voltx_error(call: CallbackQuery, err: Exception, back_cb: str = 
 async def cb_otp_home(call: CallbackQuery) -> None:
     uid = call.from_user.id
     clear_user_state(uid)
+    set_user_origin(uid, "otp:home")
     store_name, curr = await asyncio.gather(
         db.get_setting("store_name", "SGXCODEX Acc Store"),
         db.get_user_currency(uid),
@@ -126,13 +170,14 @@ async def cb_otp_home(call: CallbackQuery) -> None:
 async def cb_otp_all_services(call: CallbackQuery) -> None:
     uid = call.from_user.id
     page = max(1, int(call.data.split(":")[2] or 1))
+    set_user_origin(uid, f"otp:all:{page}")
     try:
         (all_services, _), curr = await asyncio.gather(
             voltx.fetch_live_catalog(),
             db.get_user_currency(uid),
         )
     except Exception as e:
-        await _show_voltx_error(call, e, "otp:home")
+        await _show_voltx_error(call, e, "browse:start")
         return
 
     core_codes = {c for c, _, _ in voltx.POPULAR_SERVICES}
@@ -149,7 +194,7 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
         await edit_and_answer(
             call,
             f"{card_head('phone', '📱', 'OTHER APPS')}\n{DIVIDER}\nNo other live-traffic apps active right now — tap Refresh shortly.",
-            kb([[btn("Refresh", cb="otp:all:1", style="primary", icon=PACK_ICONS["refresh"]), btn("Back", cb="otp:home", style="success", icon=ICONS["back"])]]),
+            kb([[btn("Refresh", cb="otp:all:1", style="primary", icon=PACK_ICONS["refresh"]), btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"])]]),
         )
         return
 
@@ -193,14 +238,16 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "otp:ss")
 async def cb_otp_search_svc(call: CallbackQuery) -> None:
-    set_user_state(call.from_user.id, "otp_service_search")
+    uid = call.from_user.id
+    set_user_state(uid, "otp_service_search")
+    s_back = _user_search_origin.get(uid, "browse:start")
     text = (
         f"{card_head('search', '🔎', 'SEARCH LIVE OTP SERVICE')}\n"
         f"{DIVIDER}\n"
         f"Send the app name (or code):\n\n"
         f"<code>WhatsApp</code>  ·  <code>Facebook</code>  ·  <code>TikTok</code>  ·  <code>Telegram</code>  ·  <code>IMO</code>"
     )
-    await edit_and_answer(call, text, kb([[btn("Back", cb="otp:home", style="success", icon=ICONS["back"])]]))
+    await edit_and_answer(call, text, kb([[btn(_origin_label(s_back), cb=s_back, style="success", icon=ICONS["back"])]]))
 
 
 async def _render_service_countries(
@@ -220,10 +267,11 @@ async def _render_service_countries(
             db.get_user_currency(uid),
         )
     except Exception as e:
+        back_cb = _resolve_svc_back(uid, svc)
         if call is not None:
-            await _show_voltx_error(call, e, "otp:home")
+            await _show_voltx_error(call, e, back_cb)
         else:
-            await safe_send(target, f"{pe('warning', '⚠️')} {esc(e)}", kb([[btn("Back", cb="otp:home", style="success", icon=ICONS["back"])]]))
+            await safe_send(target, f"{pe('warning', '⚠️')} {esc(e)}", kb([_service_back_row(uid, svc)]))
         return
 
     svc_name = voltx.service_display_name(svc, catalog)
@@ -236,7 +284,7 @@ async def _render_service_countries(
         )
         mk = kb([
             [btn("Other Apps", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"])],
-            [btn("OTP Hub", cb="otp:home", style="success", icon=ICONS["back"])],
+            [btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"])],
         ])
         if call is not None:
             await edit_and_answer(call, txt, mk)
@@ -248,6 +296,7 @@ async def _render_service_countries(
     total_hits = sum(c["hits"] for c in countries)
     total_pages = max(1, (len(countries) + COUNTRIES_PER_PAGE - 1) // COUNTRIES_PER_PAGE)
     page = max(1, min(page, total_pages))
+    _user_svc_view[(uid, svc)] = (page, sort_dir)
     slice_c = countries[(page - 1) * COUNTRIES_PER_PAGE: page * COUNTRIES_PER_PAGE]
 
     bal = float(u["balance"]) if u else 0.0
@@ -308,13 +357,7 @@ async def _render_service_countries(
         btn("Find Country", cb=f"otp:cs:{svc}", style="primary", icon=ICONS["search"]),
         btn(f"Sort: {_sort_label(sort_dir)}", cb=f"otp:svc:{svc}:1:{next_sort}", style="primary", icon=ICONS["sort"]),
     ])
-    if svc == "tg":
-        rows.append([
-            btn("Telegram Hub", cb="browse:tg", style="primary", icon=ICONS["back"]),
-            btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"]),
-        ])
-    else:
-        rows.append([btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"])])
+    rows.append(_service_back_row(uid, svc))
 
     mk = kb(rows)
     if call is not None:
@@ -347,15 +390,17 @@ async def cb_otp_service_countries(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("otp:cs:"))
 async def cb_otp_country_search(call: CallbackQuery) -> None:
+    uid = call.from_user.id
     svc = call.data.split(":")[2]
-    set_user_state(call.from_user.id, "otp_country_search", {"svc": svc})
+    set_user_state(uid, "otp_country_search", {"svc": svc})
+    svc_pg, svc_sort = _user_svc_view.get((uid, svc), (1, "t"))
     text = (
         f"{card_head('search', '🔎', 'FIND COUNTRY')}\n"
         f"{DIVIDER}\n"
         f"Type a country name, ISO code, or dial code:\n\n"
         f"<code>Madagascar</code>  ·  <code>DE</code>  ·  <code>+228</code>  ·  <code>Togo</code>"
     )
-    await edit_and_answer(call, text, kb([[btn("Back", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])]]))
+    await edit_and_answer(call, text, kb([[btn("Back", cb=f"otp:svc:{svc}:{svc_pg}:{svc_sort}", style="success", icon=ICONS["back"])]]))
 
 
 async def _render_country_detail(
@@ -420,7 +465,8 @@ async def _render_country_detail(
     rows = [[btn(f"Get Best Number  •  {price_disp}", cb=f"otp:b:{svc}:{c['country_id']}:{buy_rid}", style="success", icon=PACK_ICONS["bolt"])]]
     if c["range_count"] > 1:
         rows.append([btn(f"Choose Range ({c['range_count']} routes)", cb=f"otp:r:{svc}:{c['country_id']}", style="primary", icon=PACK_ICONS["signal"])])
-    rows.append([btn("Countries", cb=f"otp:svc:{svc}:1:t", style="primary", icon=ICONS["back"])])
+    svc_pg, svc_sort = _user_svc_view.get((uid, svc), (1, "t"))
+    rows.append([btn("Countries", cb=f"otp:svc:{svc}:{svc_pg}:{svc_sort}", style="primary", icon=ICONS["back"])])
     mk = kb(rows)
     if call is not None:
         await edit_and_answer(call, text, mk)
@@ -1043,7 +1089,10 @@ async def cb_otp_cancel(call: CallbackQuery, bot: Bot) -> None:
     await edit_and_answer(
         call,
         f"{pe('check', '✅')} <b>Order Cancelled</b>\n\n<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet.",
-        kb([[btn("OTP Services", cb="otp:home", style="primary"), btn("Main Menu", cb="menu:main", style="success")]]),
+        kb([
+            [btn("Buy Another", cb=f"otp:svc:{row['service_code']}:1:t", style="primary"), btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"])],
+            [btn("Main Menu", cb="menu:main", style="danger", icon=ICONS["back"])],
+        ]),
         answer_text="Refunded!",
     )
 
@@ -1056,10 +1105,12 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
     if mode == "otp_service_search":
         clear_user_state(uid)
         q = raw.lower()
+        s_back = _user_search_origin.get(uid, "browse:start")
+        s_lbl = _origin_label(s_back)
         try:
             svcs, _ = await voltx.fetch_live_catalog()
         except Exception as e:
-            await safe_send(message, f"{pe('warning', '⚠️')} {esc(e)}", kb([[btn("Back", cb="otp:home", style="success", icon=ICONS["back"])]]))
+            await safe_send(message, f"{pe('warning', '⚠️')} {esc(e)}", kb([[btn(s_lbl, cb=s_back, style="success", icon=ICONS["back"])]]))
             return True
 
         matched = [s for s in svcs if q in s["name"].lower() or q == s["code"].lower()][:16]
@@ -1067,7 +1118,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
             await safe_send(
                 message,
                 f"No live high-traffic OTP service matched <code>{esc(raw)}</code>.",
-                kb([[btn("Search Again", cb="otp:ss", style="primary", icon=ICONS["search"]), btn("Back", cb="otp:home", style="success", icon=ICONS["back"])]]),
+                kb([[btn("Search Again", cb="otp:ss", style="primary", icon=ICONS["search"]), btn(s_lbl, cb=s_back, style="success", icon=ICONS["back"])]]),
             )
             return True
 
@@ -1082,19 +1133,20 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
                 )
                 for s in matched[i:i + 2]
             ])
-        rows.append([btn("OTP Home", cb="otp:home", style="success", icon=ICONS["back"])])
+        rows.append([btn(s_lbl, cb=s_back, style="success", icon=ICONS["back"])])
         await safe_send(message, f"<b>{mbold('LIVE OTP SERVICE RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:", kb(rows))
         return True
 
     if mode == "otp_country_search":
         svc = state.get("data", {}).get("svc", "wa")
         clear_user_state(uid)
+        svc_pg, svc_sort = _user_svc_view.get((uid, svc), (1, "t"))
         q = raw.lower()
         q_digits = q.lstrip("+")
         try:
             countries, _ = await voltx.fetch_service_countries(svc)
         except Exception as e:
-            await safe_send(message, f"{pe('warning', '⚠️')} {esc(e)}", kb([[btn("Back", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])]]))
+            await safe_send(message, f"{pe('warning', '⚠️')} {esc(e)}", kb([[btn("Back", cb=f"otp:svc:{svc}:{svc_pg}:{svc_sort}", style="success", icon=ICONS["back"])]]))
             return True
 
         matched = [
@@ -1107,7 +1159,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
             await safe_send(
                 message,
                 f"No live range matched <code>{esc(raw)}</code> for this app.",
-                kb([[btn("Try Again", cb=f"otp:cs:{svc}", style="primary", icon=ICONS["search"]), btn("Back", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])]]),
+                kb([[btn("Try Again", cb=f"otp:cs:{svc}", style="primary", icon=ICONS["search"]), btn("Back", cb=f"otp:svc:{svc}:{svc_pg}:{svc_sort}", style="success", icon=ICONS["back"])]]),
             )
             return True
 
@@ -1120,7 +1172,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
                 stat_part = f"{c['hits']}h" if c["hits"] > 0 else f"{c['range_count']}r"
                 row.append(btn(f"{code_part} • {stat_part}", cb=f"otp:c:{svc}:{c['country_id']}", style="primary", icon=f_eid or PACK_ICONS["globe"]))
             rows.append(row)
-        rows.append([btn("All Countries", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])])
+        rows.append([btn("All Countries", cb=f"otp:svc:{svc}:{svc_pg}:{svc_sort}", style="success", icon=ICONS["back"])])
         await safe_send(message, f"<b>{mbold('COUNTRY RESULTS')}</b>\n{DIVIDER}\nLive traffic matches for <code>{esc(raw)}</code>:", kb(rows))
         return True
 
