@@ -26,6 +26,7 @@ DEFAULT_SETTINGS = {
     "voltx_base_url": os.getenv("VOLTX_BASE_URL", "https://api.2oo9.cloud/MXS47FLFX0U/tnevs/@public/api"),
     "voltx_api_key": os.getenv("VOLTX_API_KEY", ""),
     "voltx_otp_price_inr": os.getenv("VOLTX_OTP_PRICE_INR", "5.0"),
+    "voltx_app_prices": os.getenv("VOLTX_APP_PRICES", "tg:12,wa:10,ig:6,twilio:5,fb:4,tt:4,imo:4"),
     "upi_id": os.getenv("UPI_ID", ""),
     "upi_name": os.getenv("UPI_NAME", "SGXCODEX Acc Store"),
     "upi_min": "30",

@@ -141,12 +141,14 @@ async def main() -> None:
 
     asyncio.create_task(_prewarm_cache())
     fx_task = asyncio.create_task(fx.start_fx_loop())
+    voltx_task = asyncio.create_task(voltx.start_traffic_loop())
 
     logger.info("Starting SGXCODEX Acc Store Bot...")
     try:
         await dp.start_polling(bot, polling_timeout=30, allowed_updates=dp.resolve_used_update_types())
     finally:
         fx_task.cancel()
+        voltx_task.cancel()
         await asyncio.gather(
             cheap_api.close_client(),
             voltx.close_client(),

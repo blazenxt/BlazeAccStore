@@ -52,6 +52,18 @@ _CANONICAL_SIDS: dict[str, tuple[str, str]] = {
 _cache: dict[str, tuple[float, Any]] = {}
 _client: Optional[httpx.AsyncClient] = None
 
+# Rolling 30-minute traffic telemetry populated 24/7 by start_traffic_loop()
+# (svc_code, rid) -> {otp_id_or_sig: event_ts_sec}
+_rolling_hits: dict[tuple[str, str], dict[str, float]] = {}
+# rid -> expiry timestamp when /getnum returned NO_STOCK (2946)
+_no_stock_until: dict[str, float] = {}
+# (svc_code, rid) -> {"ok": float, "miss": float, "last_ts": float}
+_range_quality: dict[tuple[str, str], dict[str, float]] = {}
+
+_TRAFFIC_REFRESH_SEC = 12.0
+_HIT_WINDOW_SEC = 1800.0
+_NO_STOCK_COOLDOWN_SEC = 90.0
+
 
 class VoltXError(RuntimeError):
     def __init__(self, message: str, code: str = "") -> None:
@@ -92,7 +104,27 @@ async def close_client() -> None:
     _client = None
 
 
-async def _cfg() -> tuple[str, str, float]:
+DEFAULT_APP_PRICES_STR = "tg:12,wa:10,ig:6,twilio:5,fb:4,tt:4,imo:4"
+
+
+def parse_app_prices(raw: str, default_price: float) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for part in str(raw or "").replace("\n", ",").split(","):
+        if ":" not in part:
+            continue
+        k, v = part.split(":", 1)
+        code = k.strip().lower()
+        if not code:
+            continue
+        try:
+            p = max(0.5, float(v.strip()))
+            out[code] = round(p, 2)
+        except Exception:
+            continue
+    return out
+
+
+async def _cfg() -> tuple[str, str, float, dict[str, float]]:
     s = await db.get_all_settings()
     base = (s.get("voltx_base_url") or os.getenv("VOLTX_BASE_URL", "") or DEFAULT_BASE_URL).strip().rstrip("/")
     key = (s.get("voltx_api_key") or os.getenv("VOLTX_API_KEY", "")).strip()
@@ -100,7 +132,21 @@ async def _cfg() -> tuple[str, str, float]:
         otp_price = max(0.5, float(s.get("voltx_otp_price_inr", "5.0") or 5.0))
     except Exception:
         otp_price = 5.0
-    return base, key, otp_price
+    raw_map = s.get("voltx_app_prices") or os.getenv("VOLTX_APP_PRICES", "") or DEFAULT_APP_PRICES_STR
+    price_map = parse_app_prices(raw_map, otp_price)
+    return base, key, otp_price, price_map
+
+
+async def get_service_price_inr(svc_code: str) -> float:
+    _, _, default_price, price_map = await _cfg()
+    return price_map.get((svc_code or "").strip().lower(), default_price)
+
+
+def price_range_inr(catalog: list[dict[str, Any]], fallback: float = 5.0) -> tuple[float, float]:
+    prices = [float(s.get("price_inr") or fallback) for s in (catalog or [])]
+    if not prices:
+        return fallback, fallback
+    return min(prices), max(prices)
 
 
 def normalize_sid(raw_sid: str) -> tuple[str, str]:
@@ -116,8 +162,96 @@ def _clean_rid(range_str: str) -> str:
     return re.sub(r"[^0-9]", "", str(range_str or ""))
 
 
+def mark_no_stock(rid: str) -> None:
+    if rid:
+        _no_stock_until[str(rid)] = time.time() + _NO_STOCK_COOLDOWN_SEC
+
+
+def is_in_cooldown(rid: str) -> bool:
+    exp = _no_stock_until.get(str(rid), 0.0)
+    if exp and time.time() < exp:
+        return True
+    _no_stock_until.pop(str(rid), None)
+    return False
+
+
+def record_range_success(svc_code: str, rid: str) -> None:
+    if not svc_code or not rid:
+        return
+    q = _range_quality.setdefault((svc_code, str(rid)), {"ok": 0.0, "miss": 0.0, "last_ts": 0.0})
+    q["ok"] = min(20.0, q["ok"] + 1.0)
+    q["miss"] = max(0.0, q["miss"] - 1.0)
+    q["last_ts"] = time.time()
+    _no_stock_until.pop(str(rid), None)
+
+
+def record_range_miss(svc_code: str, rid: str) -> None:
+    if not svc_code or not rid:
+        return
+    q = _range_quality.setdefault((svc_code, str(rid)), {"ok": 0.0, "miss": 0.0, "last_ts": 0.0})
+    q["miss"] = min(20.0, q["miss"] + 1.0)
+    q["last_ts"] = time.time()
+
+
+def _update_rolling_telemetry(console_hits: list[dict[str, Any]]) -> None:
+    now = time.time()
+    cutoff = now - _HIT_WINDOW_SEC
+    for h in console_hits:
+        raw_sid = str(h.get("sid") or "").strip()
+        if not raw_sid or raw_sid.isdigit():
+            continue
+        code, _ = normalize_sid(raw_sid)
+        rid = _clean_rid(str(h.get("range") or ""))
+        if not rid:
+            continue
+        ts_raw = float(h.get("time") or 0)
+        ts_sec = ts_raw / 1000.0 if ts_raw > 1e11 else (ts_raw or now)
+        if ts_sec < cutoff or ts_sec > now + 300:
+            ts_sec = now
+        sig = f"{ts_raw}:{hash(h.get('message') or '')}"
+        bucket = _rolling_hits.setdefault((code, rid), {})
+        bucket[sig] = ts_sec
+
+    # Prune stale hits > 30m
+    dead_keys = []
+    for k, bucket in _rolling_hits.items():
+        stale = [sig for sig, ts in bucket.items() if ts < cutoff]
+        for sig in stale:
+            bucket.pop(sig, None)
+        if not bucket:
+            dead_keys.append(k)
+    for k in dead_keys:
+        _rolling_hits.pop(k, None)
+
+
+def _range_live_metrics(svc_code: str, rid: str, snapshot_hits: int, from_liveaccess: bool) -> dict[str, Any]:
+    now = time.time()
+    bucket = _rolling_hits.get((svc_code, rid), {})
+    hits_5m = sum(1 for ts in bucket.values() if ts >= now - 300.0)
+    hits_15m = max(snapshot_hits, sum(1 for ts in bucket.values() if ts >= now - 900.0))
+    q = _range_quality.get((svc_code, rid), {})
+    ok_n = float(q.get("ok", 0.0))
+    miss_n = float(q.get("miss", 0.0))
+    cooldown = is_in_cooldown(rid)
+    score = (
+        hits_5m * 4.0
+        + hits_15m * 1.5
+        + (2.5 if from_liveaccess else 0.0)
+        + ok_n * 20.0
+        - min(miss_n, 10.0) * 1.5
+        - (1000.0 if cooldown else 0.0)
+    )
+    return {
+        "hits_5m": hits_5m,
+        "hits_15m": hits_15m,
+        "score": score,
+        "cooldown": cooldown,
+        "ok_n": int(ok_n),
+    }
+
+
 async def _req(method: str, path: str, json_body: Optional[dict] = None) -> dict[str, Any]:
-    base, key, _ = await _cfg()
+    base, key, _, _ = await _cfg()
     if not key:
         raise VoltXError("VOLTX_KEY_MISSING", code="VOLTX_KEY_MISSING")
 
@@ -154,11 +288,13 @@ async def _req(method: str, path: str, json_body: Optional[dict] = None) -> dict
 
 
 async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]], float]:
-    """Return high-traffic live services & ranges combining /liveaccess and /console."""
-    _, _, otp_price = await _cfg()
+    """Return high-traffic live services & ranges combining /liveaccess, /console, and rolling velocity."""
+    _, _, otp_price, price_map = await _cfg()
     if not force:
         cached = _get_cached("voltx:catalog")
         if cached is not None:
+            for item in cached:
+                item["price_inr"] = price_map.get(item["code"], otp_price)
             return cached, otp_price
 
     live_res, console_res = await asyncio.gather(
@@ -176,12 +312,13 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
     console_hits = []
     if not isinstance(console_res, Exception):
         console_hits = ((console_res.get("data") or {}).get("hits") or [])
+        _update_rolling_telemetry(console_hits)
 
-    # Count live console hits per (svc_code, rid) and total per svc_code
-    svc_hits: dict[str, int] = {}
-    range_hits: dict[tuple[str, str], int] = {}
+    svc_snap_hits: dict[str, int] = {}
+    range_snap_hits: dict[tuple[str, str], int] = {}
     svc_latest: dict[str, int] = {}
     console_ranges: dict[str, set[str]] = {}
+    liveaccess_rids: dict[str, set[str]] = {}
 
     for h in console_hits:
         raw_sid = str(h.get("sid") or "").strip()
@@ -192,8 +329,8 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
         if not rid:
             continue
         ts = int(h.get("time") or 0)
-        svc_hits[code] = svc_hits.get(code, 0) + 1
-        range_hits[(code, rid)] = range_hits.get((code, rid), 0) + 1
+        svc_snap_hits[code] = svc_snap_hits.get(code, 0) + 1
+        range_snap_hits[(code, rid)] = range_snap_hits.get((code, rid), 0) + 1
         if ts > svc_latest.get(code, 0):
             svc_latest[code] = ts
         console_ranges.setdefault(code, set()).add(rid)
@@ -210,7 +347,6 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
             "name": name,
             "rids": set(),
             "last_at": 0,
-            "hits_15m": 0,
         })
         if last_at > entry["last_at"]:
             entry["last_at"] = last_at
@@ -218,6 +354,7 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
             rid = _clean_rid(r)
             if len(rid) >= 3:
                 entry["rids"].add(rid)
+                liveaccess_rids.setdefault(code, set()).add(rid)
 
     for code, rids in console_ranges.items():
         if code not in by_code:
@@ -227,7 +364,6 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
                 "name": name,
                 "rids": set(),
                 "last_at": svc_latest.get(code, 0),
-                "hits_15m": 0,
             }
         entry = by_code[code]
         entry["rids"].update(r for r in rids if len(r) >= 3)
@@ -239,34 +375,69 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
         rids = sorted(entry["rids"])
         if not rids:
             continue
-        hits_15m = svc_hits.get(code, 0)
+        la_set = liveaccess_rids.get(code, set())
         ranges_meta = []
+        total_hits_5m = 0
+        total_hits_15m = 0
+        best_score = -9999.0
         for rid in rids:
             iso, cname, flag, dial = detect_country_by_phone(rid)
-            rh = range_hits.get((code, rid), 0)
+            snap_h = range_snap_hits.get((code, rid), 0)
+            m = _range_live_metrics(code, rid, snap_h, from_liveaccess=(rid in la_set))
+            total_hits_5m += m["hits_5m"]
+            total_hits_15m += m["hits_15m"]
+            if m["score"] > best_score:
+                best_score = m["score"]
             ranges_meta.append({
                 "rid": rid,
                 "label": f"{rid}XXX",
-                "hits": rh,
+                "hits": m["hits_15m"],
+                "hits_5m": m["hits_5m"],
+                "score": m["score"],
+                "cooldown": m["cooldown"],
                 "iso": iso,
                 "country_name": cname,
                 "flag": flag,
                 "dial": dial,
             })
-        ranges_meta.sort(key=lambda x: (-x["hits"], len(x["rid"]), x["rid"]))
+        ranges_meta.sort(key=lambda x: (-x["score"], -x["hits"], len(x["rid"]), x["rid"]))
+        hits_15m = max(svc_snap_hits.get(code, 0), total_hits_15m)
+        svc_score = total_hits_5m * 4.0 + hits_15m * 1.5 + len(ranges_meta) * 0.6 + (best_score if best_score > 0 else 0.0)
         out.append({
             "code": code,
             "name": entry["name"],
+            "price_inr": price_map.get(code, otp_price),
+            "hits_5m": total_hits_5m,
             "hits_15m": hits_15m,
+            "score": svc_score,
             "last_at": entry["last_at"],
             "range_count": len(ranges_meta),
             "ranges": ranges_meta,
         })
 
-    # Rank strictly by live traffic (hits_15m desc, range_count desc, last_at desc)
-    out.sort(key=lambda s: (-s["hits_15m"], -s["range_count"], -s["last_at"], s["name"]))
-    _set_cached("voltx:catalog", out, ttl=20.0)
+    out.sort(key=lambda s: (-s["score"], -s["hits_15m"], -s["range_count"], -s["last_at"], s["name"]))
+    _set_cached("voltx:catalog", out, ttl=15.0)
     return out, otp_price
+
+
+def get_cached_catalog_snapshot() -> list[dict[str, Any]]:
+    """Non-blocking instant snapshot from RAM cache (populated 24/7 by traffic daemon)."""
+    return _get_cached("voltx:catalog") or []
+
+
+async def start_traffic_loop() -> None:
+    """24/7 background loop refreshing VoltX live traffic & rolling velocity."""
+    await asyncio.sleep(2.0)
+    while True:
+        try:
+            _, key, _, _ = await _cfg()
+            if key:
+                await fetch_live_catalog(force=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.debug("VoltX background refresh skipped: %s", e)
+        await asyncio.sleep(_TRAFFIC_REFRESH_SEC)
 
 
 def service_display_name(svc_code: str, catalog: Optional[list[dict[str, Any]]] = None) -> str:
@@ -283,12 +454,13 @@ def service_display_name(svc_code: str, catalog: Optional[list[dict[str, Any]]] 
 
 
 async def fetch_service_countries(svc_code: str, sort_dir: str = "t") -> tuple[list[dict[str, Any]], float]:
-    """Return countries & live ranges for a service, ordered by traffic by default."""
-    catalog, otp_price = await fetch_live_catalog()
+    """Return countries & live ranges for a service, automatically ranked by live traffic velocity."""
+    catalog, default_price = await fetch_live_catalog()
     low = (svc_code or "").strip().lower()
     svc_obj = next((s for s in catalog if s["code"] == low), None)
+    svc_price = float((svc_obj or {}).get("price_inr") or await get_service_price_inr(low) or default_price)
     if not svc_obj:
-        return [], otp_price
+        return [], svc_price
 
     by_iso: dict[str, dict[str, Any]] = {}
     for rm in svc_obj["ranges"]:
@@ -299,24 +471,31 @@ async def fetch_service_countries(svc_code: str, sort_dir: str = "t") -> tuple[l
             "name": rm["country_name"],
             "flag": rm["flag"],
             "dial": rm["dial"],
-            "price_inr": otp_price,
+            "price_inr": svc_price,
             "hits": 0,
+            "hits_5m": 0,
+            "score": -9999.0,
             "ranges": [],
         })
         c_entry["hits"] += rm["hits"]
+        c_entry["hits_5m"] += rm["hits_5m"]
+        if rm["score"] > c_entry["score"]:
+            c_entry["score"] = rm["score"]
         c_entry["ranges"].append(rm)
 
     countries = list(by_iso.values())
     for c in countries:
-        c["ranges"].sort(key=lambda r: (-r["hits"], len(r["rid"]), r["rid"]))
+        c["ranges"].sort(key=lambda r: (-r["score"], -r["hits"], len(r["rid"]), r["rid"]))
         c["range_count"] = len(c["ranges"])
         c["best_rid"] = c["ranges"][0]["rid"]
+        if c["hits"] > 0:
+            c["score"] = max(c["score"], c["hits_5m"] * 4.0 + c["hits"] * 1.5 + c["range_count"] * 0.4)
 
     if sort_dir == "a":
         countries.sort(key=lambda c: c["name"].lower())
     else:
-        countries.sort(key=lambda c: (-c["hits"], -c["range_count"], c["name"].lower()))
-    return countries, otp_price
+        countries.sort(key=lambda c: (-c["score"], -c["hits"], -c["range_count"], c["name"].lower()))
+    return countries, svc_price
 
 
 async def get_recent_otp_ids() -> set[str]:
@@ -329,43 +508,61 @@ async def get_recent_otp_ids() -> set[str]:
 
 
 async def allocate_number(
-    rid_or_list: str | list[str],
+    candidates: list[dict[str, Any]] | list[str] | str,
     exclude_rids: Optional[set[str]] = None,
+    max_attempts: int = 6,
 ) -> dict[str, Any]:
-    """Allocate a number from /getnum, auto-trying fallback ranges if needed."""
-    candidates = [rid_or_list] if isinstance(rid_or_list, str) else list(rid_or_list)
+    """Allocate a number from /getnum with automatic fallback and dead-range cooldown."""
+    raw_list = [candidates] if isinstance(candidates, str) else list(candidates)
+    items: list[dict[str, Any]] = []
+    for x in raw_list:
+        if isinstance(x, dict):
+            items.append(x)
+        else:
+            iso, cname, flag, _ = detect_country_by_phone(str(x))
+            items.append({"rid": str(x), "iso": iso, "country_name": cname, "flag": flag})
+
+    # Prefer active non-cooldown ranges not in exclude_rids first
+    avail = [it for it in items if not is_in_cooldown(it["rid"])]
+    if not avail:
+        avail = items
     if exclude_rids:
-        filtered = [r for r in candidates if r not in exclude_rids]
-        if filtered:
-            candidates = filtered
+        unseen = [it for it in avail if it["rid"] not in exclude_rids]
+        if unseen:
+            avail = unseen
 
     seen_ids = await get_recent_otp_ids()
     last_err: Optional[Exception] = None
-    for rid in candidates[:4]:
+    for it in avail[:max_attempts]:
+        rid = str(it["rid"])
         try:
-            res = await _req("POST", "/getnum", {"rid": str(rid)})
+            res = await _req("POST", "/getnum", {"rid": rid})
             d = res.get("data") or {}
             full_num = str(d.get("full_number") or "").strip()
             no_plus = str(d.get("no_plus_number") or full_num.lstrip("+")).strip()
             nat = str(d.get("national_number") or "").strip()
             if not full_num and no_plus:
                 full_num = f"+{no_plus}"
+            iso, cname, flag, _ = detect_country_by_phone(no_plus or rid)
             return {
                 "phone": full_num,
                 "no_plus": no_plus,
                 "national": nat,
-                "country": str(d.get("country") or ""),
+                "country": str(d.get("country") or it.get("country_name") or cname),
+                "iso": str(it.get("iso") or iso),
+                "flag": str(it.get("flag") or flag),
                 "operator": str(d.get("operator") or ""),
-                "rid": str(rid),
+                "rid": rid,
                 "seen_ids": seen_ids,
                 "alloc_ms": int(time.time() * 1000) - 10_000,
             }
         except VoltXError as e:
             last_err = e
             if e.code == "NO_STOCK":
+                mark_no_stock(rid)
                 continue
             raise
-    raise last_err or VoltXError("No numbers available on selected range right now.", code="NO_STOCK")
+    raise last_err or VoltXError("No numbers available on selected ranges right now.", code="NO_STOCK")
 
 
 def extract_otp_code(message: str) -> str:
@@ -374,7 +571,6 @@ def extract_otp_code(message: str) -> str:
     m_dash = re.search(r"\b(\d{3}-\d{3})\b", clean)
     if m_dash:
         return m_dash.group(1)
-    # Match 4-8 digit OTP standalone (skip trailing base64 app hashes like H29Q+Fsn4Sr)
     for m in re.finditer(r"(?<![A-Za-z0-9+/=])(\d{4,8})(?![A-Za-z0-9+/=])", clean):
         return m.group(1)
     m_any = re.search(r"\b(\d{4,8})\b", clean)

@@ -68,34 +68,50 @@ async def cb_otp_home(call: CallbackQuery) -> None:
     )
 
     try:
-        catalog, otp_price = await voltx.fetch_live_catalog()
+        catalog, default_price = await voltx.fetch_live_catalog()
     except Exception:
-        catalog, otp_price = [], 5.0
+        catalog, default_price = [], 5.0
 
     hits_map = {s["code"]: s for s in catalog}
-    price_disp = fx.fmt_money(otp_price, curr)
+    min_p, max_p = voltx.price_range_inr(catalog, default_price)
+    price_disp = fx.fmt_money(min_p, curr) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_money(min_p, curr)} – {fx.fmt_money(max_p, curr)}"
     live_cnt = len(catalog)
-
-    text = (
-        f"{card_head('bolt', '⚡️', store_name, 'HIGH-TRAFFIC OTP')}\n"
-        f"{DIVIDER}\n"
-        f"<blockquote>"
-        f"{pe('fire', '🔥')} <b>Live Traffic</b>  ›  <code>{live_cnt} active apps</code>\n"
-        f"{pe('coin', '🪙')} <b>OTP Rate</b>  ›  <b>{price_disp}</b> / SMS\n"
-        f"{pe('refresh', '↩️')} <b>Protection</b>  ›  Free number swap + 100% auto-refund"
-        f"</blockquote>\n"
-        f"{pe('bolt', '⚡️')} Pick a high-traffic app below:"
+    top_svc = catalog[0] if catalog else None
+    surge_line = (
+        f"\n{pe('bolt', '⚡️')} <b>Hottest Now</b>  ›  <b>{esc(top_svc['name'])}</b> ({pe('fire', '🔥')} {top_svc['hits_15m']} live hits)"
+        if top_svc and top_svc.get("hits_15m")
+        else ""
     )
 
+    text = (
+        f"{card_head('bolt', '⚡️', store_name, 'AUTO HIGH-TRAFFIC OTP')}\n"
+        f"{DIVIDER}\n"
+        f"<blockquote>"
+        f"{pe('fire', '🔥')} <b>Live Traffic</b>  ›  <code>{live_cnt} active apps</code>{surge_line}\n"
+        f"{pe('coin', '🪙')} <b>OTP Rates</b>  ›  <b>{price_disp}</b> / SMS\n"
+        f"{pe('refresh', '↩️')} <b>Protection</b>  ›  Auto best-route + free swap + 100% auto-refund"
+        f"</blockquote>\n"
+        f"{pe('bolt', '⚡️')} Pick an app below (auto-ranked by live traffic):"
+    )
+
+    ranked_pop = sorted(
+        voltx.POPULAR_SERVICES,
+        key=lambda item: (
+            -(hits_map.get(item[0], {}).get("score", 0.0)),
+            -(hits_map.get(item[0], {}).get("hits_15m", 0)),
+        ),
+    )
     rows = []
-    for i in range(0, len(voltx.POPULAR_SERVICES), 2):
+    for i in range(0, len(ranked_pop), 2):
         row = []
-        for code, name, em in voltx.POPULAR_SERVICES[i:i + 2]:
+        for code, name, em in ranked_pop[i:i + 2]:
             eid = app_icon_id(code)
             st = hits_map.get(code)
-            h_txt = f" · 🔥{st['hits_15m']}" if st and st.get("hits_15m") else ""
+            p_inr = float(st["price_inr"]) if st and st.get("price_inr") else await voltx.get_service_price_inr(code)
+            p_short = fx.fmt_price_short(p_inr, curr)
+            h_txt = f" · {st['hits_15m']}h" if st and st.get("hits_15m") else (f" · {st['range_count']}r" if st else "")
             base_lbl = name if eid else f"{em} {name}"
-            row.append(btn(f"{base_lbl}{h_txt}", cb=f"otp:svc:{code}:1:t", style="primary", icon=eid or PACK_ICONS["phone"]))
+            row.append(btn(f"{base_lbl} · {p_short}{h_txt}", cb=f"otp:svc:{code}:1:t", style="primary", icon=eid or PACK_ICONS["phone"]))
         rows.append(row)
 
     rows.append([
@@ -108,9 +124,13 @@ async def cb_otp_home(call: CallbackQuery) -> None:
 
 @router.callback_query(F.data.startswith("otp:all:"))
 async def cb_otp_all_services(call: CallbackQuery) -> None:
+    uid = call.from_user.id
     page = max(1, int(call.data.split(":")[2] or 1))
     try:
-        services, _ = await voltx.fetch_live_catalog()
+        (services, _), curr = await asyncio.gather(
+            voltx.fetch_live_catalog(),
+            db.get_user_currency(uid),
+        )
     except Exception as e:
         await _show_voltx_error(call, e, "otp:home")
         return
@@ -139,8 +159,9 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
         row = []
         for s in slice_s[i:i + 2]:
             eid = app_icon_id(s["code"])
-            badge = f" 🔥{s['hits_15m']}" if s.get("hits_15m") else f" · {s['range_count']}r"
-            lbl = f"{s['name'][:15]}{badge}"
+            p_short = fx.fmt_price_short(float(s.get("price_inr") or 5.0), curr)
+            stat = f"{s['hits_15m']}h" if s.get("hits_15m") else f"{s['range_count']}r"
+            lbl = f"{s['name'][:12]} · {p_short} · {stat}"
             row.append(btn(lbl, cb=f"otp:svc:{s['code']}:1:t", style="primary", icon=eid or PACK_ICONS["phone"]))
         rows.append(row)
 
@@ -220,7 +241,8 @@ async def _render_service_countries(
 
     bal = float(u["balance"]) if u else 0.0
     price_disp = fx.fmt_money(otp_price, curr)
-    hits_badge = f" · 🔥 {total_hits} live hits" if total_hits else ""
+    fire_ico = pe("fire", "🔥")
+    hits_badge = f" · {fire_ico} {total_hits} live hits" if total_hits else ""
 
     globe_ico = pe("globe", "🌐")
     active_val = f"<code>{total_ranges} ranges</code>  •  {globe_ico} <code>{len(countries)} Regions</code>{hits_badge}"
@@ -237,15 +259,27 @@ async def _render_service_countries(
     )
 
     rows = []
+    if page == 1 and countries:
+        top_c = countries[0]
+        top_badge = f" · {top_c['hits']} hits" if top_c.get("hits") else ""
+        top_code = f"{top_c['iso']}{top_c['dial']}" if top_c.get("dial") else top_c["iso"]
+        rows.append([
+            btn(
+                f"Auto Best ({top_code}{top_badge})  •  {price_disp}",
+                cb=f"otp:b:{svc}:BEST:auto",
+                style="success",
+                icon=PACK_ICONS["bolt"],
+            )
+        ])
+
     for i in range(0, len(slice_c), 2):
         row = []
         for c in slice_c[i:i + 2]:
             f_eid = flag_icon_id(c["flag"])
-            prefix = f"{c['flag']} " if (not f_eid and c["flag"]) else ""
             code_part = f"{c['iso']}{c['dial']}" if c["dial"] else c["iso"]
-            stat_part = f"🔥{c['hits']}" if c["hits"] > 0 else f"{c['range_count']}r"
-            lbl = f"{prefix}{code_part} • {stat_part}"
-            row.append(btn(lbl, cb=f"otp:c:{svc}:{c['country_id']}", style="primary", icon=f_eid or None))
+            stat_part = f"{c['hits']}h" if c["hits"] > 0 else f"{c['range_count']}r"
+            lbl = f"{code_part} • {stat_part}"
+            row.append(btn(lbl, cb=f"otp:c:{svc}:{c['country_id']}", style="primary", icon=f_eid or PACK_ICONS["globe"]))
         rows.append(row)
 
     if total_pages > 1:
@@ -331,7 +365,8 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
     c_hits = c["hits"]
     c_rcnt = c["range_count"]
     best_lbl = best_r["label"]
-    hits_line = f"{spec('Live Hits (15m)', f'🔥 <b>{c_hits} hits</b>')}\n" if c_hits > 0 else ""
+    fire_ico = pe("fire", "🔥")
+    hits_line = f"{spec('Live Hits (15m)', f'{fire_ico} <b>{c_hits} hits</b>')}\n" if c_hits > 0 else ""
 
     text = (
         f"{card_head('phone', '📱', svc_name.upper(), c['iso'])}\n"
@@ -384,8 +419,8 @@ async def cb_otp_ranges(call: CallbackQuery) -> None:
     for i in range(0, min(len(c["ranges"]), 16), 2):
         row = []
         for r in c["ranges"][i:i + 2]:
-            h_tag = f" • 🔥{r['hits']}" if r["hits"] > 0 else ""
-            row.append(btn(f"{r['label']}{h_tag}", cb=f"otp:b:{svc}:{iso}:{r['rid']}", style="primary"))
+            h_tag = f" · {r['hits']} hits" if r["hits"] > 0 else ""
+            row.append(btn(f"{r['label']}{h_tag}", cb=f"otp:b:{svc}:{iso}:{r['rid']}", style="primary", icon=PACK_ICONS["bolt"] if r["hits"] > 0 else PACK_ICONS["signal"]))
         rows.append(row)
     rows.append([btn("Back", cb=f"otp:c:{svc}:{iso}", style="success", icon=ICONS["back"])])
     await edit_and_answer(call, text, kb(rows))
@@ -427,6 +462,7 @@ async def _poll_otp_sms(
             if res and res.get("code"):
                 code = res["code"]
                 full_msg = res.get("message") or code
+                voltx.record_range_success(svc_code, row["provider_id"] if "provider_id" in row.keys() else "")
                 await conn.execute("UPDATE otp_orders SET status = 'completed', code = ? WHERE id = ?", (code, otp_oid))
                 await conn.execute(
                     "UPDATE orders SET status = 'completed', delivery_data = ? WHERE user_id = ? AND item_ref = ?",
@@ -470,9 +506,10 @@ async def _poll_otp_sms(
 
         # Expired after 15m -> auto-refund + mask number
         conn = await db.get_db()
-        cur = await conn.execute("SELECT status FROM otp_orders WHERE id = ?", (otp_oid,))
+        cur = await conn.execute("SELECT status, provider_id FROM otp_orders WHERE id = ?", (otp_oid,))
         row = await cur.fetchone()
         if row and row["status"] == "pending":
+            voltx.record_range_miss(svc_code, row["provider_id"] or "")
             masked_dd = f"Phone: {mask_phone(phone)}\nService: {svc_name}\nStatus: Expired (Refunded)"
             await conn.execute("UPDATE otp_orders SET status = 'expired' WHERE id = ?", (otp_oid,))
             await conn.execute(
@@ -541,7 +578,7 @@ def _active_card_kb(otp_oid: int):
 @router.callback_query(F.data.startswith("otp:b:"))
 async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
     uid = call.from_user.id
-    _, _, svc, iso, rid_arg = call.data.split(":", 4)
+    _, _, svc, iso_arg, rid_arg = call.data.split(":", 4)
     curr, u = await asyncio.gather(db.get_user_currency(uid), db.get_user(uid))
 
     try:
@@ -553,31 +590,48 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
         await _show_voltx_error(call, e, f"otp:svc:{svc}:1:t")
         return
 
-    c = next((x for x in countries if x["country_id"] == iso), None)
-    if not c:
-        await safe_answer(call, "Country range no longer active.", show_alert=True)
+    if not countries:
+        await safe_answer(call, "No live ranges active right now.", show_alert=True)
         return
+
+    if iso_arg == "BEST":
+        # Collect top live ranges across highest-traffic countries automatically
+        svc_obj = next((s for s in catalog if s["code"] == svc), None)
+        candidates = list((svc_obj or {}).get("ranges") or [])
+        if not candidates:
+            for co in countries[:5]:
+                candidates.extend(co.get("ranges") or [])
+        c = countries[0]
+    else:
+        c = next((x for x in countries if x["country_id"] == iso_arg), None)
+        if not c:
+            await safe_answer(call, "Country range no longer active.", show_alert=True)
+            return
+        candidates = list(c["ranges"]) if rid_arg == "auto" else [{"rid": rid_arg, "iso": c["iso"], "country_name": c["name"], "flag": c["flag"]}]
 
     bal = float(u["balance"]) if u else 0.0
     if bal < otp_price:
         await safe_answer(call, f"Insufficient balance ({fx.fmt_money(bal, curr)}). Need {fx.fmt_money(otp_price, curr)}.", show_alert=True)
         return
 
-    ok = await db.adjust_balance(uid, -otp_price, "purchase", f"otp_{svc}", f"{iso}:{rid_arg}", add_spent=otp_price)
+    ok = await db.adjust_balance(uid, -otp_price, "purchase", f"otp_{svc}", f"{iso_arg}:{rid_arg}", add_spent=otp_price)
     if not ok:
         await safe_answer(call, "Insufficient balance.", show_alert=True)
         return
 
-    candidate_rids = [r["rid"] for r in c["ranges"]] if rid_arg == "auto" else [rid_arg]
     try:
-        alloc = await voltx.allocate_number(candidate_rids)
+        alloc = await voltx.allocate_number(candidates, max_attempts=6)
     except Exception as e:
-        await db.adjust_balance(uid, otp_price, "refund", "otp_buy_fail", f"{iso}:{rid_arg}", add_spent=-otp_price)
-        await _show_voltx_error(call, e, f"otp:c:{svc}:{iso}")
+        await db.adjust_balance(uid, otp_price, "refund", "otp_buy_fail", f"{iso_arg}:{rid_arg}", add_spent=-otp_price)
+        back_dest = f"otp:svc:{svc}:1:t" if iso_arg == "BEST" else f"otp:c:{svc}:{iso_arg}"
+        await _show_voltx_error(call, e, back_dest)
         return
 
     now = int(time.time())
     used_rid = alloc["rid"]
+    actual_iso = alloc.get("iso") or c["iso"]
+    actual_cname = alloc.get("country") or c["name"]
+    actual_flag = alloc.get("flag") or c["flag"]
     act_id = f"vx_{now}_{uid}_{used_rid}"
     phone = alloc["phone"]
     svc_name = voltx.service_display_name(svc, catalog)
@@ -585,12 +639,12 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
     conn = await db.get_db()
     cur = await conn.execute(
         "INSERT INTO otp_orders(user_id, service_code, service_name, activation_id, country_id, country_name, provider_id, phone, price_inr, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-        (uid, svc, svc_name, act_id, iso, c["name"], used_rid, phone, otp_price, now + 900, now),
+        (uid, svc, svc_name, act_id, actual_iso, actual_cname, used_rid, phone, otp_price, now + 900, now),
     )
     otp_oid = cur.lastrowid
     await conn.execute(
         "INSERT INTO orders(user_id, category, country_code, country_name, item_ref, price_inr, status, delivery_data, created_at) VALUES (?, ?, ?, ?, ?, ?, 'waiting_code', ?, ?)",
-        (uid, f"OTP · {svc_name}", c["iso"], c["name"], f"vtx:{act_id}", otp_price, f"Phone: {phone}\nService: {svc_name}\nRange: {used_rid}XXX", now),
+        (uid, f"OTP · {svc_name}", actual_iso, actual_cname, f"vtx:{act_id}", otp_price, f"Phone: {phone}\nService: {svc_name}\nRange: {used_rid}XXX", now),
     )
     await conn.commit()
 
@@ -599,21 +653,22 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
         "alloc_ms": alloc["alloc_ms"],
         "no_plus": alloc["no_plus"],
         "national": alloc["national"],
-        "candidate_rids": candidate_rids,
+        "iso_mode": iso_arg,
+        "used_rids": {used_rid},
         "swaps": 0,
         "last_swap_ts": 0.0,
         "operator": alloc["operator"],
-        "flag": c["flag"],
+        "flag": actual_flag,
     }
 
     text = _active_card_text(
-        svc_name, c["flag"], c["name"], phone, used_rid, alloc["operator"], otp_price, curr, MAX_SWAPS_PER_ORDER
+        svc_name, actual_flag, actual_cname, phone, used_rid, alloc["operator"], otp_price, curr, MAX_SWAPS_PER_ORDER
     )
     sent = await safe_edit(call.message, text, _active_card_kb(otp_oid))
     task = asyncio.create_task(
         _poll_otp_sms(
             bot, sent.chat.id, sent.message_id, otp_oid, act_id, uid, otp_price,
-            phone, alloc["no_plus"], alloc["national"], c["name"], svc, svc_name, curr,
+            phone, alloc["no_plus"], alloc["national"], actual_cname, svc, svc_name, curr,
             alloc["seen_ids"], alloc["alloc_ms"],
         )
     )
@@ -650,6 +705,7 @@ async def cb_otp_check_now(call: CallbackQuery, bot: Bot) -> None:
     if res and res.get("code"):
         code = res["code"]
         full_msg = res.get("message") or code
+        voltx.record_range_success(row["service_code"], row["provider_id"] or "")
         act_id = row["activation_id"]
         old_task = _active_otp_tasks.pop(otp_oid, None)
         if old_task:
@@ -727,9 +783,32 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
     except Exception:
         pass
 
-    candidate_rids = sess.get("candidate_rids") or [row["provider_id"]]
+    # Pull fresh live-ranked ranges dynamically so traffic shifts are followed automatically!
+    svc = row["service_code"]
+    iso_mode = sess.get("iso_mode") or row["country_id"]
+    voltx.record_range_miss(svc, row["provider_id"] or "")
+    used_rids: set[str] = sess.setdefault("used_rids", {row["provider_id"]})
+    used_rids.add(row["provider_id"])
+
     try:
-        alloc = await voltx.allocate_number(candidate_rids)
+        (countries, _), (catalog, _) = await asyncio.gather(
+            voltx.fetch_service_countries(svc),
+            voltx.fetch_live_catalog(),
+        )
+        if iso_mode == "BEST":
+            svc_obj = next((s for s in catalog if s["code"] == svc), None)
+            candidates = list((svc_obj or {}).get("ranges") or [])
+        else:
+            co = next((x for x in countries if x["country_id"] == row["country_id"]), None)
+            candidates = list((co or {}).get("ranges") or [])
+        if not candidates:
+            candidates = [{"rid": row["provider_id"], "iso": row["country_id"], "country_name": row["country_name"], "flag": sess.get("flag", "")}]
+        # Prefer unseen high-traffic ranges first, reset rotation once all tried
+        unseen = [x for x in candidates if x["rid"] not in used_rids]
+        if not unseen:
+            used_rids.clear()
+            used_rids.add(row["provider_id"])
+        alloc = await voltx.allocate_number(candidates, exclude_rids=used_rids, max_attempts=6)
     except Exception as e:
         await safe_answer(call, f"Swap unavailable: {e}", show_alert=True)
         return
@@ -740,6 +819,10 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
 
     new_phone = alloc["phone"]
     used_rid = alloc["rid"]
+    used_rids.add(used_rid)
+    new_iso = alloc.get("iso") or row["country_id"]
+    new_cname = alloc.get("country") or row["country_name"]
+    new_flag = alloc.get("flag") or sess.get("flag") or ""
     swaps_used = sess.get("swaps", 0) + 1
     sess.update({
         "seen_ids": alloc["seen_ids"],
@@ -749,34 +832,34 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
         "swaps": swaps_used,
         "last_swap_ts": time.time(),
         "operator": alloc["operator"],
+        "flag": new_flag,
     })
 
     await conn.execute(
-        "UPDATE otp_orders SET phone = ?, provider_id = ? WHERE id = ?",
-        (new_phone, used_rid, otp_oid),
+        "UPDATE otp_orders SET phone = ?, provider_id = ?, country_id = ?, country_name = ? WHERE id = ?",
+        (new_phone, used_rid, new_iso, new_cname, otp_oid),
     )
     await conn.execute(
-        "UPDATE orders SET delivery_data = ? WHERE user_id = ? AND item_ref = ?",
-        (f"Phone: {new_phone}\nService: {row['service_name']}\nRange: {used_rid}XXX", uid, f"vtx:{row['activation_id']}"),
+        "UPDATE orders SET country_code = ?, country_name = ?, delivery_data = ? WHERE user_id = ? AND item_ref = ?",
+        (new_iso, new_cname, f"Phone: {new_phone}\nService: {row['service_name']}\nRange: {used_rid}XXX", uid, f"vtx:{row['activation_id']}"),
     )
     await conn.commit()
 
     curr = await db.get_user_currency(uid)
-    c_flag = sess.get("flag") or ""
     text = _active_card_text(
-        row["service_name"], c_flag, row["country_name"], new_phone, used_rid,
+        row["service_name"], new_flag, new_cname, new_phone, used_rid,
         alloc["operator"], float(row["price_inr"]), curr, max(0, MAX_SWAPS_PER_ORDER - swaps_used),
     )
     sent = await safe_edit(call.message, text, _active_card_kb(otp_oid))
     task = asyncio.create_task(
         _poll_otp_sms(
             bot, sent.chat.id, sent.message_id, otp_oid, row["activation_id"], uid, float(row["price_inr"]),
-            new_phone, alloc["no_plus"], alloc["national"], row["country_name"], row["service_code"],
+            new_phone, alloc["no_plus"], alloc["national"], new_cname, row["service_code"],
             row["service_name"], curr, alloc["seen_ids"], alloc["alloc_ms"],
         )
     )
     _active_otp_tasks[otp_oid] = task
-    await safe_answer(call, f"Swapped! New number ({used_rid}XXX)")
+    await safe_answer(call, f"Swapped! New route ({used_rid}XXX)")
 
 
 @router.callback_query(F.data.startswith("otp:can:"))
@@ -808,6 +891,7 @@ async def cb_otp_cancel(call: CallbackQuery) -> None:
     if old_task:
         old_task.cancel()
     _live_sessions.pop(otp_oid, None)
+    voltx.record_range_miss(row["service_code"], row["provider_id"] or "")
 
     masked_dd = f"Phone: {mask_phone(row['phone'])}\nService: {row['service_name']}\nStatus: Cancelled (Refunded)"
     await conn.execute("UPDATE otp_orders SET status = 'cancelled' WHERE id = ?", (otp_oid,))
@@ -856,7 +940,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
         for i in range(0, len(matched), 2):
             rows.append([
                 btn(
-                    f"{s['name'][:18]} 🔥{s['hits_15m']}" if s.get("hits_15m") else s["name"][:22],
+                    f"{s['name'][:16]} · {s['hits_15m']}h" if s.get("hits_15m") else s["name"][:22],
                     cb=f"otp:svc:{s['code']}:1:t",
                     style="primary",
                     icon=app_icon_id(s["code"]) or PACK_ICONS["phone"],
@@ -898,8 +982,8 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
             for c in matched[i:i + 2]:
                 f_eid = flag_icon_id(c["flag"])
                 code_part = f"{c['iso']}{c['dial']}" if c["dial"] else c["iso"]
-                stat_part = f"🔥{c['hits']}" if c["hits"] > 0 else f"{c['range_count']}r"
-                row.append(btn(f"{code_part} • {stat_part}", cb=f"otp:c:{svc}:{c['country_id']}", style="primary", icon=f_eid or None))
+                stat_part = f"{c['hits']}h" if c["hits"] > 0 else f"{c['range_count']}r"
+                row.append(btn(f"{code_part} • {stat_part}", cb=f"otp:c:{svc}:{c['country_id']}", style="primary", icon=f_eid or PACK_ICONS["globe"]))
             rows.append(row)
         rows.append([btn("All Countries", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])])
         await safe_send(message, f"<b>{mbold('COUNTRY RESULTS')}</b>\n{DIVIDER}\nLive traffic matches for <code>{esc(raw)}</code>:", kb(rows))

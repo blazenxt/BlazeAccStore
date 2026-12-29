@@ -21,7 +21,8 @@ CONFIG_KEYS = [
     ("cheap_markup_inr", "Flat Markup (₹)", "money"),
     ("voltx_api_key", "OTP API Key", "lock"),
     ("voltx_base_url", "OTP Base URL", "globe"),
-    ("voltx_otp_price_inr", "OTP Price (₹)", "money"),
+    ("voltx_otp_price_inr", "OTP Default (₹)", "money"),
+    ("voltx_app_prices", "OTP App Rates", "tag"),
     ("upi_id", "UPI ID", "bolt"),
     ("upi_name", "UPI Merchant Name", "user"),
     ("upi_min", "UPI Min (INR)", "plus"),
@@ -57,7 +58,9 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
     async def _voltx_status_str() -> str:
         try:
             svcs, price = await voltx.fetch_live_catalog()
-            return f"{len(svcs)} Live • ₹{price:.0f}"
+            min_p, max_p = voltx.price_range_inr(svcs, price)
+            p_txt = f"₹{min_p:.0f}" if abs(max_p - min_p) < 0.01 else f"₹{min_p:.0f}–₹{max_p:.0f}"
+            return f"{len(svcs)} Live • {p_txt}"
         except Exception:
             return "Paused"
 

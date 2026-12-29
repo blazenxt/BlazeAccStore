@@ -8,7 +8,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, get_prefs, has_prefs, set_user_state
-from services import cheap_api, fx, tg_sessions
+from services import cheap_api, fx, tg_sessions, voltx
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
@@ -410,24 +410,47 @@ def _server_menu_markup():
     ])
 
 
-def _catalog_hub_markup():
-    rows = []
-    ordered_apps = [
-        ("tg", "Telegram", "✈️"),
+def _catalog_hub_markup(curr: str = "INR"):
+    snap = voltx.get_cached_catalog_snapshot()
+    hits_map = {s["code"]: s for s in snap}
+    fallback_rates = voltx.parse_app_prices(voltx.DEFAULT_APP_PRICES_STR, 5.0)
+
+    otp_apps = [
         ("wa", "WhatsApp", "💬"),
         ("fb", "Facebook", "📘"),
         ("tt", "TikTok", "🎵"),
         ("imo", "IMO", "📞"),
         ("twilio", "Twilio", "📲"),
     ]
+    # Automatically order OTP apps by live traffic velocity (highest first!)
+    otp_apps.sort(key=lambda item: (-(hits_map.get(item[0], {}).get("score", 0.0)), -(hits_map.get(item[0], {}).get("hits_15m", 0))))
+
+    ordered_apps = [("tg", "Telegram", "✈️"), *otp_apps]
+    rows = []
     for i in range(0, len(ordered_apps), 2):
         row = []
         for code, name, em in ordered_apps[i:i + 2]:
             eid = app_icon_id(code)
-            lbl = name if eid else f"{em} {name}"
+            st = hits_map.get(code)
+            if code == "tg":
+                lbl = name if eid else f"{em} {name}"
+            else:
+                p_inr = float(st["price_inr"]) if st and st.get("price_inr") else fallback_rates.get(code, 5.0)
+                p_short = fx.fmt_price_short(p_inr, curr)
+                h_txt = f" · {st['hits_15m']}h" if st and st.get("hits_15m") else ""
+                lbl = f"{name} · {p_short}{h_txt}" if eid else f"{em} {name} · {p_short}{h_txt}"
             cb = "browse:tg" if code == "tg" else f"otp:svc:{code}:1:t"
             row.append(btn(lbl, cb=cb, style="primary", icon=eid or PACK_ICONS["phone"]))
         rows.append(row)
+
+    # Surface surging live non-core service automatically if active right now
+    core_codes = {"tg", "wa", "fb", "tt", "imo", "twilio"}
+    trending = next((s for s in snap if s["code"] not in core_codes and s.get("hits_15m", 0) > 0), None)
+    if trending:
+        t_price = fx.fmt_price_short(float(trending.get("price_inr") or 5.0), curr)
+        t_lbl = f"Trending: {trending['name']} · {t_price} · {trending['hits_15m']}h"
+        rows.append([btn(t_lbl, cb=f"otp:svc:{trending['code']}:1:t", style="success", icon=app_icon_id(trending["code"]) or PACK_ICONS["fire"])])
+
     rows.append([
         btn("Search Live Apps", cb="otp:ss", style="success", icon=ICONS["search"]),
         btn("All High-Traffic", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
@@ -436,36 +459,53 @@ def _catalog_hub_markup():
     return kb(rows)
 
 
-def _catalog_hub_text(store_name: str) -> str:
+def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
+    snap = voltx.get_cached_catalog_snapshot()
+    top_live = snap[0] if snap else None
+    min_p, max_p = voltx.price_range_inr(snap, 5.0)
+    rate_span = fx.fmt_money(min_p, curr) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_money(min_p, curr)} – {fx.fmt_money(max_p, curr)}"
+    fire_ico = pe("fire", "🔥")
+    surge_line = (
+        f"\n{pe('bolt', '⚡️')} <b>Live Surge</b>  ›  <b>{esc(top_live['name'])}</b> ({fire_ico} {top_live['hits_15m']} hits / 15m)"
+        if top_live and top_live.get("hits_15m")
+        else ""
+    )
     return (
         f"{card_head('fire', '🔥', store_name, 'CATALOG')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; Live OTPs\n"
-        f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  WhatsApp, Facebook, TikTok, IMO &amp; More\n"
-        f"{pe('fire', '🔥')} <b>Live Ranking</b>  ›  Best &amp; Highest-Traffic Ranges First"
+        f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  Auto-sorted by 24/7 velocity (<b>{rate_span}</b>){surge_line}"
         f"</blockquote>\n"
-        f"{pe('bolt', '⚡️')} Select an app below or tap <b>Search Live Apps</b>:"
+        f"{pe('bolt', '⚡️')} Select an app below or tap <b>All High-Traffic</b>:"
     )
 
 
 async def cb_browse_start_msg(message: Message) -> None:
-    clear_user_state(message.from_user.id)
-    store_name = await db.get_setting("store_name", "BLAZE")
-    await safe_send(message, _catalog_hub_text(store_name), _catalog_hub_markup())
+    uid = message.from_user.id
+    clear_user_state(uid)
+    store_name, curr = await asyncio.gather(
+        db.get_setting("store_name", "SGXCODEX Acc Store"),
+        db.get_user_currency(uid),
+    )
+    await safe_send(message, _catalog_hub_text(store_name, curr), _catalog_hub_markup(curr))
 
 
 @router.callback_query(F.data == "browse:start")
 async def cb_browse_start(call: CallbackQuery) -> None:
-    clear_user_state(call.from_user.id)
-    store_name = await db.get_setting("store_name", "BLAZE")
-    await edit_and_answer(call, _catalog_hub_text(store_name), _catalog_hub_markup())
+    uid = call.from_user.id
+    clear_user_state(uid)
+    store_name, curr = await asyncio.gather(
+        db.get_setting("store_name", "SGXCODEX Acc Store"),
+        db.get_user_currency(uid),
+    )
+    await edit_and_answer(call, _catalog_hub_text(store_name, curr), _catalog_hub_markup(curr))
 
 
 @router.callback_query(F.data == "browse:tg")
 async def cb_browse_tg(call: CallbackQuery) -> None:
     clear_user_state(call.from_user.id)
-    store_name = await db.get_setting("store_name", "BLAZE")
+    store_name = await db.get_setting("store_name", "SGXCODEX Acc Store")
     text = (
         f"{card_head('telegram', '✈️', store_name, 'TELEGRAM HUB')}\n"
         f"{DIVIDER}\n"
