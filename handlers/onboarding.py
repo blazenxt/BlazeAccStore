@@ -19,11 +19,29 @@ _captcha_state: dict[int, dict] = {}
 # SWR pass cache for Force-Sub: user_id -> (soft_exp, hard_exp)
 _fsub_pass_cache: dict[int, tuple[float, float]] = {}
 _fsub_refreshing: set[int] = set()
+# Fast gate pass cache: user_id -> exp
+_gate_ok_cache: dict[int, float] = {}
 
 
 def invalidate_fsub_pass_cache() -> None:
     _fsub_pass_cache.clear()
     _fsub_refreshing.clear()
+    _gate_ok_cache.clear()
+
+
+def is_gate_cached(user_id: int) -> bool:
+    exp = _gate_ok_cache.get(user_id, 0.0)
+    if exp and time.time() < exp:
+        return True
+    _gate_ok_cache.pop(user_id, None)
+    return False
+
+
+def invalidate_gate_cache(user_id: Optional[int] = None) -> None:
+    if user_id is None:
+        _gate_ok_cache.clear()
+    else:
+        _gate_ok_cache.pop(user_id, None)
 
 
 def _build_captcha_view(user_id: int) -> tuple[str, object]:
@@ -88,9 +106,10 @@ async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> 
     missing = [r for r in results if r is not None]
     now2 = time.time()
     if not missing:
-        _fsub_pass_cache[user_id] = (now2 + 180.0, now2 + 900.0)
+        _fsub_pass_cache[user_id] = (now2 + 300.0, now2 + 1800.0)
     else:
         _fsub_pass_cache.pop(user_id, None)
+        _gate_ok_cache.pop(user_id, None)
     return missing
 
 
@@ -141,6 +160,8 @@ def build_currency_view(first_time: bool = True, current_curr: str = "") -> tupl
 
 async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = False) -> bool:
     """Returns True if user passed Captcha + FSub + ToS, else sends/edits the required gate."""
+    if is_gate_cached(user_id):
+        return True
     u = await db.get_user(user_id)
     if not u:
         return False
@@ -201,6 +222,7 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
             await safe_send(target, text, markup)
         return False
 
+    _gate_ok_cache[user_id] = time.time() + 120.0
     return True
 
 

@@ -269,7 +269,7 @@ async def get_supplier_wallet(force: bool = False) -> dict[str, Any]:
                 _trigger_bg_refresh("cheap:wallet", lambda: get_supplier_wallet(force=True))
             return cached
     data = await _request("GET", "/wallet", timeout=10.0)
-    return _set_cached("cheap:wallet", data, soft_ttl=30, hard_ttl=300)
+    return _set_cached("cheap:wallet", data, soft_ttl=45, hard_ttl=600)
 
 
 def _tier_origin_param(tier: str, filters: dict[str, str]) -> Optional[str]:
@@ -350,7 +350,7 @@ async def fetch_countries(tier: str, filters: dict[str, str], sort_mode: str = "
     else:
         result.sort(key=lambda c: (c["min_price_inr"], c["name"]))
 
-    return _set_cached(cache_key, result, soft_ttl=90, hard_ttl=600)
+    return _set_cached(cache_key, result, soft_ttl=120, hard_ttl=900)
 
 
 def _offers_cache_key(tier: str, country_code: str, page: int, filters: dict[str, str], per_page: int, markup_pct: float, markup_inr: float) -> str:
@@ -503,11 +503,11 @@ async def fetch_country_offers(
         elif filters.get("email") == "no":
             live_params["email_linked"] = "false"
 
-        live_res, sync_res = await asyncio.gather(
-            _request("GET", "/catalog/live", params=live_params, timeout=8.0),
-            _request("GET", "/catalog", params=params, timeout=15.0),
-            return_exceptions=True,
-        )
+        # Page 1: call /catalog/live directly so fast users never stall waiting on /catalog!
+        try:
+            live_res = await _request("GET", "/catalog/live", params=live_params, timeout=7.0)
+        except Exception:
+            live_res = None
 
         if isinstance(live_res, dict) and (live_res.get("items") or []):
             raw_live = live_res.get("items") or []
@@ -522,20 +522,23 @@ async def fetch_country_offers(
                 _set_cached(
                     f"cheap:detail:{oid_s}:{markup_pct}:{markup_inr}",
                     _parse_offer_detail(it, oid_s, markup_pct, markup_inr),
-                    soft_ttl=15,
-                    hard_ttl=45,
+                    soft_ttl=30,
+                    hard_ttl=120,
                 )
                 live_parsed.append(summary)
 
             if live_parsed:
                 shown = live_parsed[:per_page]
-                sync_total = 0
-                if isinstance(sync_res, dict):
-                    sync_total = int(sync_res.get("total") or sync_res.get("total_count") or 0)
-                if len(raw_live) < 40:
-                    total_items = len(live_parsed)
-                else:
-                    total_items = max(len(live_parsed), sync_total)
+                total_items = len(live_parsed)
+                if len(raw_live) >= 40:
+                    countries_cached, _ = _get_cached(
+                        f"cheap:countries:{tier}:{sorted(filters.items())}:price_asc:{markup_pct}:{markup_inr}"
+                    )
+                    if isinstance(countries_cached, list):
+                        for co in countries_cached:
+                            if co.get("code") == iso:
+                                total_items = max(total_items, int(co.get("stock") or 0))
+                                break
                 total_pages = max(1, (total_items + per_page - 1) // per_page)
                 min_price = min((i["price_inr"] for i in shown), default=0.0)
                 res = {
@@ -544,11 +547,9 @@ async def fetch_country_offers(
                     "total_pages": total_pages,
                     "min_price_inr": min_price,
                 }
-                return _set_cached(cache_key, res, soft_ttl=20, hard_ttl=55)
+                return _set_cached(cache_key, res, soft_ttl=45, hard_ttl=180)
 
-        if isinstance(sync_res, Exception):
-            raise sync_res
-        data = sync_res
+        data = await _request("GET", "/catalog", params=params, timeout=20.0)
     else:
         data = await _request("GET", "/catalog", params=params, timeout=20.0)
 
@@ -585,7 +586,35 @@ async def fetch_country_offers(
         "total_pages": total_pages,
         "min_price_inr": min_price,
     }
-    return _set_cached(cache_key, res, soft_ttl=15, hard_ttl=45)
+    return _set_cached(cache_key, res, soft_ttl=40, hard_ttl=150)
+
+
+async def start_warm_loop() -> None:
+    """24/7 background cache warmer so country & Page-1 offers open instantaneously."""
+    empty_f = {"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""}
+    await asyncio.sleep(35.0)
+    while True:
+        try:
+            c1, c2, _ = await asyncio.gather(
+                fetch_countries("cheap", empty_f, "price_asc", force=True),
+                fetch_countries("good", empty_f, "price_asc", force=True),
+                get_supplier_wallet(force=True),
+                return_exceptions=True,
+            )
+            tasks = []
+            if isinstance(c1, list):
+                for c in c1[:6]:
+                    tasks.append(fetch_country_offers("cheap", c["code"], 1, empty_f, per_page=16, force=True))
+            if isinstance(c2, list):
+                for c in c2[:3]:
+                    tasks.append(fetch_country_offers("good", c["code"], 1, empty_f, per_page=16, force=True))
+            if tasks:
+                await asyncio.gather(*tasks, return_exceptions=True)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(35.0)
 
 
 async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, Any]:
@@ -604,7 +633,7 @@ async def fetch_offer_detail(offer_id: str, force: bool = False) -> dict[str, An
     if it.get("available") is False:
         invalidate_offer(offer_id, dead=True)
         raise SupplierError("Account no longer available", code="item_unavailable")
-    return _set_cached(cache_key, _parse_offer_detail(it, offer_id, markup_pct, markup_inr), soft_ttl=10, hard_ttl=30)
+    return _set_cached(cache_key, _parse_offer_detail(it, offer_id, markup_pct, markup_inr), soft_ttl=30, hard_ttl=120)
 
 
 async def check_offer_health(offer_id: str) -> dict[str, Any]:

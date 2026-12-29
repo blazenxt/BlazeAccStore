@@ -12,7 +12,7 @@ from handlers import admin, browse_otp, browse_tg, menu, onboarding, wallet
 from handlers.state import clear_user_state, get_user_state
 from services import cheap_api, fx, voltx
 from services.premium_emojis import PACK_ICONS
-from ui import DIVIDER, ICONS, btn, card_head, kb, pe, safe_answer, safe_send, set_bot_username, set_use_icons
+from ui import DIVIDER, ICONS, btn, card_head, kb, mark_pre_acked, pe, safe_answer, safe_send, set_bot_username, set_use_icons
 
 logging.basicConfig(
     level=logging.INFO,
@@ -21,6 +21,40 @@ logging.basicConfig(
 logger = logging.getLogger("blaze-store")
 
 text_router = Router()
+
+
+_INSTANT_ACK_PREFIXES = (
+    "menu:main", "browse:start", "browse:tg", "bcat:", "cl:", "cy:",
+    "cy_filters:", "cy_s:", "flt_open:", "flt:", "otp:home", "otp:all:",
+    "otp:svc:", "otp:r:", "otp:cs:", "otp:ss", "ord:list:",
+    "wal:main", "wal:txns", "wallet:add_funds", "profile", "ref:home",
+    "pol:", "policy", "curr:choose", "adm:home", "adm:cfg", "adm:deps",
+    "adm:users", "adm:stock", "adm:fsub", "adm:team", "adm:suptop",
+)
+
+
+async def _ack_now(call: CallbackQuery) -> None:
+    try:
+        await call.answer()
+    except Exception:
+        pass
+
+
+class FastAckMiddleware(BaseMiddleware):
+    """Pre-acknowledges pure-navigation callbacks immediately so Telegram spinner stops at once."""
+
+    async def __call__(
+        self,
+        handler: Callable[[TelegramObject, dict[str, Any]], Awaitable[Any]],
+        event: TelegramObject,
+        data: dict[str, Any],
+    ) -> Any:
+        if isinstance(event, CallbackQuery):
+            cb = event.data or ""
+            if cb.startswith(_INSTANT_ACK_PREFIXES):
+                mark_pre_acked(event.id)
+                asyncio.create_task(_ack_now(event))
+        return await handler(event, data)
 
 
 class MaintenanceMiddleware(BaseMiddleware):
@@ -94,13 +128,16 @@ async def main() -> None:
     set_use_icons((await db.get_setting("use_button_icons", "1")) == "1")
     await fx.init_fx()
     session = AiohttpSession()
-    session._connector_init["keepalive_timeout"] = 45.0
+    session._connector_init["keepalive_timeout"] = 90.0
+    session._connector_init["ttl_dns_cache"] = 300
+    session._connector_init["limit"] = 100
     session._connector_init["family"] = socket.AF_INET
     bot = Bot(token=config.BOT_TOKEN, session=session)
     dp = Dispatcher()
     maint_mw = MaintenanceMiddleware()
     dp.message.outer_middleware(maint_mw)
     dp.callback_query.outer_middleware(maint_mw)
+    dp.callback_query.outer_middleware(FastAckMiddleware())
 
     dp.include_router(onboarding.router)
     dp.include_router(menu.router)
@@ -142,6 +179,7 @@ async def main() -> None:
     asyncio.create_task(_prewarm_cache())
     fx_task = asyncio.create_task(fx.start_fx_loop())
     voltx_task = asyncio.create_task(voltx.start_traffic_loop())
+    cheap_task = asyncio.create_task(cheap_api.start_warm_loop())
 
     logger.info("Starting SGXCODEX Acc Store Bot...")
     try:
@@ -149,6 +187,7 @@ async def main() -> None:
     finally:
         fx_task.cancel()
         voltx_task.cancel()
+        cheap_task.cancel()
         await asyncio.gather(
             cheap_api.close_client(),
             voltx.close_client(),

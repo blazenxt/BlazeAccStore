@@ -2,6 +2,7 @@ import asyncio
 import html
 import logging
 import re
+import time
 from typing import Optional
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -258,7 +259,27 @@ async def safe_send(
             raise
 
 
+_pre_acked: dict[str, float] = {}
+
+
+def mark_pre_acked(qid: str) -> None:
+    if not qid:
+        return
+    now = time.monotonic()
+    if len(_pre_acked) > 512:
+        for k in [k for k, exp in _pre_acked.items() if exp <= now]:
+            _pre_acked.pop(k, None)
+    _pre_acked[qid] = now + 30.0
+
+
+def _consume_pre_acked(qid: str) -> bool:
+    exp = _pre_acked.pop(qid, 0.0)
+    return bool(exp and time.monotonic() < exp)
+
+
 async def safe_answer(call: CallbackQuery, text: Optional[str] = None, show_alert: bool = False) -> None:
+    if text is None and not show_alert and _consume_pre_acked(getattr(call, "id", "")):
+        return
     try:
         await call.answer(text, show_alert=show_alert)
     except Exception:
@@ -271,6 +292,9 @@ async def edit_and_answer(
     reply_markup: Optional[InlineKeyboardMarkup] = None,
     answer_text: Optional[str] = None,
 ) -> None:
+    if answer_text is None and _consume_pre_acked(getattr(call, "id", "")):
+        await safe_edit(call.message, text, reply_markup)
+        return
     await asyncio.gather(
         safe_edit(call.message, text, reply_markup),
         safe_answer(call, answer_text),

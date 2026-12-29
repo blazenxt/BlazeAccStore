@@ -6,7 +6,7 @@ from aiogram.filters import Command
 from aiogram.types import CallbackQuery, Message
 
 import db
-from handlers.onboarding import ensure_gate
+from handlers.onboarding import ensure_gate, is_gate_cached
 from handlers.state import clear_user_state
 from services import cheap_api, fx
 from services.policies import build_policy_view
@@ -79,7 +79,8 @@ async def show_main_menu(target: Message, user_id: int, edit: bool = True) -> No
 @router.callback_query(F.data == "menu:main")
 async def cb_main_menu(call: CallbackQuery, bot: Bot) -> None:
     uid = call.from_user.id
-    await db.ensure_user(uid, call.from_user.username, call.from_user.first_name)
+    if not is_gate_cached(uid):
+        await db.ensure_user(uid, call.from_user.username, call.from_user.first_name)
     if not await ensure_gate(bot, uid, call.message, edit=True):
         await safe_answer(call)
         return

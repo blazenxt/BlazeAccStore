@@ -11,7 +11,7 @@ _fsub_cache: Optional[tuple[float, list[aiosqlite.Row]]] = None
 _staff_roles_cache: Optional[tuple[float, dict[int, str]]] = None
 _user_currency_cache: dict[int, tuple[float, str]] = {}
 _user_tier_cache: dict[int, tuple[float, str]] = {}
-_CROSS_PROC_TTL = 3.0
+_CROSS_PROC_TTL = 30.0
 
 
 def invalidate_fsub_cache() -> None:
