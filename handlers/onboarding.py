@@ -98,7 +98,11 @@ async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> 
     async def _check_one(ch):
         try:
             member = await bot.get_chat_member(chat_id=int(ch["chat_id"]), user_id=user_id)
-            return None if member.status not in ("left", "kicked") else ch
+            if member.status in ("left", "kicked"):
+                return ch
+            if member.status == "restricted" and not getattr(member, "is_member", True):
+                return ch
+            return None
         except Exception:
             return ch
 

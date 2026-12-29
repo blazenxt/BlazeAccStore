@@ -1,9 +1,11 @@
+import asyncio
 import logging
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from aiogram import Bot
+from aiogram.exceptions import TelegramRetryAfter
 
 import db
 from services.premium_emojis import PACK_ICONS, app_icon_id
@@ -12,6 +14,11 @@ from ui import DIVIDER, ICONS, btn, card_head, esc, get_bot_username, kb, mbold,
 logger = logging.getLogger("blaze-store.logs")
 
 IST = timezone(timedelta(hours=5, minutes=30))
+
+# Custom button icons for the compact ("old style") OTP feed cards
+_COMPACT_OTP_ICON = "5353022963132174959"
+_COMPACT_NUM_ICON = "5352862640592949843"
+_COMPACT_BOT_ICON = "5352597830089347330"
 
 
 def mask_user_id(user_id: int) -> str:
@@ -66,10 +73,18 @@ async def _send_to_channel(bot: Bot, setting_key: str, text: str, markup=None, d
     target = _resolve_chat_target(raw)
     if target is None:
         return
-    try:
-        await bot.send_message(target, text, reply_markup=markup, parse_mode="HTML", disable_web_page_preview=True)
-    except Exception as e:
-        logger.warning("Failed sending log to %s (%s): %s", setting_key, target, e)
+    for attempt in range(2):
+        try:
+            await bot.send_message(target, text, reply_markup=markup, parse_mode="HTML", disable_web_page_preview=True)
+            return
+        except TelegramRetryAfter as e:
+            if attempt == 0:
+                await asyncio.sleep(min(float(e.retry_after) + 0.5, 15.0))
+                continue
+            logger.warning("RetryAfter exhausted on %s (%s)", setting_key, target)
+        except Exception as e:
+            logger.warning("Failed sending log to %s (%s): %s", setting_key, target, e)
+            return
 
 
 async def post_buy_log(
@@ -182,6 +197,62 @@ async def post_refund_log(
         logger.warning("post_refund_log error: %s", e)
 
 
+def _hit_loc_label(iso: str, dial: str) -> str:
+    if iso and iso != "UN":
+        return f"{iso}{dial}" if dial else iso
+    return "INTL"
+
+
+async def post_live_traffic_compact(
+    bot: Bot,
+    hit: dict[str, Any],
+    catalog: list[dict[str, Any]],
+    price_map: dict[str, float],
+    default_price: float,
+) -> None:
+    """Post single live OTP hit in compact 'old style' feed format with masked OTP."""
+    if not hit:
+        return
+    try:
+        uname = await _get_bot_uname(bot)
+        code = hit["code"]
+        name = hit["name"]
+        rid = hit.get("rid") or ""
+        iso = hit.get("iso") or "UN"
+        dial = hit.get("dial") or ""
+        flag = hit.get("flag") or ""
+        phone_masked = hit.get("phone_masked") or (f"{rid}XXX" if rid else "Live")
+        price_inr = float(price_map.get(code, default_price))
+
+        svc_lookup = {s["code"]: s for s in (catalog or [])}
+        svc_obj = svc_lookup.get(code, {})
+        hits_15m = int(svc_obj.get("hits_15m") or 1)
+
+        app_eid = app_icon_id(code)
+        app_pe = pe(app_eid or "phone", "📱")
+        flag_pe = pe_flag(flag) if (flag and iso != "UN") else pe("globe", "🌍")
+        masked_otp = mask_otp_code(hit.get("otp_code") or "")
+        tag_svc = re.sub(r"[^A-Za-z0-9]", "", name) or "OTP"
+        iso_tag = iso if (iso and iso != "UN") else "GLB"
+        key_pe = pe(_COMPACT_OTP_ICON, "🔐")
+
+        text = (
+            f"{flag_pe} | {app_pe} #{esc(iso_tag)} <code>{esc(phone_masked)}</code> #{esc(tag_svc)} #LiveOTP\n"
+            f"{key_pe} OTP  ›  <code>{esc(masked_otp)}</code>  ·  <b>₹{price_inr:.0f}</b>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
+        )
+
+        rows = [
+            [btn(f"OTP: {masked_otp}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=_COMPACT_OTP_ICON)],
+            [
+                btn(f"Buy {name} • ₹{price_inr:.0f}", url=f"https://t.me/{uname}?start=otp_{code}", style="primary", icon=app_eid or _COMPACT_NUM_ICON),
+                btn("SGXCODEX Bot", url=f"https://t.me/{uname}?start=browse", style="danger", icon=_COMPACT_BOT_ICON),
+            ],
+        ]
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="@SGTGSTORELOGS")
+    except Exception as e:
+        logger.warning("post_live_traffic_compact error: %s", e)
+
+
 async def post_live_traffic_hits(
     bot: Bot,
     hits: list[dict[str, Any]],
@@ -189,6 +260,7 @@ async def post_live_traffic_hits(
     price_map: dict[str, float],
     default_price: float,
 ) -> None:
+    """Post batched live OTP traffic card ('new style') with masked OTPs."""
     if not hits:
         return
     try:
@@ -204,22 +276,23 @@ async def post_live_traffic_hits(
         for h in batch:
             code = h["code"]
             name = h["name"]
-            rid = h["rid"]
-            flag = h["flag"]
-            iso = h["iso"]
-            dial = h["dial"]
+            rid = h.get("rid") or ""
+            flag = h.get("flag") or ""
+            iso = h.get("iso") or "UN"
+            dial = h.get("dial") or ""
             price_inr = float(price_map.get(code, default_price))
             app_eid = app_icon_id(code)
             app_pe = pe(app_eid or "phone", "📱")
-            flag_pe = pe_flag(flag) if flag else pe("globe", "🌐")
+            flag_pe = pe_flag(flag) if (flag and iso != "UN") else pe("globe", "🌐")
             svc_obj = svc_lookup.get(code, {})
             hits_15m = int(svc_obj.get("hits_15m") or 1)
             masked_code = mask_otp_code(h.get("otp_code") or "")
-            loc_tag = f"{iso}{dial}" if dial else iso
+            loc_tag = _hit_loc_label(iso, dial)
+            num_disp = h.get("phone_masked") or f"{rid}XXX"
 
             lines.append(
                 f"{app_pe} <b>{esc(name)}</b>  ·  <b>₹{price_inr:.0f}</b>  ·  {flag_pe} <code>{esc(loc_tag)}</code>\n"
-                f"   └ Range <code>{esc(rid)}XXX</code>  ·  OTP <code>{esc(masked_code)}</code>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
+                f"   └ {esc(num_disp)}  ·  OTP <code>{esc(masked_code)}</code>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
             )
             if code not in seen_app_codes and len(unique_apps) < 2:
                 seen_app_codes.add(code)
@@ -248,6 +321,40 @@ async def post_live_traffic_hits(
         logger.warning("post_live_traffic_hits error: %s", e)
 
 
+async def post_live_user_otp_hit(
+    bot: Bot,
+    svc_code: str,
+    svc_name: str,
+    phone_raw: str,
+    otp_code: str,
+    rid: str = "",
+) -> None:
+    """Post a newly received user-number OTP to live feed with both phone & OTP masked."""
+    try:
+        from services import voltx
+        from services.countries import detect_country_by_phone
+
+        iso, cname, flag, dial = detect_country_by_phone(phone_raw or rid)
+        _, _, def_price, p_map = await voltx._cfg()
+        catalog = voltx.get_cached_catalog_snapshot()
+        hit = {
+            "code": svc_code,
+            "name": svc_name,
+            "rid": rid,
+            "iso": iso,
+            "country_name": cname,
+            "flag": flag,
+            "dial": dial,
+            "phone_masked": mask_phone(phone_raw),
+            "otp_code": otp_code,
+        }
+        await post_live_traffic_compact(bot, hit, catalog, p_map, def_price)
+        await asyncio.sleep(0.8)
+        await post_live_traffic_hits(bot, [hit], catalog, p_map, def_price)
+    except Exception as e:
+        logger.warning("post_live_user_otp_hit error: %s", e)
+
+
 async def post_live_traffic_radar(
     bot: Bot,
     catalog: list[dict[str, Any]],
@@ -274,7 +381,7 @@ async def post_live_traffic_radar(
             app_eid = app_icon_id(code)
             app_pe = pe(app_eid or "phone", "📱")
             flag_pe = pe_flag(top_r["flag"]) if top_r.get("flag") else pe("globe", "🌐")
-            loc_tag = f"{top_r['iso']}{top_r['dial']}" if top_r.get("dial") else top_r["iso"]
+            loc_tag = _hit_loc_label(top_r["iso"], top_r.get("dial") or "")
             stat_s = f"{pe('fire', '🔥')} <b>{hits_15m}h</b>" if hits_15m else f"<code>{r_cnt}r</code>"
             lines.append(
                 f"{idx}. {app_pe} <b>{esc(name)}</b> (<b>₹{p_inr:.0f}</b>)  ›  "

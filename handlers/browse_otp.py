@@ -8,7 +8,7 @@ from aiogram.types import CallbackQuery, Message
 import db
 from handlers.state import clear_user_state, set_user_state
 from services import fx, voltx
-from services.logs import post_buy_log, post_refund_log, post_sale_log
+from services.logs import post_buy_log, post_live_user_otp_hit, post_refund_log, post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mask_phone, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
@@ -487,6 +487,16 @@ async def _poll_otp_sms(
                     buyer_id=user_id,
                     is_whatsapp=(svc_code == "wa"),
                 )
+                asyncio.create_task(
+                    post_live_user_otp_hit(
+                        bot=bot,
+                        svc_code=svc_code,
+                        svc_name=svc_name,
+                        phone_raw=phone,
+                        otp_code=code,
+                        rid=(row["provider_id"] if "provider_id" in row.keys() else "") or "",
+                    )
+                )
                 svc_ico = app_icon_id(svc_code) or "check"
                 text = (
                     f"{pe(svc_ico, '✅')} <b>{mbold(f'{svc_name.upper()} OTP RECEIVED')}</b>\n"
@@ -781,6 +791,16 @@ async def cb_otp_check_now(call: CallbackQuery, bot: Bot) -> None:
             amount_inr=float(row["price_inr"]),
             buyer_id=uid,
             is_whatsapp=(row["service_code"] == "wa"),
+        )
+        asyncio.create_task(
+            post_live_user_otp_hit(
+                bot=bot,
+                svc_code=row["service_code"],
+                svc_name=row["service_name"],
+                phone_raw=row["phone"],
+                otp_code=code,
+                rid=row["provider_id"] or "",
+            )
         )
         phone_s = f"<code>{esc(row['phone'])}</code>"
         svc_ico = app_icon_id(row["service_code"]) or "check"

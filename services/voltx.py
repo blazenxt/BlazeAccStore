@@ -479,12 +479,27 @@ def get_cached_catalog_snapshot() -> list[dict[str, Any]]:
 
 
 async def start_traffic_loop(bot: Any = None) -> None:
-    """24/7 background loop refreshing VoltX live traffic & posting live stream to traffic channel."""
+    """24/7 background loop refreshing VoltX live traffic & streaming both feed styles."""
     from services import logs
 
     await asyncio.sleep(2.5)
     last_radar_ts = 0.0
-    last_hit_post_ts = 0.0
+    last_card_post_ts = 0.0
+    card_buffer: list[dict[str, Any]] = []
+
+    async def _flush_dual_feed(
+        compact_batch: list[dict[str, Any]],
+        card_batch: list[dict[str, Any]],
+        catalog: list[dict[str, Any]],
+        p_map: dict[str, float],
+        def_price: float,
+    ) -> None:
+        for h in compact_batch:
+            await logs.post_live_traffic_compact(bot, h, catalog, p_map, def_price)
+            await asyncio.sleep(1.2)
+        if card_batch:
+            await logs.post_live_traffic_hits(bot, card_batch, catalog, p_map, def_price)
+
     while True:
         try:
             _, key, def_price, p_map = await _cfg()
@@ -495,11 +510,23 @@ async def start_traffic_loop(bot: Any = None) -> None:
                     if catalog and (last_radar_ts == 0.0 or (now - last_radar_ts) >= 600.0):
                         last_radar_ts = now
                         asyncio.create_task(logs.post_live_traffic_radar(bot, catalog, default_price))
-                    if _pending_traffic_hits and (now - last_hit_post_ts) >= 20.0:
-                        last_hit_post_ts = now
-                        batch = _pending_traffic_hits[:4]
-                        del _pending_traffic_hits[:4]
-                        asyncio.create_task(logs.post_live_traffic_hits(bot, batch, catalog, p_map, def_price))
+
+                    compact_batch: list[dict[str, Any]] = []
+                    if _pending_traffic_hits:
+                        compact_batch = _pending_traffic_hits[:3]
+                        del _pending_traffic_hits[:3]
+                        card_buffer.extend(compact_batch)
+                        if len(card_buffer) > 12:
+                            del card_buffer[:-12]
+
+                    card_batch: list[dict[str, Any]] = []
+                    if card_buffer and (last_card_post_ts == 0.0 or (now - last_card_post_ts) >= 30.0):
+                        last_card_post_ts = now
+                        card_batch = card_buffer[-4:]
+                        card_buffer.clear()
+
+                    if compact_batch or card_batch:
+                        asyncio.create_task(_flush_dual_feed(compact_batch, card_batch, catalog, p_map, def_price))
         except asyncio.CancelledError:
             raise
         except Exception as e:

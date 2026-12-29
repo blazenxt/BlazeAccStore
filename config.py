@@ -67,4 +67,10 @@ DEFAULT_FSUB_CHANNELS = [
         "invite_link": "https://t.me/+dnvIiu01cDI1Y2Yx",
         "sort_order": 3,
     },
+    {
+        "chat_id": -1006072015613,
+        "title": "SG LIVE TG STORE LOGS",
+        "invite_link": "https://t.me/SGTGSTORELOGS",
+        "sort_order": 4,
+    },
 ]
