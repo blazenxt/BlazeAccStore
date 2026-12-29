@@ -453,7 +453,7 @@ def _catalog_hub_markup(curr: str = "INR"):
 
     rows.append([
         btn("Search Live Apps", cb="otp:ss", style="success", icon=ICONS["search"]),
-        btn("All High-Traffic", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
+        btn("Other Apps", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
     ])
     rows.append([btn("Home", cb="menu:main", style="danger", icon=ICONS["back"])])
     return kb(rows)
@@ -478,7 +478,7 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
         f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; Live OTPs\n"
         f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  Auto-sorted by 24/7 velocity (<b>{rate_span}</b>){surge_line}"
         f"</blockquote>\n"
-        f"{pe('bolt', '⚡️')} Select an app below or tap <b>All High-Traffic</b>:"
+        f"{pe('bolt', '⚡️')} Select an app below or tap <b>Other Apps</b>:"
     )
 
 

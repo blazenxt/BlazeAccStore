@@ -116,7 +116,7 @@ async def cb_otp_home(call: CallbackQuery) -> None:
 
     rows.append([
         btn("Search Live Apps", cb="otp:ss", style="success", icon=ICONS["search"]),
-        btn("All High-Traffic", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
+        btn("Other Apps", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
     ])
     rows.append([btn("Catalog", cb="browse:start", style="danger", icon=ICONS["back"])])
     await edit_and_answer(call, text, kb(rows))
@@ -127,7 +127,7 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
     uid = call.from_user.id
     page = max(1, int(call.data.split(":")[2] or 1))
     try:
-        (services, _), curr = await asyncio.gather(
+        (all_services, _), curr = await asyncio.gather(
             voltx.fetch_live_catalog(),
             db.get_user_currency(uid),
         )
@@ -135,10 +135,20 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
         await _show_voltx_error(call, e, "otp:home")
         return
 
+    core_codes = {c for c, _, _ in voltx.POPULAR_SERVICES}
+    non_core = [s for s in all_services if s["code"] not in core_codes and s.get("range_count", 0) > 0]
+    now_ms = int(time.time() * 1000)
+    recent_cutoff_ms = now_ms - 3 * 3600 * 1000
+    services = [
+        s for s in non_core
+        if s.get("hits_15m", 0) > 0 or s.get("hits_5m", 0) > 0 or int(s.get("last_at") or 0) >= recent_cutoff_ms
+    ] or non_core
+    services.sort(key=lambda s: (-int(s.get("hits_15m") or 0), -int(s.get("hits_5m") or 0), -int(s.get("last_at") or 0), -int(s.get("range_count") or 0)))
+
     if not services:
         await edit_and_answer(
             call,
-            f"{card_head('phone', '📱', 'LIVE OTP SERVICES')}\n{DIVIDER}\nNo active ranges right now — tap Refresh shortly.",
+            f"{card_head('phone', '📱', 'OTHER APPS')}\n{DIVIDER}\nNo other live-traffic apps active right now — tap Refresh shortly.",
             kb([[btn("Refresh", cb="otp:all:1", style="primary", icon=PACK_ICONS["refresh"]), btn("Back", cb="otp:home", style="success", icon=ICONS["back"])]]),
         )
         return
@@ -149,9 +159,9 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
     slice_s = services[(page - 1) * SERVICES_PER_PAGE: page * SERVICES_PER_PAGE]
 
     text = (
-        f"{card_head('globe', '🌐', 'HIGH-TRAFFIC APPS', f'{total} Live · Pg {page}/{total_pages}')}\n"
+        f"{card_head('globe', '🌐', 'OTHER APPS', f'{total} Live · Pg {page}/{total_pages}')}\n"
         f"{DIVIDER}\n"
-        f"Ranked by live 15-minute hits &amp; active ranges:"
+        f"Non-popular apps with active traffic (ranked by live hits &amp; recent activity):"
     )
 
     rows = []
@@ -176,7 +186,7 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
 
     rows.append([
         btn("Search App", cb="otp:ss", style="primary", icon=ICONS["search"]),
-        btn("Back", cb="otp:home", style="success", icon=ICONS["back"]),
+        btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"]),
     ])
     await edit_and_answer(call, text, kb(rows))
 
@@ -222,10 +232,10 @@ async def _render_service_countries(
         txt = (
             f"{card_head(svc_ico, '📱', svc_name.upper(), 'NO LIVE TRAFFIC')}\n"
             f"{DIVIDER}\n"
-            f"<blockquote>No high-traffic ranges are active for <b>{esc(svc_name)}</b> right now. Check All High-Traffic apps for live routes.</blockquote>"
+            f"<blockquote>No high-traffic ranges are active for <b>{esc(svc_name)}</b> right now. Check Other Apps for active live routes.</blockquote>"
         )
         mk = kb([
-            [btn("All High-Traffic Apps", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"])],
+            [btn("Other Apps", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"])],
             [btn("OTP Hub", cb="otp:home", style="success", icon=ICONS["back"])],
         ])
         if call is not None:
