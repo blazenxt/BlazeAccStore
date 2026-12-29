@@ -240,7 +240,7 @@ pm2 logs blaze-store-bot
 
 ## <img src="docs/icons/license.svg" alt="" width="22" height="22" align="absmiddle" /> License
 
-This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+© 2026 **[The Blaze](https://blazenxt.github.io/)** · **BlazeAccStore · SGXCODEX** — Licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
 
 ---
 
