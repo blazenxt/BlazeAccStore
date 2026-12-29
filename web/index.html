@@ -623,9 +623,30 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 <script>
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
 if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
-setTimeout(() => document.getElementById("fpsp")?.remove(), 2550);
+try { if (tg && tg.initData) sessionStorage.setItem("sgx_tg_init", tg.initData); } catch (e) {}
+function getInitData() {
+  if (tg && tg.initData) return tg.initData;
+  try { return sessionStorage.getItem("sgx_tg_init") || ""; } catch (e) { return ""; }
+}
 
 const NAV_TABS = ["home", "otp", "quick", "tg", "live", "wallet", "profile"];
+const TAB_TITLES = {
+  home: "SGXCODEX · Acc Store",
+  otp: "SGXCODEX · OTP Ranges",
+  tg: "SGXCODEX · TG Sessions",
+  live: "SGXCODEX · Live Watches",
+  wallet: "SGXCODEX · Wallet",
+  profile: "SGXCODEX · Profile & Orders",
+};
+const PAGE_ALIASES = {
+  home: "home", dashboard: "home", index: "home",
+  otp: "otp", ranges: "otp", apps: "otp",
+  tg: "tg", sessions: "tg", tgstore: "tg",
+  live: "live", watches: "live", feed: "live",
+  wallet: "wallet", deposit: "wallet", topup: "wallet",
+  profile: "profile", account: "profile", orders: "profile",
+};
+
 const S = {
   tab: "home",
   data: null,
@@ -645,10 +666,109 @@ const S = {
   ordersList: null,
   walletInfo: null,
   payMethod: "upi",
+  pendingTgCc: "",
+  pendingSvc: "",
+  pendingSheet: "",
   sound: localStorage.getItem("sgx_sound") !== "off",
   mode: localStorage.getItem("sgx_mode") || "dark",
   pollTimer: null,
 };
+
+function parseRouteFromUrl() {
+  const sp = new URLSearchParams(window.location.search);
+  let rawPage = (sp.get("p") || sp.get("page") || sp.get("tab") || "").trim().toLowerCase();
+  const hasExplicitPage = Boolean(rawPage);
+  if (!rawPage && tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) {
+    rawPage = String(tg.initDataUnsafe.start_param).trim().toLowerCase();
+  }
+  const tab = PAGE_ALIASES[rawPage] || "home";
+  const tier = (sp.get("tier") || "").trim().toLowerCase();
+  const cc = (sp.get("cc") || sp.get("country") || "").trim().toUpperCase();
+  const svc = (sp.get("svc") || sp.get("service") || "").trim().toLowerCase();
+  const view = (sp.get("view") || "").trim().toLowerCase();
+  const orders = (sp.get("orders") || "").trim().toLowerCase();
+  const method = (sp.get("method") || "").trim().toLowerCase();
+  const q = (sp.get("q") || "").trim();
+  const sheet = (sp.get("sheet") || "").trim().toLowerCase();
+  return { tab, hasExplicitPage, tier, cc, svc, view, orders, method, q, sheet };
+}
+
+function applyUrlRoute(fromPopstate = false) {
+  const r = parseRouteFromUrl();
+  S.tab = r.tab;
+  if (r.view === "all" || r.view === "popular") S.otpViewMode = r.view;
+  if (r.q) {
+    if (S.tab === "tg") S.tgSearch = r.q;
+    else S.otpSearch = r.q;
+  }
+  if (["cheap", "good", "manual"].includes(r.tier)) S.tgTier = r.tier;
+  if (["upi", "crypto", "binance"].includes(r.method)) S.payMethod = r.method;
+  if (r.orders === "ok" || r.orders === "ref") S.ordersTab = r.orders;
+  if (r.svc) S.quickSvc = r.svc;
+  S.pendingTgCc = r.cc || "";
+  if (!r.cc) { S.tgSelectedCountry = null; S.tgOffers = null; }
+  if (!fromPopstate) {
+    S.pendingSvc = (r.tab === "otp" && r.svc) ? r.svc : "";
+    S.pendingSheet = r.sheet || "";
+  }
+  document.title = TAB_TITLES[S.tab] || "SGXCODEX · Acc Store";
+  return r;
+}
+
+function buildUrlForState() {
+  const sp = new URLSearchParams();
+  sp.set("p", S.tab || "home");
+  if (S.tab === "otp") {
+    if (S.otpViewMode && S.otpViewMode !== "popular") sp.set("view", S.otpViewMode);
+    if (S.otpSearch.trim()) sp.set("q", S.otpSearch.trim());
+  } else if (S.tab === "tg") {
+    if (S.tgTier && S.tgTier !== "cheap") sp.set("tier", S.tgTier);
+    if (S.tgSelectedCountry && S.tgSelectedCountry.code) sp.set("cc", S.tgSelectedCountry.code);
+    else if (S.tgSearch.trim()) sp.set("q", S.tgSearch.trim());
+  } else if (S.tab === "wallet") {
+    if (S.payMethod && S.payMethod !== "upi") sp.set("method", S.payMethod);
+  } else if (S.tab === "profile") {
+    if (S.ordersTab && S.ordersTab !== "ok") sp.set("orders", S.ordersTab);
+  }
+  return `${window.location.pathname}?${sp.toString()}${window.location.hash || ""}`;
+}
+
+function syncBackButton() {
+  if (!tg || !tg.BackButton) return;
+  try {
+    const anyOverlay = ["sheet", "drw", "pdd"].some(id => document.getElementById(id)?.classList.contains("on"));
+    const show = anyOverlay || S.tab !== "home" || Boolean(S.tgSelectedCountry);
+    if (show) tg.BackButton.show();
+    else tg.BackButton.hide();
+  } catch (e) {}
+}
+
+function syncUrl(push = true) {
+  const nextUrl = buildUrlForState();
+  const curUrl = `${window.location.pathname}${window.location.search}${window.location.hash || ""}`;
+  document.title = TAB_TITLES[S.tab] || "SGXCODEX · Acc Store";
+  try {
+    if (nextUrl !== curUrl) {
+      if (push) history.pushState({ tab: S.tab, tgTier: S.tgTier, cc: S.tgSelectedCountry?.code || "" }, "", nextUrl);
+      else history.replaceState({ tab: S.tab, tgTier: S.tgTier, cc: S.tgSelectedCountry?.code || "" }, "", nextUrl);
+    }
+  } catch (e) {}
+  syncBackButton();
+}
+
+(function initSplashAndRoute() {
+  const r = applyUrlRoute(false);
+  let splashed = false;
+  try { splashed = sessionStorage.getItem("sgx_splashed") === "1"; } catch (e) {}
+  if (r.hasExplicitPage || splashed) {
+    document.getElementById("fpsp")?.remove();
+  } else {
+    setTimeout(() => {
+      document.getElementById("fpsp")?.remove();
+      try { sessionStorage.setItem("sgx_splashed", "1"); } catch (e) {}
+    }, 2550);
+  }
+})();
 
 function applyThemeMode(m) {
   S.mode = m;
@@ -769,7 +889,7 @@ function appIconHtml(code, name = "", size = 34) {
 }
 
 async function api(path, opts = {}) {
-  const initData = tg ? tg.initData : "";
+  const initData = getInitData();
   const headers = { "Content-Type": "application/json", "X-Telegram-Init-Data": initData, ...(opts.headers || {}) };
   const res = await fetch(path, { ...opts, headers });
   let json = null;
@@ -788,7 +908,30 @@ async function boot() {
     renderTopbar();
     render();
     updateNavLens();
+    syncUrl(false);
     startPollLoop();
+    if (S.tab === "tg") {
+      await loadTgCountries();
+      if (S.pendingTgCc) {
+        const match = (S.tgCountries || []).find(c => c.code.toUpperCase() === S.pendingTgCc);
+        const cc = S.pendingTgCc;
+        S.pendingTgCc = "";
+        loadTgOffers(cc, match ? match.name : cc, match ? match.flag : "🌐", false);
+      }
+    } else if (S.tab === "wallet") {
+      loadWalletInfo();
+    } else if (S.tab === "profile") {
+      loadOrders(S.ordersTab, false);
+    }
+    if (S.pendingSvc) { const s = S.pendingSvc; S.pendingSvc = ""; openServiceSheet(s); }
+    else if (S.pendingSheet) {
+      const sh = S.pendingSheet; S.pendingSheet = "";
+      if (sh === "quick") openQuickSheet();
+      else if (sh === "alerts") openAlertsSheet();
+      else if (sh === "policies") openPoliciesSheet();
+      else if (sh === "currency") openCurrencySheet();
+      else if (sh === "deposit") openDepositSheet(S.payMethod);
+    }
   } catch (e) {
     renderTopbar();
     if (e.code === "FSUB_REQUIRED" && e.extra && e.extra.channels) renderFsubGate(e.extra.channels);
@@ -878,15 +1021,17 @@ document.fonts?.ready?.then(() => updateNavLens());
   });
 })();
 
-function goTab(tab) {
-  beep(520, 30);
+function goTab(tab, opts = {}) {
+  if (!opts.silent) beep(520, 30);
   S.tab = tab;
   closeAllOverlays();
   updateNavLens();
+  syncUrl(!opts.noPush);
   render();
+  if (!opts.keepScroll) { try { window.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { window.scrollTo(0, 0); } }
   if (tab === "tg" && !S.tgCountries) loadTgCountries();
   if (tab === "wallet" && !S.walletInfo) loadWalletInfo();
-  if (tab === "profile" && !S.ordersList) loadOrders("ok");
+  if (tab === "profile" && !S.ordersList) loadOrders(S.ordersTab || "ok", false);
 }
 
 function render() {
@@ -1101,8 +1246,8 @@ function viewOtp() {
     <div class="psub">${all.length} live OTP services · Instant allocation &amp; free swaps</div>
 
     <div class="segs" style="margin:12px 0 10px">
-      <button class="seg ${S.otpViewMode === "popular" ? "on" : ""}" onclick="S.otpViewMode='popular';render()">Popular Apps</button>
-      <button class="seg ${S.otpViewMode === "all" ? "on" : ""}" onclick="S.otpViewMode='all';render()">All Live (${all.length})</button>
+      <button class="seg ${S.otpViewMode === "popular" ? "on" : ""}" onclick="S.otpViewMode='popular';syncUrl(false);render()">Popular Apps</button>
+      <button class="seg ${S.otpViewMode === "all" ? "on" : ""}" onclick="S.otpViewMode='all';syncUrl(false);render()">All Live (${all.length})</button>
     </div>
 
     <div class="inp-wrap" style="margin-bottom:12px">
@@ -1134,7 +1279,7 @@ function viewTg() {
   if (S.tgSelectedCountry && S.tgOffers) {
     const items = S.tgOffers.items || [];
     body = `
-      <button class="pill sm" style="margin:10px 0" onclick="S.tgSelectedCountry=null;S.tgOffers=null;render()">← Regions</button>
+      <button class="pill sm" style="margin:10px 0" onclick="S.tgSelectedCountry=null;S.tgOffers=null;syncUrl(true);render()">← Regions</button>
       <div class="shd"><div class="ttl">${flagImg(S.tgSelectedCountry.code, S.tgSelectedCountry.flag, true)} <span>${esc(S.tgSelectedCountry.name)}</span></div><span class="cpl pur">${items.length} offers</span></div>
       ${items.map(it => `
         <div class="rcard">
@@ -1167,7 +1312,7 @@ function viewTg() {
   return `<div class="pg">
     <div class="pt">TG Sessions</div>
     <div class="psub">Instant Telegram Session / TData delivery + built-in OTP reader</div>
-    <div class="segs" style="margin-top:12px">${tiers.map(t => `<button class="seg ${S.tgTier === t.id ? "on" : ""}" onclick="S.tgTier='${t.id}';S.tgSelectedCountry=null;S.tgOffers=null;loadTgCountries()">${t.lbl}</button>`).join("")}</div>
+    <div class="segs" style="margin-top:12px">${tiers.map(t => `<button class="seg ${S.tgTier === t.id ? "on" : ""}" onclick="S.tgTier='${t.id}';S.tgSelectedCountry=null;S.tgOffers=null;syncUrl(true);loadTgCountries();render()">${t.lbl}</button>`).join("")}</div>
     ${body}
   </div>`;
 }
@@ -1204,7 +1349,7 @@ function viewWallet() {
     </div>
 
     <div class="wmt-grid">
-      ${methods.map(m => `<button class="wmt ${S.payMethod === m.id ? "on" : ""}" onclick="S.payMethod='${m.id}';render()"><span style="font-size:22px">${m.ic}</span><b>${m.name}</b><small style="font-size:10.5px;opacity:.75">${m.sub}</small>${S.payMethod === m.id ? `<u><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8 12.5l3 3 5-6"></path></svg></u>` : ""}</button>`).join("")}
+      ${methods.map(m => `<button class="wmt ${S.payMethod === m.id ? "on" : ""}" onclick="S.payMethod='${m.id}';syncUrl(false);render()"><span style="font-size:22px">${m.ic}</span><b>${m.name}</b><small style="font-size:10.5px;opacity:.75">${m.sub}</small>${S.payMethod === m.id ? `<u><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8 12.5l3 3 5-6"></path></svg></u>` : ""}</button>`).join("")}
     </div>
 
     <div class="wwarn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3.5l9.5 16.5h-19z"></path><path d="M12 10v4.5M12 17.4v.1"></path></svg><span>Auto-credit verified deposits appear in your wallet instantly.</span></div>
@@ -1298,6 +1443,7 @@ function openSheet(html) {
   sh.innerHTML = `<div class="gh"></div>${html}<button class="fsx" onclick="closeAllOverlays()"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"></path></svg></button>`;
   document.getElementById("ov").classList.add("on");
   sh.classList.add("on");
+  syncBackButton();
 }
 
 function closeAllOverlays(withBg = true) {
@@ -1306,6 +1452,7 @@ function closeAllOverlays(withBg = true) {
   document.getElementById("pdd").classList.remove("on");
   document.getElementById("hp")?.classList.remove("open");
   if (withBg) document.getElementById("ov").classList.remove("on");
+  if (withBg) syncBackButton();
 }
 
 function openQuickSheet() {
@@ -1377,6 +1524,7 @@ async function allocateOtp(svc, iso, rid) {
     S.data.user.balance = res.balance;
     S.data.active_otps.unshift(res.order);
     S.tab = "home";
+    syncUrl(true);
     render();
     updateNavLens();
   } catch (e) { toast(e.message); }
@@ -1415,8 +1563,10 @@ async function loadTgCountries() {
   catch (e) { toast(e.message); }
 }
 
-async function loadTgOffers(cc, name, flag) {
-  S.tgSelectedCountry = { code: cc, name, flag }; S.tgOffers = null; render();
+async function loadTgOffers(cc, name, flag, pushHistory = true) {
+  S.tgSelectedCountry = { code: cc, name, flag }; S.tgOffers = null;
+  if (pushHistory) syncUrl(true); else syncUrl(false);
+  render();
   try { S.tgOffers = await api(`/api/tg/offers?tier=${encodeURIComponent(S.tgTier)}&cc=${encodeURIComponent(cc)}`); render(); }
   catch (e) { toast(e.message); }
 }
@@ -1472,8 +1622,9 @@ async function fetchTgOrderOtp(oid) {
   } catch (e) { toast(e.message); }
 }
 
-async function loadOrders(tab) {
+async function loadOrders(tab, pushHistory = true) {
   S.ordersTab = tab;
+  if (S.tab === "profile") syncUrl(pushHistory ? false : false);
   try { const r = await api(`/api/orders?tab=${encodeURIComponent(tab)}`); S.ordersList = r.orders || []; if (S.tab === "profile") render(); }
   catch (e) { toast(e.message); }
 }
@@ -1634,6 +1785,43 @@ function startPollLoop() {
 }
 
 window.addEventListener("resize", () => updateNavLens());
+window.addEventListener("popstate", () => {
+  const prevTier = S.tgTier;
+  applyUrlRoute(true);
+  closeAllOverlays();
+  updateNavLens();
+  syncBackButton();
+  render();
+  if (S.tab === "tg") {
+    if (!S.tgCountries || S.tgTier !== prevTier) {
+      loadTgCountries().then(() => {
+        if (S.pendingTgCc) {
+          const cc = S.pendingTgCc; S.pendingTgCc = "";
+          const m = (S.tgCountries || []).find(c => c.code.toUpperCase() === cc);
+          loadTgOffers(cc, m ? m.name : cc, m ? m.flag : "🌐", false);
+        }
+      });
+    } else if (S.pendingTgCc) {
+      const cc = S.pendingTgCc; S.pendingTgCc = "";
+      const m = (S.tgCountries || []).find(c => c.code.toUpperCase() === cc);
+      loadTgOffers(cc, m ? m.name : cc, m ? m.flag : "🌐", false);
+    }
+  } else if (S.tab === "wallet" && !S.walletInfo) loadWalletInfo();
+  else if (S.tab === "profile") loadOrders(S.ordersTab || "ok", false);
+});
+
+if (tg && tg.BackButton) {
+  try {
+    tg.BackButton.onClick(() => {
+      const anyOverlay = ["sheet", "drw", "pdd"].some(id => document.getElementById(id)?.classList.contains("on"));
+      if (anyOverlay) { closeAllOverlays(); syncBackButton(); return; }
+      if (S.tab === "tg" && S.tgSelectedCountry) { S.tgSelectedCountry = null; S.tgOffers = null; syncUrl(true); render(); return; }
+      if (window.history.length > 1 && S.tab !== "home") { window.history.back(); return; }
+      if (S.tab !== "home") goTab("home");
+    });
+  } catch (e) {}
+}
+
 boot();
 </script>
 </body>
