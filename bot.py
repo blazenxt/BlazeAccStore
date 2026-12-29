@@ -10,7 +10,7 @@ import config
 import db
 from handlers import admin, browse_otp, browse_tg, menu, onboarding, wallet
 from handlers.state import clear_user_state, get_user_state
-from services import cheap_api, ekosms, fx
+from services import cheap_api, fx, voltx
 from services.premium_emojis import PACK_ICONS
 from ui import DIVIDER, ICONS, btn, card_head, kb, pe, safe_answer, safe_send, set_bot_username, set_use_icons
 
@@ -149,7 +149,7 @@ async def main() -> None:
         fx_task.cancel()
         await asyncio.gather(
             cheap_api.close_client(),
-            ekosms.close_client(),
+            voltx.close_client(),
             db.close_db(),
             bot.session.close(),
             return_exceptions=True,

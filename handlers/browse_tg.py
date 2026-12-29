@@ -8,7 +8,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, Message
 
 import db
 from handlers.state import clear_user_state, get_prefs, has_prefs, set_user_state
-from services import cheap_api, ekosms, fx, tg_sessions
+from services import cheap_api, fx, tg_sessions
 from services.countries import country_info, matches_country_query
 from services.logs import post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
@@ -402,7 +402,7 @@ def _server_menu_markup():
         [btn("Tier 1  •  Budget Drops (Sessions)", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
         [btn("Tier 2  •  Verified Quality (Sessions)", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
         [btn("Tier 3  •  In-House Vault (Sessions)", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
-        [btn("Telegram OTP Numbers  •  Cheap", cb="otp:svc:tg:1:p", style="success", icon=app_icon_id("tg") or PACK_ICONS["phone"])],
+        [btn("Telegram OTP Numbers  •  Live", cb="otp:svc:tg:1:t", style="success", icon=app_icon_id("tg") or PACK_ICONS["phone"])],
         [
             btn("Catalog", cb="browse:start", style="primary", icon=ICONS["back"]),
             btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
@@ -415,26 +415,22 @@ def _catalog_hub_markup():
     ordered_apps = [
         ("tg", "Telegram", "✈️"),
         ("wa", "WhatsApp", "💬"),
-        ("go", "Google / Gmail", "🔍"),
-        ("am", "Amazon", "📦"),
         ("fb", "Facebook", "📘"),
-        ("ig", "Instagram", "📸"),
-        ("dr", "OpenAI / ChatGPT", "🤖"),
-        ("snbo", "Discord", "🎮"),
-        ("rzws", "Microsoft", "🪟"),
-        ("xt", "Flipkart", "🛍"),
+        ("tt", "TikTok", "🎵"),
+        ("imo", "IMO", "📞"),
+        ("twilio", "Twilio", "📲"),
     ]
     for i in range(0, len(ordered_apps), 2):
         row = []
         for code, name, em in ordered_apps[i:i + 2]:
             eid = app_icon_id(code)
             lbl = name if eid else f"{em} {name}"
-            cb = "browse:tg" if code == "tg" else f"otp:svc:{code}:1:p"
+            cb = "browse:tg" if code == "tg" else f"otp:svc:{code}:1:t"
             row.append(btn(lbl, cb=cb, style="primary", icon=eid or PACK_ICONS["phone"]))
         rows.append(row)
     rows.append([
-        btn("Search 4,700+ Apps", cb="otp:ss", style="success", icon=ICONS["search"]),
-        btn("All Services", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
+        btn("Search Live Apps", cb="otp:ss", style="success", icon=ICONS["search"]),
+        btn("All High-Traffic", cb="otp:all:1", style="primary", icon=PACK_ICONS["globe"]),
     ])
     rows.append([btn("Home", cb="menu:main", style="danger", icon=ICONS["back"])])
     return kb(rows)
@@ -445,11 +441,11 @@ def _catalog_hub_text(store_name: str) -> str:
         f"{card_head('fire', '🔥', store_name, 'CATALOG')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; OTPs\n"
-        f"{pe('phone', '📱')} <b>OTP Numbers</b>  ›  WhatsApp, Google, Amazon &amp; 4,700+ Apps\n"
-        f"{pe('coin', '🪙')} <b>Pricing</b>  ›  Auto-sorted Lowest Price First"
+        f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; Live OTPs\n"
+        f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  WhatsApp, Facebook, TikTok, IMO &amp; More\n"
+        f"{pe('fire', '🔥')} <b>Live Ranking</b>  ›  Best &amp; Highest-Traffic Ranges First"
         f"</blockquote>\n"
-        f"{pe('bolt', '⚡️')} Select an app below or tap <b>Search</b>:"
+        f"{pe('bolt', '⚡️')} Select an app below or tap <b>Search Live Apps</b>:"
     )
 
 
