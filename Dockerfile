@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.source="https://github.com/blazenxt/BlazeAccStore"
-LABEL org.opencontainers.image.description="High-speed Telegram Account Store Bot (aiogram v3, Telethon, aiosqlite)"
+LABEL org.opencontainers.image.description="SGXCODEX / BlazeAccStore Bot & Mini App Web Store (aiogram v3, aiohttp, Telethon, aiosqlite)"
 LABEL org.opencontainers.image.licenses="MIT"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -17,5 +17,6 @@ COPY . .
 RUN mkdir -p /app/data
 
 VOLUME ["/app/data"]
+EXPOSE 8792
 
 CMD ["python", "bot.py"]

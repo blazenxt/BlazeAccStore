@@ -1,13 +1,15 @@
 <div align="center">
 
-# ⚡ BlazeAccStore
+<img src="web/sgx-logo.svg" alt="SGXCODEX Logo" width="86" height="86" />
 
-### Enterprise-Grade Telegram Account Marketplace Bot
+# ⚡ BlazeAccStore · SGXCODEX Storefront
+
+### Telegram Account Marketplace Bot, Live OTP Engine & Mini App Store (`v2.0.0`)
 
 [![Fork Repo](https://img.shields.io/badge/Fork%20Repository-181717?style=for-the-badge&logo=github&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/fork)
 [![Star on GitHub](https://img.shields.io/github/stars/blazenxt/BlazeAccStore?style=for-the-badge&logo=github&color=F59E0B)](https://github.com/blazenxt/BlazeAccStore/stargazers)
-[![Release v1.0.0](https://img.shields.io/github/v/release/blazenxt/BlazeAccStore?style=for-the-badge&color=22C55E)](https://github.com/blazenxt/BlazeAccStore/releases/latest)
-[![GHCR Image](https://img.shields.io/badge/GHCR-blazeaccstore%3Alatest-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/pkgs/container/blazeaccstore)
+[![Release v2.0.0](https://img.shields.io/github/v/release/blazenxt/BlazeAccStore?style=for-the-badge&color=E11D2E)](https://github.com/blazenxt/BlazeAccStore/releases/latest)
+[![GHCR Image](https://img.shields.io/badge/GHCR-blazeaccstore%3A2.0.0-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/pkgs/container/blazeaccstore)
 [![Docs & Site](https://img.shields.io/badge/Docs-GitHub%20Pages-0EA5E9?style=for-the-badge&logo=githubpages&logoColor=white)](https://blazenxt.github.io/BlazeAccStore/)
 [![Live Bot](https://img.shields.io/badge/Live%20Demo-%40BLAZE__CHEAP__TG__BOT-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://t.me/BLAZE_CHEAP_TG_BOT)
 
@@ -15,60 +17,59 @@
 
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![aiogram](https://img.shields.io/badge/aiogram-3.30%2B-2CA5E0?style=flat-square&logo=telegram&logoColor=white)](https://docs.aiogram.dev/)
+[![aiohttp](https://img.shields.io/badge/aiohttp-Web%20Mini%20App-2C5BB4?style=flat-square&logo=python&logoColor=white)](https://docs.aiohttp.org/)
 [![Telethon](https://img.shields.io/badge/Telethon-1.37%2B-0088CC?style=flat-square&logo=telegram&logoColor=white)](https://docs.telethon.dev/)
-[![aiosqlite](https://img.shields.io/badge/aiosqlite-Async%20SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://sqlite.org/)
-[![httpx](https://img.shields.io/badge/httpx-HTTP%2F2%20Async-5A67D8?style=flat-square)](https://www.python-httpx.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=flat-square)](LICENSE)
-
-<p align="center">
-  <b>Automated Telegram Account Storefront</b> powered by <code>aiogram</code> v3, <code>Telethon</code>, and <code>aiosqlite</code> — featuring real-time upstream inventory, pre-checkout health validation, instant <code>StringSession</code> &amp; 5–8 digit OTP delivery, dual INR/USD live FX pricing, UPI QR / Crypto deposits, and a full Telegram <code>/admin</code> control center.
-</p>
-
-[Features](#-core-features) • [Architecture](#-architecture-overview) • [Project Structure](#-project-structure) • [Quick Start](#-quick-start) • [Configuration](#-environment-variables) • [Deployment](#-production-deployment)
+[![aiosqlite](https://img.shields.io/badge/aiosqlite-Async%20SQLite-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://aiosqlite.omnilib.dev/)
+[![Docker Multi-Arch](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ED?style=flat-square&logo=docker&logoColor=white)](https://github.com/blazenxt/BlazeAccStore/pkgs/container/blazeaccstore)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)](LICENSE)
 
 </div>
 
 ---
 
-## 🔥 Core Features
+**BlazeAccStore (SGXCODEX Acc Store)** is a full-stack Telegram storefront and **Telegram Mini App** powered by `aiogram v3`, `aiohttp`, `Telethon`, and `aiosqlite`. It combines **Live App OTP Allocation** (with 30-minute traffic velocity telemetry, swaps, auto-refunds, and dual-group live hit feeds), a **3-Tier Telegram Session Marketplace** with automated `777000` OTP extraction, **USD-default / INR live FX wallet billing**, and a sleek glassmorphic **Mini App Web Store** featuring query-parameter MPA routing (`?p=...`).
+
+---
+
+## ✨ Key Features
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h3>🛒 3-Tier Inventory Storefront</h3>
+      <h3>📱 Telegram Mini App Web Store</h3>
       <ul>
-        <li><b>Tier 1 (Budget Drops) &amp; Tier 2 (Verified):</b> Real-time supplier sync (<code>/v1/catalog/live</code> + <code>/v1/catalog</code>) with batch pre-filtering and dead-lot blocklisting.</li>
-        <li><b>Tier 3 (Manual Vault):</b> Built-in SQLite inventory added via interactive Telegram Phone + OTP + 2FA login (<code>services/tg_sessions.py</code>).</li>
-        <li><b>Smart Search &amp; Filters:</b> Search by country name, ISO code, or dial code; filter by spam state, Telegram Premium, origin, email link, or keyword.</li>
-        <li><b>Bulk Purchasing:</b> Order up to 15 accounts in one transaction with atomic debit and instant auto-refunds on failed lots.</li>
+        <li><b>Custom SGXCODEX Brand Crest:</b> Crimson shield-bolt vector identity (<code>web/sgx-logo.svg</code>), animated splash, glowing action emblem, and liquid-glass sliding red-lens bottom bar.</li>
+        <li><b>Query-Parameter MPA Routing (<code>?p=</code>):</b> Direct URL routes (<code>?p=home</code>, <code>?p=otp&amp;svc=wa</code>, <code>?p=tg&amp;tier=cheap&amp;cc=BD</code>, <code>?p=live</code>, <code>?p=wallet</code>, <code>?p=profile&amp;orders=ok|ref</code>) with <code>popstate</code> history &amp; native Telegram <code>BackButton</code>.</li>
+        <li><b>34 Full-Bleed Brand Icons &amp; SVG Flags:</b> Edge-to-edge vector service icons + RAM-cached crisp rectangular SVG country flags (<code>/flag/{iso}.svg</code>).</li>
+        <li><b>HMAC-Verified Security:</b> Server-side Telegram WebApp <code>initData</code> validation, Force-Sub enforcement, Dark/Light/System themes, and live 30-minute telemetry charts.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🔐 Instant Delivery &amp; OTP Engine</h3>
+      <h3>⚡ Live OTP Traffic Engine (VoltX)</h3>
       <ul>
-        <li><b>Zero-Wait Session Delivery:</b> Validates and delivers <code>StringSession</code> (<code>.session.txt</code>) files automatically on checkout.</li>
-        <li><b>5–8 Digit OTP Extractor:</b> Reads login codes directly from Telegram service chat <code>777000</code> using rotated <code>api_id:api_hash</code> pools, with supplier <code>/otp</code> fallback.</li>
-        <li><b>Credential Self-Healing:</b> <code>ensure_order_credentials()</code> recovers pending phone numbers, 2FA passwords, and valid sessions in the background.</li>
-        <li><b>Checkout Resilience:</b> Pre-checkout health check, idempotency timeout lookup, and automatic 30s supplier cooldown handling.</li>
+        <li><b>Real-Time Route Scoring:</b> Continuous 5m/15m/30m hit-velocity ranking (<code>services/voltx.py</code>) across WhatsApp, Facebook, TikTok, IMO, Twilio, Authy, InfoSMS, and more.</li>
+        <li><b>Free Swaps &amp; Auto-Refunds:</b> Tear-stub active OTP tickets (<code>.nk</code>) with up to 15 swaps per order and 30-minute timeout protection.</li>
+        <li><b>Dual-Group Live Traffic Feed:</b> Broadcasts masked <code>#LiveOTP</code> hit notifications and purchase/refund audits to multiple groups with direct deep-links.</li>
+        <li><b>Flexible Pricing:</b> Set global OTP rates or per-app overrides (including <code>FREE / $0.00</code> promos) live from <code>/admin</code>.</li>
       </ul>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>💳 Dual-Currency &amp; Payments</h3>
+      <h3>🛒 3-Tier TG Sessions &amp; Order Vault</h3>
       <ul>
-        <li><b>Live INR (₹) / USD ($) FX Sync:</b> Auto-updated exchange rates (<code>services/fx.py</code>) with per-user currency selection and percentage + flat markups.</li>
-        <li><b>Dynamic UPI QR:</b> Instant QR code generation (<code>qrcode</code> + <code>Pillow</code>), UTR verification, and optional direct supplier API auto-pay toggle.</li>
-        <li><b>Crypto &amp; Binance Pay:</b> USDT (TRC20 / BEP20 / CCPayment) and Binance Pay support with admin review controls.</li>
-        <li><b>Referral &amp; Sales Logs:</b> Per-invite rewards, full transaction ledger, and formatted real-time sale logs.</li>
+        <li><b>Tier 1 · Budget &amp; Tier 2 · Verified:</b> Synced via <code>/catalog/live</code> + batch <code>/catalog/health</code> to purge dead lots before checkout.</li>
+        <li><b>Tier 3 · Local Vault:</b> Admin-stocked Phone + OTP / <code>StringSession</code> inventory with instant specs inspection (active devices, 2FA, email status).</li>
+        <li><b>Dual-Section Order Vault:</b> Cleanly separates <code>Success</code> and <code>Refunded (Masked)</code> orders with automatic phone/secret redaction on refunds.</li>
+        <li><b>777000 OTP Extraction:</b> Built-in Telethon OTP parser with credential rotation and supplier recovery fallback.</li>
       </ul>
     </td>
     <td width="50%" valign="top">
-      <h3>🎨 Modern UI &amp; Security Gate</h3>
+      <h3>💳 USD-Default FX, Payments &amp; Policies</h3>
       <ul>
-        <li><b>Premium Telegram Styling:</b> Custom animated <code>&lt;tg-emoji&gt;</code> pack support (<code>services/premium_emojis.py</code>) + colored Bot API inline buttons (<code>primary</code>, <code>success</code>, <code>danger</code>).</li>
-        <li><b>Onboarding Verification:</b> Math CAPTCHA gate (<code>handlers/onboarding.py</code>), multi-channel Force-Subscribe verification, and Terms acceptance.</li>
-        <li><b>Multi-Owner Admin Panel:</b> Manage admins/owners, markups, payment credentials, broadcasts, maintenance mode, user balances, and supplier top-ups from <code>/admin</code>.</li>
+        <li><b>USD ($) Default + Live INR (₹) FX:</b> Auto-synced exchange rates (<code>services/fx.py</code>) with instant user currency switching across bot, Mini App, and traffic groups.</li>
+        <li><b>Dynamic UPI QR &amp; Crypto:</b> Instant QR generation (<code>qrcode</code> + <code>Pillow</code>), UTR verification, USDT (TRC20/BEP20/CCPayment), and Binance Pay.</li>
+        <li><b>Built-in Policies &amp; Gateways:</b> Terms of Service, Privacy Policy, and Refund Policy commands (<code>/terms</code>, <code>/privacy</code>, <code>/refund</code>) + Math CAPTCHA &amp; multi-channel Force-Sub.</li>
       </ul>
     </td>
   </tr>
@@ -81,13 +82,27 @@
 ```mermaid
 flowchart LR
     U[Telegram User] --> G[Onboarding Gate<br/>CAPTCHA + Force-Sub]
-    G --> B[Storefront & Wallet<br/>aiogram v3 + ui.py]
-    B --> L[Live Catalog Engine<br/>/catalog/live + /catalog/health]
-    B --> W[Wallet & FX<br/>UPI QR / Crypto / INR-USD]
-    B --> O[Order Checkout<br/>Atomic DB + Idempotency]
-    O --> S[Session & OTP Engine<br/>Telethon 777000 + Supplier /otp]
-    O --> DB[(SQLite<br/>aiosqlite)]
+    G --> B[Bot Storefront<br/>aiogram v3 + ui.py]
+    G --> W[Mini App Web Store<br/>aiohttp + ?p= MPA UI]
+    B & W --> V[Live OTP Engine<br/>VoltX Traffic + Swaps]
+    B & W --> T[TG Account Engine<br/>Cheap API + Telethon 777000]
+    B & W --> P[Wallet & Live FX<br/>USD / INR + UPI QR / USDT]
+    V --> L[Dual-Group Traffic<br/>Live Hits + Audit Logs]
+    V & T & P --> DB[(SQLite<br/>aiosqlite)]
 ```
+
+---
+
+## 🔗 Mini App Query Routes (`?p=...`)
+
+| URL Query | View / Action |
+| :--- | :--- |
+| `/?p=home` | Home dashboard, `.hero2` showcase, TODAY strip & active `.nk` OTP tickets |
+| `/?p=otp` · `/?p=otp&view=all&svc=wa` | My Ranges catalog, all live apps & auto-opened service regions sheet |
+| `/?p=tg` · `/?p=tg&tier=cheap&cc=BD` | TG Sessions storefront (Tier 1/2/3) & direct country offers |
+| `/?p=live` | Live 30m `.fxh` telemetry chart & masked hit cards stream |
+| `/?p=wallet` · `/?p=wallet&method=upi` | Balance, FX sync, payment stickers (`upi` / `crypto` / `binance`) & ledger |
+| `/?p=profile` · `/?p=profile&orders=ref` | Profile card, Refer & Earn, Policies & `Success` / `Refunded (Masked)` vault |
 
 ---
 
@@ -95,31 +110,38 @@ flowchart LR
 
 ```text
 BlazeAccStore/
-├── bot.py                     # Entrypoint, startup cache warmup & aiogram polling
-├── config.py                  # Env loader & default storefront settings
+├── bot.py                     # Entrypoint, startup warmup, MenuButtonWebApp & polling
+├── config.py                  # Env loader & default storefront/web settings
 ├── db.py                      # Async SQLite schema, migrations & atomic balance ledger
-├── ui.py                      # Card templates, colored inline buttons & emoji helpers
-├── requirements.txt           # Python package dependencies
-├── .env.example               # Template environment configuration
-├── LICENSE                    # MIT License
+├── ui.py                      # Card templates, colored inline buttons & custom emoji helpers
+├── webapp.py                  # aiohttp Mini App API, HMAC auth & SVG flag/logo endpoints
+├── web/
+│   ├── index.html             # Glassmorphic Mini App frontend & ?p= MPA router
+│   └── sgx-logo.svg           # Custom SGXCODEX crimson shield-bolt brand logo
+├── docs/                      # GitHub Pages static showcase site
+├── Dockerfile                 # Multi-arch Python 3.12 container image (exposes 8792)
+├── .github/workflows/
+│   ├── ghcr.yml               # Multi-arch GHCR Docker build & publish workflow
+│   └── pages.yml              # GitHub Pages deployment workflow
 ├── handlers/
 │   ├── onboarding.py          # /start onboarding, Math CAPTCHA & Force-Sub verification
-│   ├── menu.py                # Main menu, Account Info, Orders viewer & Referrals
-│   ├── browse_tg.py           # Catalog tiers, filters, single/bulk buy & OTP handler
-│   ├── browse_wa.py           # WhatsApp account browsing hooks
-│   ├── wallet.py              # INR/USD deposits, UPI QR, Crypto & UTR verification
-│   ├── admin.py               # Admin panel, approvals, manual vault & live settings
+│   ├── menu.py                # Main menu, Web Store launch, Account Info, Orders & Referrals
+│   ├── browse_otp.py          # Live OTP catalog, auto-swap worker, releases & traffic feed
+│   ├── browse_tg.py           # TG tiers, filters, single/bulk buy & 777000 OTP handler
+│   ├── browse_wa.py           # WhatsApp catalog hooks
+│   ├── wallet.py              # USD/INR deposits, UPI QR, Crypto & UTR verification
+│   ├── admin.py               # /admin control center, pricing, traffic groups & broadcasts
 │   └── state.py               # Per-user FSM state & browse preferences
 └── services/
-    ├── cheap_api.py           # Async HTTP client, TTL cache, live stock & order recovery
+    ├── voltx.py               # VoltX Live OTP client, rolling hit velocity & cooldowns
+    ├── cheap_api.py           # Async TG supplier client, TTL cache & order recovery
     ├── tg_sessions.py         # Telethon interactive login & 5-8 digit 777000 OTP parser
-    ├── fx.py                  # Live USD <-> INR rate sync & money formatting
+    ├── fx.py                  # Live USD <-> INR rate sync & formatting (USD default)
     ├── payments.py            # Dynamic UPI QR generator & CCPayment helpers
-    ├── countries.py           # Country metadata, flags & dial-code search
+    ├── policies.py            # Structured ToS, Privacy & Refund policy content
+    ├── countries.py           # Country ISO metadata, SVG/emoji flags & dial codes
     ├── premium_emojis.py      # Custom Telegram emoji ID mappings
-    ├── logs.py                # Sales & audit log channel dispatcher
-    ├── fivesim.py             # 5sim integration helpers
-    └── lzt.py                 # Legacy LZT API helpers
+    └── logs.py                # Multi-group live traffic, sale & refund audit dispatcher
 ```
 
 ---
@@ -138,7 +160,7 @@ cd BlazeAccStore
 ```bash
 cp .env.example .env
 ```
-Open `.env` and fill in your Telegram Bot Token, Owner ID, Supplier API Key, and Telegram `api_id:api_hash` pool.
+Open `.env` and fill in your Telegram Bot Token, Owner ID, Supplier / VoltX API keys, Telegram `api_id:api_hash` pool, and HTTPS `WEBAPP_URL`.
 
 ### 3. Install & Run
 ```bash
@@ -157,34 +179,39 @@ python bot.py
 | `BOT_TOKEN` | ✅ | Telegram Bot API token from `@BotFather` |
 | `OWNER_ID` | ✅ | Primary numeric Telegram user ID with full owner access |
 | `OWNER_IDS` | ❌ | Comma-separated additional owner user IDs |
-| `CHEAP_API_BASE` | ✅ | Supplier API base URL (default: `https://cheap-api.godhosting.online/v1`) |
-| `CHEAP_API_KEY` | ✅ | Supplier API Bearer / X-API-Key token |
+| `CHEAP_API_BASE` | ✅ | TG Supplier API base URL (`https://cheap-api.godhosting.online/v1`) |
+| `CHEAP_API_KEY` | ✅ | TG Supplier API Bearer / X-API-Key token |
+| `VOLTX_API_KEY` | ❌ | VoltX Live OTP API key (also editable in `/admin`) |
+| `VOLTX_APP_PRICES` | ❌ | Per-app OTP overrides e.g. `wa:0,fb:0,tt:0` (`0` = FREE) |
 | `TG_API_CREDENTIALS` | ✅ | Comma-separated `api_id:api_hash` pairs for Telethon OTP & login |
+| `WEBAPP_PORT` | ❌ | Local port for Mini App `aiohttp` server (default: `8792`) |
+| `WEBAPP_URL` | ❌ | Public HTTPS URL (e.g. Cloudflare Tunnel / reverse proxy) for Web Store button |
+| `LOGS_CHAT_ID` | ❌ | Channel/Group ID for purchase, refund & deposit audit logs |
+| `TRAFFIC_LOGS_CHAT_ID` | ❌ | Comma-separated group IDs for live masked `#LiveOTP` traffic feed |
 | `DB_PATH` | ❌ | SQLite database file path (default: `data/store.db`) |
-| `STORE_NAME` | ❌ | Storefront header name |
-| `SUPPORT_USERNAME` | ❌ | Telegram support handle (without `@`) |
-| `LOGS_CHAT_ID` | ❌ | Channel/Group ID for purchase & deposit logs |
 
 ---
 
 ## 🐳 Docker / GHCR Deployment
 
-Pre-built container images are published on **GitHub Container Registry (GHCR)**:
+Pre-built multi-arch container images (`linux/amd64`, `linux/arm64`) are published on **GitHub Container Registry (GHCR)**:
 
 ```bash
 docker pull ghcr.io/blazenxt/blazeaccstore:latest
+# Or pinned release:
+docker pull ghcr.io/blazenxt/blazeaccstore:2.0.0
 ```
 
 ### Run with Docker
 ```bash
 cp .env.example .env
-# Edit .env with your credentials
 mkdir -p data
 
 docker run -d \
   --name blaze-store-bot \
   --restart unless-stopped \
   --env-file .env \
+  -p 8792:8792 \
   -v $(pwd)/data:/app/data \
   ghcr.io/blazenxt/blazeaccstore:latest
 ```
@@ -196,29 +223,17 @@ docker compose up -d
 
 ---
 
-## 🖥️ Production Deployment (VPS + PM2)
+## 🖥️ Production Deployment (VPS + PM2 + Tunnel)
 
 ```bash
-# Start as a managed background daemon
 pm2 start venv/bin/python --name blaze-store-bot -- bot.py
-
-# Persist across reboots & monitor logs
 pm2 save
 pm2 logs blaze-store-bot
 ```
 
 ---
 
-## 🛡️ Security Checklist
-
-- Keep `.env`, `data/*.db`, and `*.session` files out of version control (enforced by `.gitignore`).
-- Configure sensitive payment credentials (`UPI_ID`, `CRYPTO_WALLET_ADDRESS`, `CCPAYMENT_*`, `BINANCE_PAY_ID`) via `.env` or the `/admin` panel in SQLite rather than editing tracked source files.
-
----
-
 ## 🤝 Contributing & Support
-
-Contributions, issues, and feature requests are welcome!
 
 <div align="center">
 

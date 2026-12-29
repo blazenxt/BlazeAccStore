@@ -3,38 +3,38 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BlazeAccStore — Enterprise Telegram Account Store Bot</title>
-  <meta name="description" content="High-speed Telegram Account Store Bot built with aiogram v3, Telethon, and aiosqlite — featuring live supplier catalog, automated 5-8 digit OTP retrieval, dual INR/USD live FX, UPI QR & Crypto deposits, and full /admin control center." />
-  <meta name="keywords" content="BlazeAccStore, Telegram Account Store Bot, aiogram v3, Telethon, OTP Bot, StringSession, UPI QR, Crypto Payments, Docker, GHCR" />
-  <meta property="og:title" content="BlazeAccStore — Enterprise Telegram Account Store Bot" />
-  <meta property="og:description" content="Automated 3-tier Telegram account storefront with live stock sync, 5-8 digit 777000 OTP retrieval, INR/USD FX, UPI QR, and GHCR Docker images." />
+  <title>BlazeAccStore (SGXCODEX) v2.0.0 — Telegram Storefront &amp; Mini App</title>
+  <meta name="description" content="SGXCODEX / BlazeAccStore v2.0.0: Telegram Mini App Web Store (?p= MPA routing), VoltX Live OTP Engine, 3-Tier TG Sessions with 777000 OTP reader, USD-default live FX, UPI QR &amp; multi-arch GHCR Docker images." />
+  <meta name="keywords" content="BlazeAccStore, SGXCODEX, Telegram Mini App, aiogram v3, aiohttp, Telethon, Live OTP Bot, Docker, GHCR" />
+  <meta property="og:title" content="BlazeAccStore (SGXCODEX) v2.0.0 — Telegram Storefront &amp; Mini App" />
+  <meta property="og:description" content="Full-stack Telegram Marketplace Bot + glassmorphic Mini App Web Store with ?p= MPA routing, Live OTP traffic telemetry, TG Sessions, USD FX, and GHCR images." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://blazenxt.github.io/BlazeAccStore/" />
   <link rel="canonical" href="https://blazenxt.github.io/BlazeAccStore/" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700;800&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #070b14;
-      --bg-card: #0e1626;
-      --bg-code: #0a101d;
-      --border: rgba(148, 163, 184, 0.14);
-      --border-hi: rgba(56, 189, 248, 0.4);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #080507;
+      --bg-card: #120c0e;
+      --bg-code: #0c0809;
+      --border: rgba(255, 255, 255, 0.10);
+      --border-hi: rgba(244, 63, 94, 0.55);
+      --text: #fdf6ee;
+      --muted: #a6999c;
+      --crimson: #f43f5e;
+      --emerald: #2ad185;
+      --gold: #e3b95a;
       --cyan: #38bdf8;
-      --emerald: #22c55e;
-      --amber: #f59e0b;
-      --indigo: #818cf8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
       background:
-        radial-gradient(900px 500px at 15% -10%, rgba(56, 189, 248, 0.14), transparent 60%),
-        radial-gradient(800px 500px at 85% 0%, rgba(34, 197, 94, 0.10), transparent 55%),
+        radial-gradient(900px 520px at 12% -8%, rgba(225, 29, 46, 0.22), transparent 60%),
+        radial-gradient(800px 520px at 90% 4%, rgba(227, 185, 90, 0.10), transparent 55%),
         var(--bg);
       color: var(--text);
       line-height: 1.6;
@@ -44,322 +44,136 @@
     code, pre { font-family: 'JetBrains Mono', monospace; }
 
     .nav {
-      position: sticky;
-      top: 0;
-      z-index: 40;
-      backdrop-filter: blur(14px);
-      background: rgba(7, 11, 20, 0.78);
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(16px);
+      background: rgba(10, 6, 8, 0.82);
       border-bottom: 1px solid var(--border);
     }
     .nav-inner {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 14px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
+      max-width: 1120px; margin: 0 auto; padding: 13px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
     }
     .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 1.1rem;
-      letter-spacing: -0.02em;
+      display: flex; align-items: center; gap: 10px;
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-weight: 800; font-size: 1.15rem; letter-spacing: -0.03em;
     }
-    .brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 12px var(--emerald);
-    }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 22px;
-      font-size: 0.92rem;
-      color: var(--muted);
-    }
+    .brand img { width: 32px; height: 32px; filter: drop-shadow(0 4px 10px rgba(225, 29, 46, 0.45)); }
+    .brand i { font-style: normal; color: var(--crimson); }
+    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 0.92rem; color: var(--muted); }
     .nav-links a:hover { color: var(--text); }
-    .nav-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
+    .nav-actions { display: flex; align-items: center; gap: 10px; }
 
     .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 16px;
-      border-radius: 10px;
-      font-weight: 600;
-      font-size: 0.9rem;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.04);
-      color: var(--text);
-      transition: all 0.18s ease;
-      cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 16px; border-radius: 12px; font-weight: 600; font-size: 0.9rem;
+      border: 1px solid var(--border); background: rgba(255, 255, 255, 0.04);
+      color: var(--text); transition: all 0.18s ease; cursor: pointer;
     }
-    .btn:hover {
-      border-color: var(--border-hi);
-      transform: translateY(-1px);
-    }
+    .btn:hover { border-color: var(--border-hi); transform: translateY(-1px); }
     .btn-primary {
-      background: linear-gradient(135deg, #0ea5e9, #2563eb);
-      border-color: transparent;
-      box-shadow: 0 8px 24px rgba(14, 165, 233, 0.25);
-    }
-    .btn-primary:hover {
-      filter: brightness(1.08);
-      border-color: transparent;
+      background: linear-gradient(135deg, #ee3a48, #b3111c);
+      border-color: rgba(255, 255, 255, 0.25);
+      box-shadow: 0 10px 26px rgba(225, 29, 46, 0.34);
     }
     .btn-emerald {
       background: linear-gradient(135deg, #16a34a, #059669);
       border-color: transparent;
     }
 
-    .container {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 0 24px;
-    }
-
-    .hero {
-      padding: 76px 0 48px;
-      text-align: center;
-    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+    .hero { padding: 72px 0 44px; text-align: center; }
+    .hero-logo { width: 84px; height: 84px; margin: 0 auto 18px; display: block; filter: drop-shadow(0 12px 28px rgba(225, 29, 46, 0.45)); }
     .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      background: rgba(56, 189, 248, 0.08);
-      color: var(--cyan);
-      font-size: 0.82rem;
-      font-weight: 600;
-      margin-bottom: 22px;
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px;
+      border: 1px solid rgba(244, 63, 94, 0.38);
+      background: rgba(225, 29, 46, 0.12);
+      color: #ff7a8a; font-size: 0.82rem; font-weight: 700; margin-bottom: 20px;
     }
     h1 {
+      font-family: 'Bricolage Grotesque', sans-serif;
       font-size: clamp(2.2rem, 5vw, 3.6rem);
-      font-weight: 800;
-      letter-spacing: -0.04em;
-      line-height: 1.1;
-      margin-bottom: 18px;
+      font-weight: 800; letter-spacing: -0.04em; line-height: 1.08; margin-bottom: 18px;
     }
     .gradient-text {
-      background: linear-gradient(90deg, #38bdf8, #818cf8, #22c55e);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
+      background: linear-gradient(95deg, #ffffff 10%, #ff6b78 52%, #e3b95a 92%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
-    .hero-sub {
-      max-width: 720px;
-      margin: 0 auto 30px;
-      color: var(--muted);
-      font-size: 1.08rem;
-    }
-    .hero-cta {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 12px;
-      margin-bottom: 34px;
-    }
-    .tech-strip {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 10px;
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-    .tech-chip {
-      padding: 5px 12px;
-      border-radius: 8px;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-    }
+    .hero-sub { max-width: 740px; margin: 0 auto 30px; color: var(--muted); font-size: 1.06rem; }
+    .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 32px; }
+    .tech-strip { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; color: var(--muted); font-size: 0.82rem; }
+    .tech-chip { padding: 5px 12px; border-radius: 8px; background: var(--bg-card); border: 1px solid var(--border); }
 
-    section { padding: 48px 0; }
-    .section-title {
-      font-size: 1.75rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      margin-bottom: 10px;
-    }
-    .section-desc {
-      color: var(--muted);
-      margin-bottom: 28px;
-      max-width: 680px;
-    }
+    section { padding: 44px 0; }
+    .section-title { font-family: 'Bricolage Grotesque', sans-serif; font-size: 1.8rem; font-weight: 800; letter-spacing: -0.025em; margin-bottom: 8px; }
+    .section-desc { color: var(--muted); margin-bottom: 26px; max-width: 700px; }
 
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 18px;
-    }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
     .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 22px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.01)), var(--bg-card);
+      border: 1px solid var(--border); border-radius: 16px; padding: 22px;
       transition: border-color 0.2s ease, transform 0.2s ease;
     }
-    .card:hover {
-      border-color: var(--border-hi);
-      transform: translateY(-2px);
-    }
+    .card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
     .card-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 10px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      font-size: 1.15rem;
-      margin-bottom: 14px;
+      width: 40px; height: 40px; border-radius: 12px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(225, 29, 46, 0.14); border: 1px solid rgba(244, 63, 94, 0.30);
+      font-size: 1.2rem; margin-bottom: 14px;
     }
-    .card h3 {
-      font-size: 1.05rem;
-      margin-bottom: 8px;
-    }
-    .card p {
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
+    .card h3 { font-size: 1.06rem; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 0.92rem; }
 
-    .deploy-box {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      overflow: hidden;
-    }
-    .tabs {
-      display: flex;
-      border-bottom: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.02);
-      overflow-x: auto;
-    }
+    .deploy-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); background: rgba(255, 255, 255, 0.02); overflow-x: auto; }
     .tab-btn {
-      padding: 13px 20px;
-      background: none;
-      border: none;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.9rem;
-      cursor: pointer;
-      border-bottom: 2px solid transparent;
-      white-space: nowrap;
+      padding: 13px 20px; background: none; border: none; color: var(--muted);
+      font-weight: 600; font-size: 0.9rem; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap;
     }
-    .tab-btn.active {
-      color: var(--cyan);
-      border-bottom-color: var(--cyan);
-      background: rgba(56, 189, 248, 0.05);
-    }
+    .tab-btn.active { color: #ff7a8a; border-bottom-color: var(--crimson); background: rgba(225, 29, 46, 0.07); }
     .tab-panel { display: none; padding: 20px; position: relative; }
     .tab-panel.active { display: block; }
     .code-wrap {
-      position: relative;
-      background: var(--bg-code);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px 52px 16px 16px;
-      overflow-x: auto;
-      font-size: 0.86rem;
-      color: #e2e8f0;
+      position: relative; background: var(--bg-code); border: 1px solid var(--border);
+      border-radius: 10px; padding: 16px 56px 16px 16px; overflow-x: auto; font-size: 0.86rem; color: #f1e8ea;
     }
     .copy-btn {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      padding: 6px 10px;
-      font-size: 0.78rem;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--muted);
-      cursor: pointer;
+      position: absolute; top: 10px; right: 10px; padding: 6px 10px; font-size: 0.78rem;
+      border-radius: 7px; border: 1px solid var(--border); background: var(--bg-card); color: var(--muted); cursor: pointer;
     }
     .copy-btn:hover { color: var(--text); border-color: var(--border-hi); }
 
-    .arch-flow {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-      gap: 12px;
-    }
-    .arch-step {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-    }
-    .arch-step .step-num {
-      font-size: 0.75rem;
-      font-weight: 700;
-      color: var(--cyan);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      margin-bottom: 6px;
-    }
-    .arch-step h4 { font-size: 0.96rem; margin-bottom: 4px; }
-    .arch-step p { font-size: 0.84rem; color: var(--muted); }
+    .arch-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .arch-step { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .arch-step .step-num { font-size: 0.75rem; font-weight: 700; color: #ff7a8a; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 6px; }
+    .arch-step h4 { font-size: 0.98rem; margin-bottom: 5px; }
+    .arch-step p { font-size: 0.85rem; color: var(--muted); }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      font-size: 0.9rem;
-    }
-    th, td {
-      text-align: left;
-      padding: 12px 16px;
-      border-bottom: 1px solid var(--border);
-    }
-    th {
-      background: rgba(255, 255, 255, 0.03);
-      font-weight: 600;
-      color: var(--text);
-    }
+    table { width: 100%; border-collapse: collapse; background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+    th { background: rgba(255, 255, 255, 0.03); font-weight: 600; color: var(--text); }
     td { color: var(--muted); }
-    td code { color: var(--cyan); font-size: 0.85rem; }
+    td code { color: #ff8c99; font-size: 0.85rem; }
 
     footer {
-      border-top: 1px solid var(--border);
-      padding: 32px 0 44px;
-      margin-top: 32px;
-      color: var(--muted);
-      font-size: 0.88rem;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: 14px;
+      border-top: 1px solid var(--border); padding: 32px 0 44px; margin-top: 32px;
+      color: var(--muted); font-size: 0.88rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px;
     }
-    @media (max-width: 720px) {
-      .nav-links { display: none; }
-      .hero { padding-top: 48px; }
-    }
+    @media (max-width: 720px) { .nav-links { display: none; } .hero { padding-top: 48px; } }
   </style>
 </head>
 <body>
   <nav class="nav">
     <div class="nav-inner">
       <a class="brand" href="#">
-        <span class="brand-dot"></span>
-        <span>BlazeAccStore</span>
+        <img src="sgx-logo.svg" alt="SGXCODEX" />
+        <span>SGX<i>CODEX</i> · BlazeAccStore</span>
       </a>
       <div class="nav-links">
         <a href="#features">Features</a>
+        <a href="#routes">MPA Routes</a>
         <a href="#deploy">Docker &amp; Setup</a>
-        <a href="#architecture">Architecture</a>
         <a href="#env">Config</a>
       </div>
       <div class="nav-actions">
@@ -371,68 +185,96 @@
 
   <main class="container">
     <section class="hero">
-      <div class="pill">v1.0.0 Public Release · Multi-Arch GHCR Ready</div>
-      <h1>Enterprise <span class="gradient-text">Telegram Account Store</span> Bot</h1>
+      <img class="hero-logo" src="sgx-logo.svg" alt="SGXCODEX Shield Crest" />
+      <div class="pill">v2.0.0 Release · Mini App Web Store + Live OTP Engine + Multi-Arch GHCR</div>
+      <h1>Complete <span class="gradient-text">SGXCODEX Account &amp; OTP</span> Ecosystem</h1>
       <p class="hero-sub">
-        Built with <code>aiogram</code> v3, <code>Telethon</code>, and <code>aiosqlite</code>. Deliver live upstream stock, instant <code>StringSession</code> files, and automated 5–8 digit Telegram <code>777000</code> OTP codes with dual INR/USD live FX pricing.
+        Powered by <code>aiogram</code> v3, <code>aiohttp</code>, <code>Telethon</code>, and <code>aiosqlite</code>. Includes a full-featured glassmorphic <strong>Telegram Mini App Web Store</strong> with <code>?p=</code> MPA URL routing, 24/7 <strong>Live OTP Traffic Telemetry</strong>, 3-Tier TG Sessions with <code>777000</code> OTP extraction, USD-default FX, and UPI QR + Crypto payments.
       </p>
       <div class="hero-cta">
         <a class="btn btn-primary" href="https://github.com/blazenxt/BlazeAccStore/fork" target="_blank" rel="noopener">🍴 Fork on GitHub</a>
         <a class="btn btn-emerald" href="https://t.me/BLAZE_CHEAP_TG_BOT" target="_blank" rel="noopener">⚡ Live Demo Bot</a>
-        <a class="btn" href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener">🐳 GHCR Package (:1.0.0)</a>
-        <a class="btn" href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v1.0.0" target="_blank" rel="noopener">📦 Release v1.0.0</a>
+        <a class="btn" href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener">🐳 GHCR Package (:2.0.0)</a>
+        <a class="btn" href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v2.0.0" target="_blank" rel="noopener">📦 Release v2.0.0</a>
       </div>
       <div class="tech-strip">
         <span class="tech-chip">Python 3.10+</span>
         <span class="tech-chip">aiogram 3.30+</span>
+        <span class="tech-chip">aiohttp Web Store</span>
         <span class="tech-chip">Telethon 1.37+</span>
-        <span class="tech-chip">aiosqlite</span>
-        <span class="tech-chip">httpx Async</span>
+        <span class="tech-chip">?p= MPA Routing</span>
+        <span class="tech-chip">34 Brand SVGs + SVG Flags</span>
         <span class="tech-chip">linux/amd64 + arm64</span>
-        <span class="tech-chip">MIT License</span>
       </div>
     </section>
 
     <section id="features">
-      <h2 class="section-title">Core Capabilities</h2>
-      <p class="section-desc">Designed for high concurrency, zero dead-lot checkouts, and seamless multi-gateway payments directly inside Telegram.</p>
+      <h2 class="section-title">What’s Inside v2.0.0</h2>
+      <p class="section-desc">Everything needed for instant live OTP numbers, ready Telegram sessions, automated group traffic broadcasting, and a native Mini App storefront.</p>
       <div class="grid-3">
         <article class="card">
-          <div class="card-icon">🛒</div>
-          <h3>3-Tier Storefront</h3>
-          <p>Budget Drops (Tier 1) &amp; Verified Quality (Tier 2) synced via <code>/v1/catalog/live</code> + <code>/catalog/health</code>, alongside Tier 3 local SQLite Vault with interactive Phone + OTP login.</p>
+          <div class="card-icon">🪩</div>
+          <h3>Mini App Web Store</h3>
+          <p>Custom SGXCODEX shield-bolt identity, liquid-glass sliding red-lens nav, 34 full-bleed vector brand icons, cached SVG flags, and HMAC-verified <code>initData</code> auth.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">⚡</div>
+          <h3>Live OTP Traffic (VoltX)</h3>
+          <p>30m rolling hit-velocity ranking, tear-stub <code>.nk</code> active tickets, up to 15 free route swaps, auto-refund protection, and dual-group <code>#LiveOTP</code> masked traffic feeds.</p>
         </article>
         <article class="card">
           <div class="card-icon">🔑</div>
-          <h3>5–8 Digit 777000 OTP Engine</h3>
-          <p>Reads login codes directly from Telegram service chat <code>777000</code> using rotated <code>api_id:api_hash</code> pools, with supplier <code>/otp</code> fallback and credential self-healing.</p>
+          <h3>3-Tier TG Sessions &amp; 777000</h3>
+          <p>Budget &amp; Verified supplier tiers with <code>/catalog/health</code> filtering plus Tier 3 SQLite Vault and built-in Telethon 5–8 digit <code>777000</code> OTP extraction.</p>
         </article>
         <article class="card">
           <div class="card-icon">💱</div>
-          <h3>Dual Currency Live FX</h3>
-          <p>24/7 synced USD &lt;-&gt; INR exchange rates (<code>services/fx.py</code>), per-user currency switch, percentage + flat markups, and automated max-price protection.</p>
+          <h3>USD Default + Live FX</h3>
+          <p>Real-time USD &lt;-&gt; INR exchange sync across bot menus, Mini App, and traffic channels, with per-app OTP pricing overrides including <code>FREE</code> mode.</p>
+        </article>
+        <article class="card">
+          <div class="card-icon">🔒</div>
+          <h3>Order Vault &amp; Policies</h3>
+          <p>Segregated <code>Success</code> and <code>Refunded (Masked)</code> order history with phone/secret redaction plus built-in <code>/terms</code>, <code>/privacy</code>, and <code>/refund</code> policy viewers.</p>
         </article>
         <article class="card">
           <div class="card-icon">💳</div>
-          <h3>UPI QR, Crypto &amp; Binance Pay</h3>
-          <p>On-the-fly UPI QR image generation via <code>qrcode</code> + <code>Pillow</code>, UTR submission, optional direct supplier API auto-pay toggle, and Crypto BEP20/TRC20 support.</p>
+          <h3>UPI QR, USDT &amp; Binance Pay</h3>
+          <p>Dynamic UPI QR generation (<code>qrcode</code> + <code>Pillow</code>), instant API top-up verification, USDT BEP20/TRC20, and Binance Pay support.</p>
         </article>
-        <article class="card">
-          <div class="card-icon">🛡️</div>
-          <h3>Onboarding &amp; RBAC Controls</h3>
-          <p>Math CAPTCHA gate, Force-Subscribe channel verification, Terms acceptance, multi-owner/admin delegation, broadcasts, and real-time formatted sales logs.</p>
-        </article>
-        <article class="card">
-          <div class="card-icon">🎨</div>
-          <h3>Modern Telegram Bot UI</h3>
-          <p>Animated custom <code>&lt;tg-emoji&gt;</code> pack integration and Bot API styled colored inline buttons (<code>primary</code>, <code>success</code>, <code>danger</code>) with atomic refund protection.</p>
-        </article>
+      </div>
+    </section>
+
+    <section id="routes">
+      <h2 class="section-title">Mini App <code>?p=</code> MPA URL Routing</h2>
+      <p class="section-desc">Deep-link any store view with query strings while preserving Telegram <code>#tgWebAppData</code> authentication and native <code>BackButton</code> navigation.</p>
+      <div class="arch-flow">
+        <div class="arch-step">
+          <div class="step-num">/?p=home</div>
+          <h4>Dashboard &amp; Active OTP</h4>
+          <p>Live balance cards, TODAY bar, active tear-stub OTP tickets, and floating quick action.</p>
+        </div>
+        <div class="arch-step">
+          <div class="step-num">/?p=otp&amp;svc=wa</div>
+          <h4>OTP Ranges &amp; Regions</h4>
+          <p>Popular or All Live services, search filter, and instant region/range picker sheets.</p>
+        </div>
+        <div class="arch-step">
+          <div class="step-num">/?p=tg&amp;tier=cheap&amp;cc=BD</div>
+          <h4>TG Store &amp; Specs</h4>
+          <p>Tier 1/2/3 selector, country flags, live specs audit, and instant delivery.</p>
+        </div>
+        <div class="arch-step">
+          <div class="step-num">/?p=live · ?p=wallet · ?p=profile</div>
+          <h4>Telemetry, Pay &amp; Vault</h4>
+          <p>30m animated bar chart, UPI/USDT/Binance top-ups, and masked/success order history.</p>
+        </div>
       </div>
     </section>
 
     <section id="deploy">
       <h2 class="section-title">Instant Deployment</h2>
-      <p class="section-desc">Run immediately from the public multi-arch GHCR container image or deploy directly on a Linux VPS with PM2.</p>
+      <p class="section-desc">Pull the multi-arch container image from GitHub Container Registry or run on a VPS with PM2.</p>
       <div class="deploy-box">
         <div class="tabs">
           <button class="tab-btn active" onclick="switchTab('ghcr', this)">Docker / GHCR</button>
@@ -442,7 +284,7 @@
         <div id="tab-ghcr" class="tab-panel active">
           <div class="code-wrap">
             <button class="copy-btn" onclick="copyCode('code-ghcr', this)">Copy</button>
-<pre id="code-ghcr">docker pull ghcr.io/blazenxt/blazeaccstore:latest
+<pre id="code-ghcr">docker pull ghcr.io/blazenxt/blazeaccstore:2.0.0
 
 cp .env.example .env
 mkdir -p data
@@ -451,8 +293,9 @@ docker run -d \
   --name blaze-store-bot \
   --restart unless-stopped \
   --env-file .env \
+  -p 8792:8792 \
   -v $(pwd)/data:/app/data \
-  ghcr.io/blazenxt/blazeaccstore:latest</pre>
+  ghcr.io/blazenxt/blazeaccstore:2.0.0</pre>
           </div>
         </div>
         <div id="tab-compose" class="tab-panel">
@@ -482,36 +325,9 @@ pm2 save</pre>
       </div>
     </section>
 
-    <section id="architecture">
-      <h2 class="section-title">Checkout &amp; OTP Pipeline</h2>
-      <p class="section-desc">Every purchase passes through live stock checks, atomic ledger locking, cooldown management, and dual-path OTP extraction.</p>
-      <div class="arch-flow">
-        <div class="arch-step">
-          <div class="step-num">Step 01</div>
-          <h4>Onboarding Gate</h4>
-          <p>Math CAPTCHA + Force-Sub verification + INR/USD currency choice.</p>
-        </div>
-        <div class="arch-step">
-          <div class="step-num">Step 02</div>
-          <h4>Live Stock Filter</h4>
-          <p><code>/catalog/live</code> + batch <code>/catalog/health</code> purges dead lots before display.</p>
-        </div>
-        <div class="arch-step">
-          <div class="step-num">Step 03</div>
-          <h4>Atomic Checkout</h4>
-          <p>Locks balance, checks health, handles 30s cooldowns, auto-refunds on fail.</p>
-        </div>
-        <div class="arch-step">
-          <div class="step-num">Step 04</div>
-          <h4>Session &amp; OTP</h4>
-          <p>Delivers validated <code>StringSession</code> and reads 5–8 digit <code>777000</code> OTPs.</p>
-        </div>
-      </div>
-    </section>
-
     <section id="env">
       <h2 class="section-title">Environment Variables</h2>
-      <p class="section-desc">Configure runtime settings via <code>.env</code> or update store credentials live inside <code>/admin</code>.</p>
+      <p class="section-desc">Configure runtime settings via <code>.env</code> or adjust pricing, WebApp URL, and channels live inside <code>/admin</code>.</p>
       <div style="overflow-x:auto;">
         <table>
           <thead>
@@ -520,23 +336,23 @@ pm2 save</pre>
           <tbody>
             <tr><td><code>BOT_TOKEN</code></td><td>Yes</td><td>Telegram Bot API token from <code>@BotFather</code></td></tr>
             <tr><td><code>OWNER_ID</code></td><td>Yes</td><td>Primary Telegram numeric user ID for owner access</td></tr>
-            <tr><td><code>OWNER_IDS</code></td><td>No</td><td>Comma-separated additional owner IDs</td></tr>
-            <tr><td><code>CHEAP_API_BASE</code></td><td>Yes</td><td>Supplier API endpoint (default: <code>https://cheap-api.godhosting.online/v1</code>)</td></tr>
-            <tr><td><code>CHEAP_API_KEY</code></td><td>Yes</td><td>Supplier Bearer / X-API-Key token</td></tr>
+            <tr><td><code>CHEAP_API_BASE</code> / <code>KEY</code></td><td>Yes</td><td>TG supplier endpoint and API credential</td></tr>
+            <tr><td><code>VOLTX_API_KEY</code></td><td>No</td><td>VoltX Live OTP API key &amp; optional <code>VOLTX_APP_PRICES</code> map</td></tr>
             <tr><td><code>TG_API_CREDENTIALS</code></td><td>Yes</td><td>Comma-separated <code>api_id:api_hash</code> pairs for Telethon OTP &amp; Vault login</td></tr>
-            <tr><td><code>DB_PATH</code></td><td>No</td><td>SQLite database file path (default: <code>data/store.db</code>)</td></tr>
-            <tr><td><code>LOGS_CHAT_ID</code></td><td>No</td><td>Channel/Group chat ID for purchase and deposit audit logs</td></tr>
+            <tr><td><code>WEBAPP_PORT</code> / <code>WEBAPP_URL</code></td><td>No</td><td>Mini App local HTTP port (<code>8792</code>) and public HTTPS URL</td></tr>
+            <tr><td><code>LOGS_CHAT_ID</code></td><td>No</td><td>Channel/Group ID for purchase, refund, and deposit audit logs</td></tr>
+            <tr><td><code>TRAFFIC_LOGS_CHAT_ID</code></td><td>No</td><td>Comma-separated group IDs for live masked <code>#LiveOTP</code> traffic feeds</td></tr>
           </tbody>
         </table>
       </div>
     </section>
 
     <footer>
-      <div>© 2026 <strong>BlazeAccStore</strong> · Licensed under <a href="https://github.com/blazenxt/BlazeAccStore/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--cyan);">MIT License</a></div>
+      <div>© 2026 <strong>BlazeAccStore · SGXCODEX</strong> · Licensed under <a href="https://github.com/blazenxt/BlazeAccStore/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--crimson);">MIT License</a></div>
       <div>
-        <a href="https://github.com/blazenxt/BlazeAccStore" target="_blank" rel="noopener" style="color:var(--cyan);">Repository</a> ·
-        <a href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener" style="color:var(--cyan);">GHCR Registry</a> ·
-        <a href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v1.0.0" target="_blank" rel="noopener" style="color:var(--cyan);">v1.0.0</a>
+        <a href="https://github.com/blazenxt/BlazeAccStore" target="_blank" rel="noopener" style="color:var(--crimson);">Repository</a> ·
+        <a href="https://github.com/users/blazenxt/packages/container/package/blazeaccstore" target="_blank" rel="noopener" style="color:var(--crimson);">GHCR Registry</a> ·
+        <a href="https://github.com/blazenxt/BlazeAccStore/releases/tag/v2.0.0" target="_blank" rel="noopener" style="color:var(--crimson);">Release v2.0.0</a>
       </div>
     </footer>
   </main>

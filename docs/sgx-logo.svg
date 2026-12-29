@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <radialGradient id="sgxGlow" cx="50%" cy="46%" r="50%">
+      <stop offset="0%" stop-color="#ff384c" stop-opacity="0.45"/>
+      <stop offset="70%" stop-color="#b81020" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#b81020" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sgxShell" x1="36" y1="18" x2="220" y2="238" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff5263"/>
+      <stop offset="42%" stop-color="#e1162b"/>
+      <stop offset="100%" stop-color="#7c0713"/>
+    </linearGradient>
+    <linearGradient id="sgxFacet" x1="36" y1="22" x2="152" y2="146" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#ff9aa6" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sgxCore" x1="68" y1="54" x2="188" y2="204" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2c0b10"/>
+      <stop offset="55%" stop-color="#140407"/>
+      <stop offset="100%" stop-color="#080203"/>
+    </linearGradient>
+    <linearGradient id="sgxRim" x1="60" y1="48" x2="196" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff8a96" stop-opacity="0.85"/>
+      <stop offset="50%" stop-color="#ff3648" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#ffd166" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="sgxBolt" x1="88" y1="62" x2="168" y2="196" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="52%" stop-color="#fff1c2"/>
+      <stop offset="100%" stop-color="#ffc145"/>
+    </linearGradient>
+    <filter id="sgxShadow" x="-14%" y="-12%" width="128%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#8c0816" flood-opacity="0.48"/>
+    </filter>
+  </defs>
+
+  <circle cx="128" cy="128" r="118" fill="url(#sgxGlow)"/>
+
+  <!-- Armored Cyber Hex Shield -->
+  <g filter="url(#sgxShadow)">
+    <path d="M128 20L214 54C219 56 222 61 222 66V128C222 182 182 219 133 237C129.8 238.2 126.2 238.2 123 237C74 219 34 182 34 128V66C34 61 37 56 42 54L128 20Z" fill="url(#sgxShell)"/>
+    <path d="M128 20L214 54C219 56 222 61 222 66V110L34 148V66C34 61 37 56 42 54L128 20Z" fill="url(#sgxFacet)"/>
+    <path d="M128 24.5L210.5 57.2C214.2 58.7 216.8 62.2 216.8 66.2V128C216.8 179 179 214.5 131.5 232.2C129.2 233 126.8 233 124.5 232.2C77 214.5 39.2 179 39.2 128V66.2C39.2 62.2 41.8 58.7 45.5 57.2L128 24.5Z" stroke="rgba(255,255,255,0.42)" stroke-width="2"/>
+  </g>
+
+  <!-- Inner Obsidian Core -->
+  <path d="M128 45L193 71V126C193 166 163 195 128 210C93 195 63 166 63 126V71L128 45Z" fill="url(#sgxCore)" stroke="url(#sgxRim)" stroke-width="3"/>
+
+  <!-- Twin Circuit Code Chevrons -->
+  <path d="M84 114L72 126L84 138" stroke="#ff5e6c" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <path d="M172 114L184 126L172 138" stroke="#ffd166" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+
+  <!-- Iconic SGXCODEX Lightning-S Emblem -->
+  <path d="M148 68L98 124H131L108 188L162 128H128L148 68Z" fill="url(#sgxBolt)"/>
+  <circle cx="154" cy="76" r="5" fill="#ffffff" opacity="0.92"/>
+  <circle cx="102" cy="178" r="4.5" fill="#ffd166" opacity="0.92"/>
+</svg>
