@@ -1,0 +1,21 @@
+{
+  "name": "BlazeAccStore \u2014 SGXCODEX Telegram Store & Mini App",
+  "short_name": "SGXCODEX Store",
+  "description": "Telegram Account Store Bot, Live OTP Engine, and Mini App Web Store built with aiogram v3, aiohttp, Telethon, and aiosqlite.",
+  "start_url": "/BlazeAccStore/",
+  "display": "standalone",
+  "background_color": "#080507",
+  "theme_color": "#e11d2e",
+  "icons": [
+    {
+      "src": "sgx-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "og-banner.png",
+      "sizes": "1200x630",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# BlazeAccStore (SGXCODEX) v2.0.0
+> Open-source Telegram Account Store Bot & Telegram Mini App Web Store built with Python, aiogram v3, aiohttp, Telethon, and aiosqlite.
+
+- Repository: https://github.com/blazenxt/BlazeAccStore
+- Documentation & Site: https://blazenxt.github.io/BlazeAccStore/
+- Live Bot: https://t.me/BLAZE_CHEAP_TG_BOT
+- Releases: https://github.com/blazenxt/BlazeAccStore/releases/tag/v2.0.0
+- Container Image: ghcr.io/blazenxt/blazeaccstore:2.0.0
+
+## Key Capabilities
+- Telegram Mini App Web Store (`webapp.py` + `web/index.html`) with `?p=` MPA URL routing (`?p=home`, `?p=otp`, `?p=tg`, `?p=live`, `?p=wallet`, `?p=profile`).
+- Live OTP Virtual Number Allocation (`services/voltx.py`) with 30m velocity charts, up to 15 swaps, auto-refunds, and dual-group `#LiveOTP` traffic feeds.
+- 3-Tier Telegram Sessions (`handlers/browse_tg.py`, `services/tg_sessions.py`) with Telethon 5-8 digit `777000` login OTP extraction.
+- USD-default live FX (`services/fx.py`), dynamic UPI QR (`qrcode`), USDT BEP20/TRC20, Binance Pay, and built-in `/terms`, `/privacy`, `/refund` policies.

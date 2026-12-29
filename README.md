@@ -241,3 +241,24 @@ pm2 logs blaze-store-bot
 ## <img src="docs/icons/license.svg" alt="" width="22" height="22" align="absmiddle" /> License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+---
+
+## <img src="docs/icons/shield.svg" alt="" width="22" height="22" align="absmiddle" /> FAQ &amp; Search Highlights
+
+<details>
+<summary><b>What is BlazeAccStore (SGXCODEX) and what does it include?</b></summary>
+<p>BlazeAccStore is an open-source <b>Telegram Account Store Bot</b>, <b>Live OTP Virtual Number Bot</b>, and <b>Telegram Mini App Web Store</b> written in async Python (<code>aiogram v3</code>, <code>aiohttp</code>, <code>Telethon</code>, <code>aiosqlite</code>).</p>
+</details>
+
+<details>
+<summary><b>How does the Telegram Mini App Web Store work?</b></summary>
+<p>Served directly by <code>webapp.py</code> on port <code>8792</code> over HTTPS tunnel/proxy with HMAC-verified <code>initData</code>, <code>?p=</code> query-parameter MPA routing (<code>?p=home</code>, <code>?p=otp</code>, <code>?p=tg</code>, <code>?p=live</code>, <code>?p=wallet</code>, <code>?p=profile</code>), 34 full-bleed vector app icons, and cached SVG country flags.</p>
+</details>
+
+<details>
+<summary><b>How does 777000 OTP &amp; Live SMS delivery work?</b></summary>
+<p>Purchased Telegram sessions retrieve 5–8 digit login codes from service chat <code>777000</code> via rotated Telethon credentials. Live OTP routes (WhatsApp, Facebook, TikTok, IMO, Twilio, Authy, etc.) provide 30-minute auto-refund protection and up to 15 swaps.</p>
+</details>
+
+**Topics:** `telegram-account-store-bot` · `telegram-otp-bot` · `telegram-mini-app` · `telegram-webapp` · `aiogram-v3` · `aiohttp` · `telethon` · `aiosqlite` · `virtual-number-bot` · `sms-verification-bot` · `upi-qr-bot` · `crypto-payment-bot` · `ghcr`

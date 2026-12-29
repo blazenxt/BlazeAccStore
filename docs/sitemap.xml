@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://blazenxt.github.io/BlazeAccStore/</loc>
     <lastmod>2026-12-29</lastmod>
-    <changefreq>weekly</changefreq>
+    <changefreq>daily</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://blazenxt.github.io/BlazeAccStore/og-banner.png</image:loc>
+      <image:title>BlazeAccStore SGXCODEX Telegram Bot &amp; Mini App Web Store v2.0.0</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://blazenxt.github.io/BlazeAccStore/sgx-logo.svg</image:loc>
+      <image:title>SGXCODEX Brand Crest Logo</image:title>
+    </image:image>
   </url>
 </urlset>
