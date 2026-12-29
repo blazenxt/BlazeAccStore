@@ -497,7 +497,8 @@ async def _poll_otp_sms(
                         text=text,
                         parse_mode="HTML",
                         reply_markup=kb([
-                            [btn("Buy Another", cb=f"otp:svc:{svc_code}:1:t", style="success"), btn("Main Menu", cb="menu:main", style="primary", icon=ICONS["back"])],
+                            [btn(f"Copy Code: {code}", copy_text=code, style="success", icon=PACK_ICONS["check"])],
+                            [btn("Buy Another", cb=f"otp:svc:{svc_code}:1:t", style="primary"), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])],
                         ]),
                     )
                 except Exception:
@@ -565,14 +566,18 @@ def _active_card_text(
     )
 
 
-def _active_card_kb(otp_oid: int):
-    return kb([
+def _active_card_kb(otp_oid: int, phone: str = ""):
+    rows = []
+    if phone:
+        rows.append([btn(phone, copy_text=phone, style="primary", icon=PACK_ICONS["phone"])])
+    rows.extend([
         [
             btn("Check SMS Now", cb=f"otp:chk:{otp_oid}", style="primary", icon=PACK_ICONS["refresh"]),
             btn("Swap Number", cb=f"otp:swap:{otp_oid}", style="success", icon=PACK_ICONS["bolt"]),
         ],
         [btn("Cancel & Refund", cb=f"otp:can:{otp_oid}", style="danger", icon=PACK_ICONS["cross"])],
     ])
+    return kb(rows)
 
 
 @router.callback_query(F.data.startswith("otp:b:"))
@@ -664,7 +669,7 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
     text = _active_card_text(
         svc_name, actual_flag, actual_cname, phone, used_rid, alloc["operator"], otp_price, curr, MAX_SWAPS_PER_ORDER
     )
-    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid))
+    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid, phone))
     task = asyncio.create_task(
         _poll_otp_sms(
             bot, sent.chat.id, sent.message_id, otp_oid, act_id, uid, otp_price,
@@ -742,7 +747,10 @@ async def cb_otp_check_now(call: CallbackQuery, bot: Bot) -> None:
         await edit_and_answer(
             call,
             text,
-            kb([[btn("Buy Another", cb=f"otp:svc:{row['service_code']}:1:t", style="success"), btn("Main Menu", cb="menu:main", style="primary", icon=ICONS["back"])]]),
+            kb([
+                [btn(f"Copy Code: {code}", copy_text=code, style="success", icon=PACK_ICONS["check"])],
+                [btn("Buy Another", cb=f"otp:svc:{row['service_code']}:1:t", style="primary"), btn("Main Menu", cb="menu:main", style="success", icon=ICONS["back"])],
+            ]),
             answer_text=f"Code: {code}",
         )
         return
@@ -850,7 +858,7 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
         row["service_name"], new_flag, new_cname, new_phone, used_rid,
         alloc["operator"], float(row["price_inr"]), curr, max(0, MAX_SWAPS_PER_ORDER - swaps_used),
     )
-    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid))
+    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid, new_phone))
     task = asyncio.create_task(
         _poll_otp_sms(
             bot, sent.chat.id, sent.message_id, otp_oid, row["activation_id"], uid, float(row["price_inr"]),
