@@ -465,8 +465,9 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
     min_p, max_p = voltx.price_range_inr(snap, 8.0)
     rate_span = fx.fmt_money(min_p, curr) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_money(min_p, curr)} – {fx.fmt_money(max_p, curr)}"
     fire_ico = pe("fire", "🔥")
+    surge_app_ico = pe(app_icon_id(top_live["code"]) or "fire", "🔥") if top_live else fire_ico
     surge_line = (
-        f"\n{pe('bolt', '⚡️')} <b>Live Surge</b>  ›  <b>{esc(top_live['name'])}</b> ({fire_ico} {top_live['hits_15m']} hits / 15m)"
+        f"\n{pe('bolt', '⚡️')} <b>Live Surge</b>  ›  {surge_app_ico} <b>{esc(top_live['name'])}</b> ({fire_ico} {top_live['hits_15m']} hits / 15m)"
         if top_live and top_live.get("hits_15m")
         else ""
     )

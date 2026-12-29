@@ -217,9 +217,10 @@ async def _render_service_countries(
         return
 
     svc_name = voltx.service_display_name(svc, catalog)
+    svc_ico = app_icon_id(svc) or "phone"
     if not countries:
         txt = (
-            f"{card_head('phone', '📱', svc_name.upper(), 'NO LIVE TRAFFIC')}\n"
+            f"{card_head(svc_ico, '📱', svc_name.upper(), 'NO LIVE TRAFFIC')}\n"
             f"{DIVIDER}\n"
             f"<blockquote>No high-traffic ranges are active for <b>{esc(svc_name)}</b> right now. Check All High-Traffic apps for live routes.</blockquote>"
         )
@@ -248,7 +249,7 @@ async def _render_service_countries(
     active_val = f"<code>{total_ranges} ranges</code>  •  {globe_ico} <code>{len(countries)} Regions</code>{hits_badge}"
 
     text = (
-        f"{card_head('phone', '📱', svc_name.upper(), 'HIGH TRAFFIC')}\n"
+        f"{card_head(svc_ico, '📱', svc_name.upper(), 'HIGH TRAFFIC')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr)}</code>')}\n"
@@ -358,6 +359,7 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
         return
 
     svc_name = voltx.service_display_name(svc, catalog)
+    svc_ico = app_icon_id(svc) or "phone"
     dial_s = f" ({c['iso']}{c['dial']})" if c["dial"] else ""
     region_s = f"{pe_flag(c['flag'])} {esc(c['name'])}{dial_s}"
     price_disp = fx.fmt_money(otp_price, curr)
@@ -369,7 +371,7 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
     hits_line = f"{spec('Live Hits (15m)', f'{fire_ico} <b>{c_hits} hits</b>')}\n" if c_hits > 0 else ""
 
     text = (
-        f"{card_head('phone', '📱', svc_name.upper(), c['iso'])}\n"
+        f"{card_head(svc_ico, '📱', svc_name.upper(), c['iso'])}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Region', region_s)}\n"
@@ -409,8 +411,9 @@ async def cb_otp_ranges(call: CallbackQuery) -> None:
 
     price_disp = fx.fmt_money(otp_price, curr)
     c_name_up = c["name"].upper()
+    rng_ico = app_icon_id(svc) or flag_icon_id(c["flag"]) or "signal"
     text = (
-        f"{card_head('signal', '📶', f'{c_name_up} RANGES', 'HIGH TRAFFIC FIRST')}\n"
+        f"{card_head(rng_ico, '📶', f'{c_name_up} RANGES', 'HIGH TRAFFIC FIRST')}\n"
         f"{DIVIDER}\n"
         f"Price per SMS: <b>{price_disp}</b>\n"
         f"Select a range prefix:"
@@ -479,8 +482,9 @@ async def _poll_otp_sms(
                     buyer_id=user_id,
                     is_whatsapp=(svc_code == "wa"),
                 )
+                svc_ico = app_icon_id(svc_code) or "check"
                 text = (
-                    f"{pe('check', '✅')} <b>{mbold('OTP CODE RECEIVED')}</b>\n"
+                    f"{pe(svc_ico, '✅')} <b>{mbold(f'{svc_name.upper()} OTP RECEIVED')}</b>\n"
                     f"{DIVIDER}\n"
                     f"<blockquote>"
                     f"{spec('Service', esc(svc_name))}\n"
@@ -547,11 +551,13 @@ def _active_card_text(
     price: float,
     curr: str,
     swaps_left: int,
+    svc_code: str = "",
 ) -> str:
     region_s = f"{pe_flag(c_flag)} {esc(c_name)}" if c_flag else esc(c_name)
     op_line = f"{spec('Operator', esc(operator))}\n" if operator else ""
+    svc_ico = app_icon_id(svc_code) or "phone"
     return (
-        f"{card_head('phone', '📱', f'{svc_name.upper()} NUMBER ACTIVE')}\n"
+        f"{card_head(svc_ico, '📱', f'{svc_name.upper()} NUMBER ACTIVE')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Region', region_s)}\n"
@@ -566,10 +572,10 @@ def _active_card_text(
     )
 
 
-def _active_card_kb(otp_oid: int, phone: str = ""):
+def _active_card_kb(otp_oid: int, phone: str = "", svc_code: str = ""):
     rows = []
     if phone:
-        rows.append([btn(phone, copy_text=phone, style="primary", icon=PACK_ICONS["phone"])])
+        rows.append([btn(phone, copy_text=phone, style="primary", icon=app_icon_id(svc_code) or PACK_ICONS["phone"])])
     rows.extend([
         [
             btn("Check SMS Now", cb=f"otp:chk:{otp_oid}", style="primary", icon=PACK_ICONS["refresh"]),
@@ -667,9 +673,9 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
     }
 
     text = _active_card_text(
-        svc_name, actual_flag, actual_cname, phone, used_rid, alloc["operator"], otp_price, curr, MAX_SWAPS_PER_ORDER
+        svc_name, actual_flag, actual_cname, phone, used_rid, alloc["operator"], otp_price, curr, MAX_SWAPS_PER_ORDER, svc_code=svc
     )
-    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid, phone))
+    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid, phone, svc))
     task = asyncio.create_task(
         _poll_otp_sms(
             bot, sent.chat.id, sent.message_id, otp_oid, act_id, uid, otp_price,
@@ -733,8 +739,10 @@ async def cb_otp_check_now(call: CallbackQuery, bot: Bot) -> None:
             is_whatsapp=(row["service_code"] == "wa"),
         )
         phone_s = f"<code>{esc(row['phone'])}</code>"
+        svc_ico = app_icon_id(row["service_code"]) or "check"
+        r_svc_up = row["service_name"].upper()
         text = (
-            f"{pe('check', '✅')} <b>{mbold('OTP CODE RECEIVED')}</b>\n"
+            f"{pe(svc_ico, '✅')} <b>{mbold(f'{r_svc_up} OTP RECEIVED')}</b>\n"
             f"{DIVIDER}\n"
             f"<blockquote>"
             f"{spec('Service', esc(row['service_name']))}\n"
@@ -857,8 +865,9 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
     text = _active_card_text(
         row["service_name"], new_flag, new_cname, new_phone, used_rid,
         alloc["operator"], float(row["price_inr"]), curr, max(0, MAX_SWAPS_PER_ORDER - swaps_used),
+        svc_code=row["service_code"],
     )
-    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid, new_phone))
+    sent = await safe_edit(call.message, text, _active_card_kb(otp_oid, new_phone, row["service_code"]))
     task = asyncio.create_task(
         _poll_otp_sms(
             bot, sent.chat.id, sent.message_id, otp_oid, row["activation_id"], uid, float(row["price_inr"]),
