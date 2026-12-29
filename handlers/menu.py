@@ -3,8 +3,9 @@ import json
 from datetime import datetime, timezone
 from aiogram import Bot, F, Router
 from aiogram.filters import Command
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, Message, WebAppInfo
 
+import config
 import db
 from handlers.onboarding import ensure_gate, is_gate_cached
 from handlers.state import clear_user_state
@@ -44,8 +45,14 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
         f"{DIVIDER}\n"
         f"{pe('bolt', '⚡️')} <i>Instant TG Accounts  ·  Cheap Live OTPs  ·  24/7 Support</i>"
     )
-    rows = [
-        [btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
+    rows = []
+    webapp_url = (s.get("webapp_url") or config.WEBAPP_URL or "").strip()
+    if webapp_url.startswith("https://"):
+        rows.append([btn("Open Web Store", web_app=WebAppInfo(url=webapp_url), style="success", icon=ICONS["browse"])])
+        rows.append([btn("Open Catalog", cb="browse:start", style="primary", icon=PACK_ICONS["bolt"])])
+    else:
+        rows.append([btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])])
+    rows.extend([
         [
             btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]),
             btn("Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
@@ -59,7 +66,7 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
             btn("Helpdesk", url=f"https://t.me/{support_user}", style="primary", icon=ICONS["support"]),
         ],
         [btn("Terms & Policies", cb="pol:tos", style="danger", icon=ICONS["terms"])],
-    ]
+    ])
     if is_adm:
         rows.append([btn("Control Center", cb="adm:home", style="primary", icon=PACK_ICONS["gear"])])
 

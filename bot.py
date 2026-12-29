@@ -4,10 +4,11 @@ import socket
 from typing import Any, Awaitable, Callable
 from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.client.session.aiohttp import AiohttpSession
-from aiogram.types import BotCommand, CallbackQuery, Message, TelegramObject
+from aiogram.types import BotCommand, CallbackQuery, MenuButtonWebApp, Message, TelegramObject, WebAppInfo
 
 import config
 import db
+import webapp
 from handlers import admin, browse_otp, browse_tg, menu, onboarding, wallet
 from handlers.state import clear_user_state, get_user_state
 from services import cheap_api, fx, voltx
@@ -158,6 +159,12 @@ async def main() -> None:
         bot.get_me(),
     )
     set_bot_username(me.username or "")
+    webapp_url = (await db.get_setting("webapp_url", config.WEBAPP_URL) or "").strip()
+    if webapp_url.startswith("https://"):
+        try:
+            await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="Web Store", web_app=WebAppInfo(url=webapp_url)))
+        except Exception as e:
+            logger.warning("Failed to set MenuButtonWebApp: %s", e)
 
     async def _prewarm_cache() -> None:
         empty_f = {"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""}
@@ -177,6 +184,7 @@ async def main() -> None:
             )
 
     asyncio.create_task(_prewarm_cache())
+    await webapp.start_web_server(bot)
     fx_task = asyncio.create_task(fx.start_fx_loop())
     voltx_task = asyncio.create_task(voltx.start_traffic_loop(bot))
     cheap_task = asyncio.create_task(cheap_api.start_warm_loop())
@@ -189,6 +197,7 @@ async def main() -> None:
         voltx_task.cancel()
         cheap_task.cancel()
         await asyncio.gather(
+            webapp.stop_web_server(),
             cheap_api.close_client(),
             voltx.close_client(),
             db.close_db(),

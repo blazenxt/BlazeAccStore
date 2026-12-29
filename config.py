@@ -8,6 +8,8 @@ OWNER_ID = int(os.getenv("OWNER_ID", "8708907310"))
 _extra_owners = [int(x.strip()) for x in os.getenv("OWNER_IDS", "").split(",") if x.strip().isdigit()]
 OWNER_IDS: tuple[int, ...] = tuple(dict.fromkeys([OWNER_ID, *_extra_owners]))
 DB_PATH = os.getenv("DB_PATH", "data/store.db")
+WEBAPP_PORT = int(os.getenv("WEBAPP_PORT", "8792"))
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 
 DEFAULT_SETTINGS = {
     "store_name": os.getenv("STORE_NAME", "SGXCODEX Acc Store"),

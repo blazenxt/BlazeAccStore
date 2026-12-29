@@ -5,7 +5,7 @@ import re
 import time
 from typing import Optional
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
-from aiogram.types import CallbackQuery, CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
+from aiogram.types import CallbackQuery, CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message, WebAppInfo
 
 from services.premium_emojis import PACK_ICONS, flag_icon_id
 
@@ -165,12 +165,15 @@ def btn(
     style: Optional[str] = None,
     icon: Optional[str] = None,
     copy_text: Optional[str] = None,
+    web_app: Optional[WebAppInfo] = None,
 ) -> InlineKeyboardButton:
     kwargs: dict = {"text": text}
     if cb is not None:
         kwargs["callback_data"] = cb
     if url is not None:
         kwargs["url"] = url
+    if web_app is not None:
+        kwargs["web_app"] = web_app
     if copy_text is not None:
         kwargs["copy_text"] = CopyTextButton(text=str(copy_text))
     if style in ("primary", "success", "danger"):
