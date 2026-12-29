@@ -413,7 +413,7 @@ def _server_menu_markup():
 def _catalog_hub_markup(curr: str = "INR"):
     snap = voltx.get_cached_catalog_snapshot()
     hits_map = {s["code"]: s for s in snap}
-    fallback_rates = voltx.parse_app_prices(voltx.DEFAULT_APP_PRICES_STR, 5.0)
+    fallback_rates = voltx.parse_app_prices(voltx.DEFAULT_APP_PRICES_STR, 8.0)
 
     otp_apps = [
         ("wa", "WhatsApp", "💬"),
@@ -435,7 +435,7 @@ def _catalog_hub_markup(curr: str = "INR"):
             if code == "tg":
                 lbl = name if eid else f"{em} {name}"
             else:
-                p_inr = float(st["price_inr"]) if st and st.get("price_inr") else fallback_rates.get(code, 5.0)
+                p_inr = float(st["price_inr"]) if st and st.get("price_inr") else fallback_rates.get(code, 8.0)
                 p_short = fx.fmt_price_short(p_inr, curr)
                 h_txt = f" · {st['hits_15m']}h" if st and st.get("hits_15m") else ""
                 lbl = f"{name} · {p_short}{h_txt}" if eid else f"{em} {name} · {p_short}{h_txt}"
@@ -447,7 +447,7 @@ def _catalog_hub_markup(curr: str = "INR"):
     core_codes = {"tg", "wa", "fb", "tt", "imo", "twilio"}
     trending = next((s for s in snap if s["code"] not in core_codes and s.get("hits_15m", 0) > 0), None)
     if trending:
-        t_price = fx.fmt_price_short(float(trending.get("price_inr") or 5.0), curr)
+        t_price = fx.fmt_price_short(float(trending.get("price_inr") or 8.0), curr)
         t_lbl = f"Trending: {trending['name']} · {t_price} · {trending['hits_15m']}h"
         rows.append([btn(t_lbl, cb=f"otp:svc:{trending['code']}:1:t", style="success", icon=app_icon_id(trending["code"]) or PACK_ICONS["fire"])])
 
@@ -462,7 +462,7 @@ def _catalog_hub_markup(curr: str = "INR"):
 def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
     snap = voltx.get_cached_catalog_snapshot()
     top_live = snap[0] if snap else None
-    min_p, max_p = voltx.price_range_inr(snap, 5.0)
+    min_p, max_p = voltx.price_range_inr(snap, 8.0)
     rate_span = fx.fmt_money(min_p, curr) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_money(min_p, curr)} – {fx.fmt_money(max_p, curr)}"
     fire_ico = pe("fire", "🔥")
     surge_line = (

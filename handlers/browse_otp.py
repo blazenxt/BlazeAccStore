@@ -70,7 +70,7 @@ async def cb_otp_home(call: CallbackQuery) -> None:
     try:
         catalog, default_price = await voltx.fetch_live_catalog()
     except Exception:
-        catalog, default_price = [], 5.0
+        catalog, default_price = [], 8.0
 
     hits_map = {s["code"]: s for s in catalog}
     min_p, max_p = voltx.price_range_inr(catalog, default_price)
@@ -159,7 +159,7 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
         row = []
         for s in slice_s[i:i + 2]:
             eid = app_icon_id(s["code"])
-            p_short = fx.fmt_price_short(float(s.get("price_inr") or 5.0), curr)
+            p_short = fx.fmt_price_short(float(s.get("price_inr") or 8.0), curr)
             stat = f"{s['hits_15m']}h" if s.get("hits_15m") else f"{s['range_count']}r"
             lbl = f"{s['name'][:12]} · {p_short} · {stat}"
             row.append(btn(lbl, cb=f"otp:svc:{s['code']}:1:t", style="primary", icon=eid or PACK_ICONS["phone"]))

@@ -104,7 +104,7 @@ async def close_client() -> None:
     _client = None
 
 
-DEFAULT_APP_PRICES_STR = "tg:12,wa:10,ig:6,twilio:5,fb:4,tt:4,imo:4"
+DEFAULT_APP_PRICES_STR = "tg:12,wa:12,ig:8,twilio:8,fb:8,tt:8,imo:8"
 
 
 def parse_app_prices(raw: str, default_price: float) -> dict[str, float]:
@@ -129,9 +129,9 @@ async def _cfg() -> tuple[str, str, float, dict[str, float]]:
     base = (s.get("voltx_base_url") or os.getenv("VOLTX_BASE_URL", "") or DEFAULT_BASE_URL).strip().rstrip("/")
     key = (s.get("voltx_api_key") or os.getenv("VOLTX_API_KEY", "")).strip()
     try:
-        otp_price = max(0.5, float(s.get("voltx_otp_price_inr", "5.0") or 5.0))
+        otp_price = max(0.5, float(s.get("voltx_otp_price_inr", "8.0") or 8.0))
     except Exception:
-        otp_price = 5.0
+        otp_price = 8.0
     raw_map = s.get("voltx_app_prices") or os.getenv("VOLTX_APP_PRICES", "") or DEFAULT_APP_PRICES_STR
     price_map = parse_app_prices(raw_map, otp_price)
     return base, key, otp_price, price_map
@@ -142,7 +142,7 @@ async def get_service_price_inr(svc_code: str) -> float:
     return price_map.get((svc_code or "").strip().lower(), default_price)
 
 
-def price_range_inr(catalog: list[dict[str, Any]], fallback: float = 5.0) -> tuple[float, float]:
+def price_range_inr(catalog: list[dict[str, Any]], fallback: float = 8.0) -> tuple[float, float]:
     prices = [float(s.get("price_inr") or fallback) for s in (catalog or [])]
     if not prices:
         return fallback, fallback
