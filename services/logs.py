@@ -315,9 +315,9 @@ async def post_live_traffic_hits(
         elif unique_apps:
             for i in range(0, len(unique_apps), 2):
                 app_row = []
-                for code, name, p_inr in unique_apps[i:i + 2]:
+                for code, name, _ in unique_apps[i:i + 2]:
                     aid = app_icon_id(code) or PACK_ICONS["phone"]
-                    app_row.append(btn(f"{name} • ₹{p_inr:.0f}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
+                    app_row.append(btn(name, url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
                 rows.append(app_row)
         rows.append([btn("All Live Apps", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
@@ -405,9 +405,9 @@ async def post_live_traffic_radar(
         rows = []
         for i in range(0, len(btn_items), 2):
             row = []
-            for code, name, p_inr in btn_items[i:i + 2]:
+            for code, name, _ in btn_items[i:i + 2]:
                 aid = app_icon_id(code) or PACK_ICONS["phone"]
-                row.append(btn(f"{name} • ₹{p_inr:.0f}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
+                row.append(btn(name, url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
             rows.append(row)
         rows.append([btn("Open Store Catalog", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
