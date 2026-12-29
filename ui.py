@@ -5,7 +5,7 @@ import re
 import time
 from typing import Optional
 from aiogram.exceptions import TelegramBadRequest, TelegramNetworkError
-from aiogram.types import CallbackQuery, CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup, InputRichMessage, Message
 
 from services.premium_emojis import PACK_ICONS, flag_icon_id
 
@@ -139,6 +139,25 @@ def card_head(emoji_key: str, fallback: str, title: str, tag: str = "") -> str:
     return f"{pe(emoji_key, fallback)} <b>{mbold(title)}</b>{badge}"
 
 
+def rich_table(
+    headers: list[str],
+    rows: list[list[str]],
+    bordered: bool = True,
+    alignments: Optional[list[str]] = None,
+) -> str:
+    """Build a Bot API 10.1 native HTML <table> block for InputRichMessage."""
+    attrs = ' border="1"' if bordered else ""
+    th_cells = "".join(f"<th>{h}</th>" for h in headers)
+    body_rows: list[str] = []
+    for r in rows:
+        tds: list[str] = []
+        for idx, val in enumerate(r):
+            al = alignments[idx] if alignments and idx < len(alignments) else "left"
+            tds.append(f'<td align="{al}">{val}</td>')
+        body_rows.append(f"<tr>{''.join(tds)}</tr>")
+    return f"<table{attrs}><thead><tr>{th_cells}</tr></thead><tbody>{''.join(body_rows)}</tbody></table>"
+
+
 def btn(
     text: str,
     cb: Optional[str] = None,
@@ -187,8 +206,16 @@ async def safe_edit(
     disable_web_page_preview: bool = True,
 ) -> Message:
     global _USE_ICONS
+    is_rich = "<table" in text and parse_mode == "HTML"
     for attempt in range(2):
         try:
+            if is_rich:
+                return await msg.bot.edit_message_text(
+                    chat_id=msg.chat.id,
+                    message_id=msg.message_id,
+                    rich_message=InputRichMessage(html=text),
+                    reply_markup=reply_markup,
+                )
             return await msg.edit_text(
                 text=text,
                 reply_markup=reply_markup,
@@ -206,9 +233,18 @@ async def safe_edit(
             if ("emoji" in low or "premium" in low or "icon" in low or "privacy" in low or "document" in low):
                 _USE_ICONS = False
                 logger.warning("Disabling custom button icons due to Telegram restriction: %s", e)
+                clean_txt = _strip_tg_emojis(text)
+                clean_mk = _strip_icons(reply_markup) if reply_markup else None
+                if is_rich:
+                    return await msg.bot.edit_message_text(
+                        chat_id=msg.chat.id,
+                        message_id=msg.message_id,
+                        rich_message=InputRichMessage(html=clean_txt),
+                        reply_markup=clean_mk,
+                    )
                 return await msg.edit_text(
-                    text=_strip_tg_emojis(text),
-                    reply_markup=_strip_icons(reply_markup) if reply_markup else None,
+                    text=clean_txt,
+                    reply_markup=clean_mk,
                     parse_mode=parse_mode,
                     disable_web_page_preview=disable_web_page_preview,
                 )
@@ -236,8 +272,15 @@ async def safe_send(
     disable_web_page_preview: bool = True,
 ) -> Message:
     global _USE_ICONS
+    is_rich = "<table" in text and parse_mode == "HTML"
     for attempt in range(2):
         try:
+            if is_rich:
+                return await target.bot.send_rich_message(
+                    chat_id=target.chat.id,
+                    rich_message=InputRichMessage(html=text),
+                    reply_markup=reply_markup,
+                )
             return await target.answer(
                 text=text,
                 reply_markup=reply_markup,
@@ -253,9 +296,17 @@ async def safe_send(
             if ("emoji" in low or "premium" in low or "icon" in low or "privacy" in low or "document" in low):
                 _USE_ICONS = False
                 logger.warning("Disabling custom button icons due to Telegram restriction: %s", e)
+                clean_txt = _strip_tg_emojis(text)
+                clean_mk = _strip_icons(reply_markup) if reply_markup else None
+                if is_rich:
+                    return await target.bot.send_rich_message(
+                        chat_id=target.chat.id,
+                        rich_message=InputRichMessage(html=clean_txt),
+                        reply_markup=clean_mk,
+                    )
                 return await target.answer(
-                    text=_strip_tg_emojis(text),
-                    reply_markup=_strip_icons(reply_markup) if reply_markup else None,
+                    text=clean_txt,
+                    reply_markup=clean_mk,
                     parse_mode=parse_mode,
                     disable_web_page_preview=disable_web_page_preview,
                 )

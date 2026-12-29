@@ -12,7 +12,7 @@ from services import cheap_api, fx, tg_sessions, voltx
 from services.countries import country_info, matches_country_query
 from services.logs import post_refund_log, post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, fmt_pair_table, fmt_table, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, rich_table, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -209,22 +209,27 @@ async def _render_country_list(
     slice_c = countries[(page - 1) * COUNTRIES_PER_PAGE: page * COUNTRIES_PER_PAGE]
 
     globe_pe = pe("globe", "🌐")
-    tbl = fmt_pair_table(
-        "Region",
-        "From",
-        [(f"{c['code']}{c['dial']}", fx.fmt_money(c["min_price_inr"], curr, compact=True)) for c in slice_c],
-        w_left=7,
-        w_right=6,
+    reg_tbl = rich_table(
+        ["Region", "From", "Stock"],
+        [
+            [
+                f"{pe_flag(c['flag'])} <code>{c['code']}{c['dial']}</code>",
+                f"<b>{fx.fmt_money(c['min_price_inr'], curr, compact=True)}</b>",
+                f"<code>{c['stock']}</code>",
+            ]
+            for c in slice_c
+        ],
+        alignments=["left", "right", "right"],
     )
     text = (
-        f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}\n"
-        f"{DIVIDER}\n"
+        f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}<br/>"
+        f"{DIVIDER}"
         f"<blockquote>"
-        f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr, compact=True)}</code>')}\n"
-        f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}\n"
+        f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr, compact=True)}</code>')}<br/>"
+        f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}<br/>"
         f"{spec('Page', f'<code>{page} / {total_pages}</code>')}"
-        f"</blockquote>\n"
-        f"{tbl}"
+        f"</blockquote>"
+        f"{reg_tbl}"
     )
 
     rows = []
@@ -364,23 +369,27 @@ async def _render_country_items(
             return
 
     shown_items = items[:ITEMS_PER_PAGE]
-    tbl = fmt_pair_table(
-        "Offer",
-        "Price",
-        [(f"#{it['item_id']}", fx.fmt_money(it["price_inr"], curr, compact=True)) for it in shown_items],
-        w_left=8,
-        w_right=6,
-    )
+    lot_tbl_rows: list[list[str]] = []
+    for i in range(0, len(shown_items), 2):
+        left = shown_items[i]
+        right = shown_items[i + 1] if (i + 1) < len(shown_items) else None
+        lot_tbl_rows.append([
+            f"<code>#{left['item_id']}</code>",
+            f"<b>{fx.fmt_money(left['price_inr'], curr, compact=True)}</b>",
+            f"<code>#{right['item_id']}</code>" if right else "—",
+            f"<b>{fx.fmt_money(right['price_inr'], curr, compact=True)}</b>" if right else "—",
+        ])
+    lot_tbl = rich_table(["Offer", "Price", "Offer", "Price"], lot_tbl_rows, alignments=["left", "right", "left", "right"])
     text = (
-        f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>  ·  <code>{esc(_tier_tag(tier))}</code>\n"
-        f"{DIVIDER}\n"
+        f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>  ·  <code>{esc(_tier_tag(tier))}</code><br/>"
+        f"{DIVIDER}"
         f"<blockquote>"
-        f"{spec('Available', f'<b>{total_items:,}</b>')}\n"
-        f"{spec('Total Acc', f'<b>{total_acc:,}</b>')}\n"
-        f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}\n"
+        f"{spec('Available', f'<b>{total_items:,}</b>')}<br/>"
+        f"{spec('Total Acc', f'<b>{total_acc:,}</b>')}<br/>"
+        f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}<br/>"
         f"{spec('Page', f'{page} / {total_pages}')}"
-        f"</blockquote>\n"
-        f"{tbl}"
+        f"</blockquote>"
+        f"{lot_tbl}"
     )
     rows = []
     f_eid = flag_icon_id(flag)
@@ -478,23 +487,25 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
     ]
     otp_apps.sort(key=lambda item: (-(hits_map.get(item[0], {}).get("score", 0.0)), -(hits_map.get(item[0], {}).get("hits_15m", 0))))
 
-    t_rows: list[tuple[str, str, str]] = []
+    tbl_rows: list[list[str]] = []
     for code, name in otp_apps:
         st = hits_map.get(code)
         p_inr = float(st["price_inr"]) if st and st.get("price_inr") else fallback_rates.get(code, 8.0)
         p_s = fx.fmt_price_short(p_inr, curr)
         h_n = int((st or {}).get("hits_15m") or 0)
         r_n = int((st or {}).get("range_count") or 0)
-        stat_s = f"{h_n} hits" if h_n else (f"{r_n} rts" if r_n else "Live")
-        t_rows.append((name, p_s, stat_s))
+        app_ico = pe(app_icon_id(code) or "phone", "📱")
+        stat_s = f"{pe('fire', '🔥')} <b>{h_n} hits</b>" if h_n else (f"<code>{r_n} routes</code>" if r_n else "Live")
+        tbl_rows.append([f"{app_ico} <b>{esc(name)}</b>", f"<b>{p_s}</b>", stat_s])
 
     core_codes = {"tg", "wa", "fb", "tt", "imo", "twilio"}
     trending = next((s for s in snap if s["code"] not in core_codes and s.get("hits_15m", 0) > 0), None)
     trend_line = ""
     if trending:
         t_p = fx.fmt_price_short(float(trending.get("price_inr") or 8.0), curr)
-        t_rows.append((trending["name"], t_p, f"{trending['hits_15m']} hits"))
-        trend_line = f"\n{pe('fire', '🔥')} <b>Trending</b>  ›  <b>{esc(trending['name'])}</b> (<code>{t_p} · {trending['hits_15m']}h</code>)"
+        t_ico = pe(app_icon_id(trending["code"]) or "fire", "🔥")
+        tbl_rows.append([f"{t_ico} <b>{esc(trending['name'])}</b>", f"<b>{t_p}</b>", f"{pe('fire', '🔥')} <b>{trending['hits_15m']} hits</b>"])
+        trend_line = f"<br/>{pe('fire', '🔥')} <b>Trending</b>  ›  <b>{esc(trending['name'])}</b> ({t_p} · {trending['hits_15m']}h)"
 
     top_live = snap[0] if snap else None
     min_p, max_p = voltx.price_range_inr(snap, 8.0)
@@ -502,19 +513,19 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
     fire_ico = pe("fire", "🔥")
     surge_app_ico = pe(app_icon_id(top_live["code"]) or "fire", "🔥") if top_live else fire_ico
     surge_line = (
-        f"\n{pe('bolt', '⚡️')} <b>Live Surge</b>  ›  {surge_app_ico} <b>{esc(top_live['name'])}</b> ({fire_ico} {top_live['hits_15m']} hits / 15m)"
+        f"<br/>{pe('bolt', '⚡️')} <b>Live Surge</b>  ›  {surge_app_ico} <b>{esc(top_live['name'])}</b> ({fire_ico} {top_live['hits_15m']} hits / 15m)"
         if top_live and top_live.get("hits_15m")
         else ""
     )
-    tbl = fmt_table(("App", "Rate", "Traffic"), t_rows, (10, 5, 7), aligns="LRR")
+    apps_tbl = rich_table(["App", "Rate", "Traffic"], tbl_rows, alignments=["left", "right", "right"])
     return (
-        f"{card_head('fire', '🔥', store_name, 'CATALOG')}\n"
-        f"{DIVIDER}\n"
+        f"{card_head('fire', '🔥', store_name, 'CATALOG')}<br/>"
+        f"{DIVIDER}"
         f"<blockquote>"
-        f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; Live OTPs\n"
+        f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; Live OTPs<br/>"
         f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  Auto-sorted (<b>{rate_span}</b>){surge_line}{trend_line}"
-        f"</blockquote>\n"
-        f"{tbl}\n"
+        f"</blockquote>"
+        f"{apps_tbl}"
         f"{pe('bolt', '⚡️')} Select an app below or tap <b>Other Apps</b>:"
     )
 
@@ -1597,12 +1608,17 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
         rows = []
         shown = matched[:16]
         curr = await db.get_user_currency(uid)
-        tbl = fmt_pair_table(
-            "Region",
-            "From",
-            [(f"{c['code']}{c['dial']}", fx.fmt_money(c["min_price_inr"], curr, compact=True)) for c in shown],
-            w_left=7,
-            w_right=6,
+        tbl = rich_table(
+            ["Region", "From", "Stock"],
+            [
+                [
+                    f"{pe_flag(c['flag'])} <code>{c['code']}{c['dial']}</code>",
+                    f"<b>{fx.fmt_money(c['min_price_inr'], curr, compact=True)}</b>",
+                    f"<code>{c['stock']}</code>",
+                ]
+                for c in shown
+            ],
+            alignments=["left", "right", "right"],
         )
         for i in range(0, len(shown), 2):
             row = []
@@ -1612,7 +1628,7 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
                 row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
             rows.append(row)
         rows.append([btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])])
-        await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:\n{tbl}", kb(rows))
+        await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b><br/>{DIVIDER}<br/>Matches for <code>{esc(raw)}</code>:{tbl}", kb(rows))
         return True
 
     if mode == "tg_filter_kw":

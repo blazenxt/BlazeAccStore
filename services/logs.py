@@ -6,10 +6,11 @@ from typing import Any, Optional
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramRetryAfter
+from aiogram.types import InputRichMessage
 
 import db
 from services.premium_emojis import PACK_ICONS, app_icon_id
-from ui import DIVIDER, ICONS, btn, card_head, esc, get_bot_username, kb, mbold, pe, pe_flag, spec
+from ui import DIVIDER, ICONS, btn, card_head, esc, get_bot_username, kb, mbold, pe, pe_flag, rich_table, spec
 
 logger = logging.getLogger("blaze-store.logs")
 
@@ -72,9 +73,13 @@ async def _send_to_channel(bot: Bot, setting_key: str, text: str, markup=None, d
     target = _resolve_chat_target(raw)
     if target is None:
         return
+    is_rich = "<table" in text
     for attempt in range(2):
         try:
-            await bot.send_message(target, text, reply_markup=markup, parse_mode="HTML", disable_web_page_preview=True)
+            if is_rich:
+                await bot.send_rich_message(target, rich_message=InputRichMessage(html=text), reply_markup=markup)
+            else:
+                await bot.send_message(target, text, reply_markup=markup, parse_mode="HTML", disable_web_page_preview=True)
             return
         except TelegramRetryAfter as e:
             if attempt == 0:
@@ -378,9 +383,9 @@ async def post_live_traffic_radar(
         if not top_svcs:
             return
 
-        lines: list[str] = []
+        tbl_rows: list[list[str]] = []
         btn_items: list[tuple[str, str, float]] = []
-        for idx, s in enumerate(top_svcs, start=1):
+        for s in top_svcs:
             code = s["code"]
             name = s["name"]
             p_inr = float(s.get("price_inr") or default_price)
@@ -392,17 +397,19 @@ async def post_live_traffic_radar(
             flag_pe = pe_flag(top_r["flag"]) if top_r.get("flag") else pe("globe", "🌐")
             loc_tag = _hit_loc_label(top_r["iso"], top_r.get("dial") or "")
             stat_s = f"{pe('fire', '🔥')} <b>{hits_15m}h</b>" if hits_15m else f"<code>{r_cnt}r</code>"
-            lines.append(
-                f"{idx}. {app_pe} <b>{esc(name)}</b> (<b>₹{p_inr:.0f}</b>)  ›  "
-                f"{flag_pe} <code>{esc(loc_tag)}</code> <code>{esc(top_r['rid'])}XXX</code> · {stat_s}"
-            )
+            tbl_rows.append([
+                f"{app_pe} <b>{esc(name)}</b>",
+                f"<b>₹{p_inr:.0f}</b>",
+                f"{flag_pe} <code>{esc(loc_tag)} {esc(top_r['rid'])}XXX</code>",
+                stat_s,
+            ])
             btn_items.append((code, name, p_inr))
 
-        body = "\n".join(lines)
+        radar_tbl = rich_table(["App", "Rate", "Top Route", "Hits"], tbl_rows, alignments=["left", "right", "left", "right"])
         text = (
-            f"{card_head('chart', '📊', 'LIVE TRAFFIC RADAR', f'{len(catalog)} APPS LIVE')}\n"
-            f"{DIVIDER}\n"
-            f"<blockquote>{body}</blockquote>\n"
+            f"{card_head('chart', '📊', 'LIVE TRAFFIC RADAR', f'{len(catalog)} APPS LIVE')}<br/>"
+            f"{DIVIDER}"
+            f"{radar_tbl}"
             f"{pe('bolt', '⚡')} Tap any app below for instant Auto Best OTP  ·  {pe('clock', '⏱')} {now_ist}"
         )
 
