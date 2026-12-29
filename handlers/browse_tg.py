@@ -452,7 +452,7 @@ def _catalog_hub_markup(curr: str = "USD"):
 def _catalog_hub_text(store_name: str, curr: str = "USD") -> str:
     snap = voltx.get_cached_catalog_snapshot()
     hits_map = {s["code"]: s for s in snap}
-    fallback_rates = voltx.parse_app_prices(voltx.DEFAULT_APP_PRICES_STR, 8.0)
+    def_otp_p, fallback_rates = voltx.get_cached_prices()
 
     otp_apps = [
         ("wa", "WhatsApp"),
@@ -466,8 +466,8 @@ def _catalog_hub_text(store_name: str, curr: str = "USD") -> str:
     tbl_rows: list[list[str]] = []
     for code, name in otp_apps:
         st = hits_map.get(code)
-        p_inr = float(st["price_inr"]) if st and st.get("price_inr") else fallback_rates.get(code, 8.0)
-        p_s = fx.fmt_price_short(p_inr, curr)
+        p_inr = float(st["price_inr"]) if (st and st.get("price_inr") is not None) else fallback_rates.get(code, def_otp_p)
+        p_s = fx.fmt_otp_rate(p_inr, curr, short=True)
         h_n = int((st or {}).get("hits_15m") or 0)
         r_n = int((st or {}).get("range_count") or 0)
         app_ico = pe(app_icon_id(code) or "phone", "📱")
@@ -478,14 +478,15 @@ def _catalog_hub_text(store_name: str, curr: str = "USD") -> str:
     trending = next((s for s in snap if s["code"] not in core_codes and s.get("hits_15m", 0) > 0), None)
     trend_line = ""
     if trending:
-        t_p = fx.fmt_price_short(float(trending.get("price_inr") or 8.0), curr)
+        t_p_inr = float(trending["price_inr"]) if trending.get("price_inr") is not None else def_otp_p
+        t_p = fx.fmt_otp_rate(t_p_inr, curr, short=True)
         t_ico = pe(app_icon_id(trending["code"]) or "fire", "🔥")
         tbl_rows.append([f"{t_ico} <b>{esc(trending['name'])}</b>", f"<b>{t_p}</b>", f"{pe('fire', '🔥')} <b>{trending['hits_15m']} hits</b>"])
         trend_line = f"<br/>{pe('fire', '🔥')} <b>Trending</b>  ›  <b>{esc(trending['name'])}</b> ({t_p} · {trending['hits_15m']}h)"
 
     top_live = snap[0] if snap else None
-    min_p, max_p = voltx.price_range_inr(snap, 8.0)
-    rate_span = fx.fmt_money(min_p, curr) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_money(min_p, curr)} – {fx.fmt_money(max_p, curr)}"
+    min_p, max_p = voltx.price_range_inr(snap, def_otp_p)
+    rate_span = fx.fmt_otp_rate(min_p, curr, short=False) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_otp_rate(min_p, curr, short=False)} – {fx.fmt_otp_rate(max_p, curr, short=False)}"
     fire_ico = pe("fire", "🔥")
     surge_app_ico = pe(app_icon_id(top_live["code"]) or "fire", "🔥") if top_live else fire_ico
     surge_line = (

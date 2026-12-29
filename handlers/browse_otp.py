@@ -114,11 +114,11 @@ async def cb_otp_home(call: CallbackQuery) -> None:
     try:
         catalog, default_price = await voltx.fetch_live_catalog()
     except Exception:
-        catalog, default_price = [], 8.0
+        catalog, default_price = [], 0.0
 
     hits_map = {s["code"]: s for s in catalog}
     min_p, max_p = voltx.price_range_inr(catalog, default_price)
-    price_disp = fx.fmt_money(min_p, curr) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_money(min_p, curr)} – {fx.fmt_money(max_p, curr)}"
+    price_disp = fx.fmt_otp_rate(min_p, curr, short=False) if abs(max_p - min_p) < 0.01 else f"{fx.fmt_otp_rate(min_p, curr, short=False)} – {fx.fmt_otp_rate(max_p, curr, short=False)}"
     live_cnt = len(catalog)
     top_svc = catalog[0] if catalog else None
     surge_line = (
@@ -141,8 +141,8 @@ async def cb_otp_home(call: CallbackQuery) -> None:
         for code, name, em in ranked_pop[i:i + 2]:
             eid = app_icon_id(code)
             st = hits_map.get(code)
-            p_inr = float(st["price_inr"]) if st and st.get("price_inr") else await voltx.get_service_price_inr(code)
-            p_short = fx.fmt_price_short(p_inr, curr)
+            p_inr = float(st["price_inr"]) if (st and st.get("price_inr") is not None) else await voltx.get_service_price_inr(code)
+            p_short = fx.fmt_otp_rate(p_inr, curr, short=True)
             h_n = int((st or {}).get("hits_15m") or 0)
             r_n = int((st or {}).get("range_count") or 0)
             stat_s = f"{pe('fire', '🔥')} <b>{h_n} hits</b>" if h_n else (f"<code>{r_n} routes</code>" if r_n else "Live")
@@ -217,7 +217,8 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
         row = []
         for s in slice_s[i:i + 2]:
             eid = app_icon_id(s["code"])
-            p_short = fx.fmt_price_short(float(s.get("price_inr") or 8.0), curr)
+            p_val = float(s["price_inr"]) if s.get("price_inr") is not None else 0.0
+            p_short = fx.fmt_otp_rate(p_val, curr, short=True)
             app_ico = pe(eid or "phone", "📱")
             stat = f"{pe('fire', '🔥')} <b>{s['hits_15m']} hits</b>" if s.get("hits_15m") else f"<code>{s['range_count']} routes</code>"
             tbl_rows.append([f"{app_ico} <b>{esc(s['name'])}</b>", f"<b>{p_short}</b>", stat])
@@ -312,7 +313,7 @@ async def _render_service_countries(
     slice_c = countries[(page - 1) * COUNTRIES_PER_PAGE: page * COUNTRIES_PER_PAGE]
 
     bal = float(u["balance"]) if u else 0.0
-    price_disp = fx.fmt_money(otp_price, curr)
+    price_disp = fx.fmt_otp_rate(otp_price, curr, short=False)
     fire_ico = pe("fire", "🔥")
     hits_badge = f" · {fire_ico} {total_hits} live hits" if total_hits else ""
 
@@ -460,7 +461,7 @@ async def _render_country_detail(
     svc_ico = app_icon_id(svc) or "phone"
     dial_s = f" ({c['iso']}{c['dial']})" if c["dial"] else ""
     region_s = f"{pe_flag(c['flag'])} {esc(c['name'])}{dial_s}"
-    price_disp = fx.fmt_money(otp_price, curr)
+    price_disp = fx.fmt_otp_rate(otp_price, curr, short=False)
     best_r = c["ranges"][0]
     c_hits = c["hits"]
     c_rcnt = c["range_count"]
@@ -525,7 +526,7 @@ async def cb_otp_ranges(call: CallbackQuery) -> None:
         await safe_answer(call, "Country unavailable.", show_alert=True)
         return
 
-    price_disp = fx.fmt_money(otp_price, curr)
+    price_disp = fx.fmt_otp_rate(otp_price, curr, short=False)
     c_name_up = c["name"].upper()
     rng_ico = app_icon_id(svc) or flag_icon_id(c["flag"]) or "signal"
     shown_ranges = c["ranges"][:16]
@@ -660,7 +661,8 @@ async def _poll_otp_sms(
                 (masked_dd, user_id, f"vtx:{act_id}"),
             )
             await conn.commit()
-            await db.adjust_balance(user_id, price, "refund", "otp_expired", act_id, add_spent=-price)
+            if price > 0:
+                await db.adjust_balance(user_id, price, "refund", "otp_expired", act_id, add_spent=-price)
             asyncio.create_task(
                 post_refund_log(
                     bot=bot,
@@ -674,6 +676,7 @@ async def _poll_otp_sms(
                     svc_code=svc_code,
                 )
             )
+            refund_note = f"<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet." if price > 0 else "Free OTP — no wallet charge was deducted."
             try:
                 await bot.edit_message_text(
                     chat_id=chat_id,
@@ -681,7 +684,7 @@ async def _poll_otp_sms(
                     text=(
                         f"{pe('clock', '⏱')} <b>Number Expired</b>\n\n"
                         f"No SMS arrived in 30 minutes for <code>{esc(mask_phone(phone))}</code>.\n"
-                        f"<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet."
+                        f"{refund_note}"
                     ),
                     parse_mode="HTML",
                     reply_markup=kb([[btn("Try Another Range", cb=f"otp:svc:{svc_code}:1:t", style="primary"), btn("Main Menu", cb="menu:main", style="success")]]),
@@ -715,7 +718,7 @@ def _active_card_text(
         f"{op_line}"
         f"{spec('Range', f'<code>{esc(rid)}XXX</code>')}\n"
         f"{spec('Number', f'<code>{esc(phone)}</code>')}\n"
-        f"{spec('Price', f'<b>{fx.fmt_money(price, curr)}</b>')}\n"
+        f"{spec('Price', f'<b>{fx.fmt_otp_rate(price, curr, short=False)}</b>')}\n"
         f"{spec('Swaps Left', f'<code>{swaps_left}</code>')}\n"
         f"{spec('Timeout', '30 minutes (auto-refund if no SMS)')}"
         f"</blockquote>\n"
@@ -772,19 +775,21 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
         candidates = list(c["ranges"]) if rid_arg == "auto" else [{"rid": rid_arg, "iso": c["iso"], "country_name": c["name"], "flag": c["flag"]}]
 
     bal = float(u["balance"]) if u else 0.0
-    if bal < otp_price:
-        await safe_answer(call, f"Insufficient balance ({fx.fmt_money(bal, curr)}). Need {fx.fmt_money(otp_price, curr)}.", show_alert=True)
-        return
+    if otp_price > 0:
+        if bal < otp_price:
+            await safe_answer(call, f"Insufficient balance ({fx.fmt_money(bal, curr)}). Need {fx.fmt_money(otp_price, curr)}.", show_alert=True)
+            return
 
-    ok = await db.adjust_balance(uid, -otp_price, "purchase", f"otp_{svc}", f"{iso_arg}:{rid_arg}", add_spent=otp_price)
-    if not ok:
-        await safe_answer(call, "Insufficient balance.", show_alert=True)
-        return
+        ok = await db.adjust_balance(uid, -otp_price, "purchase", f"otp_{svc}", f"{iso_arg}:{rid_arg}", add_spent=otp_price)
+        if not ok:
+            await safe_answer(call, "Insufficient balance.", show_alert=True)
+            return
 
     try:
         alloc = await voltx.allocate_number(candidates, max_attempts=6)
     except Exception as e:
-        await db.adjust_balance(uid, otp_price, "refund", "otp_buy_fail", f"{iso_arg}:{rid_arg}", add_spent=-otp_price)
+        if otp_price > 0:
+            await db.adjust_balance(uid, otp_price, "refund", "otp_buy_fail", f"{iso_arg}:{rid_arg}", add_spent=-otp_price)
         svc_disp = voltx.service_display_name(svc, catalog)
         asyncio.create_task(
             post_refund_log(
@@ -1107,7 +1112,8 @@ async def cb_otp_cancel(call: CallbackQuery, bot: Bot) -> None:
 
     price = float(row["price_inr"])
     curr = await db.get_user_currency(uid)
-    await db.adjust_balance(uid, price, "refund", "otp_cancel", row["activation_id"], add_spent=-price)
+    if price > 0:
+        await db.adjust_balance(uid, price, "refund", "otp_cancel", row["activation_id"], add_spent=-price)
     asyncio.create_task(
         post_refund_log(
             bot=bot,
@@ -1122,9 +1128,10 @@ async def cb_otp_cancel(call: CallbackQuery, bot: Bot) -> None:
         )
     )
 
+    can_note = f"<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet." if price > 0 else "Free OTP — no wallet charge was deducted."
     await edit_and_answer(
         call,
-        f"{pe('check', '✅')} <b>Order Cancelled</b>\n\n<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet.",
+        f"{pe('check', '✅')} <b>Order Cancelled</b>\n\n{can_note}",
         kb([
             [btn("Buy Another", cb=f"otp:svc:{row['service_code']}:1:t", style="primary"), btn("Catalog", cb="browse:start", style="success", icon=ICONS["back"])],
             [btn("Main Menu", cb="menu:main", style="danger", icon=ICONS["back"])],
@@ -1164,7 +1171,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
             [
                 [
                     f"{pe(app_icon_id(s['code']) or 'phone', '📱')} <b>{esc(s['name'])}</b>",
-                    f"<b>{fx.fmt_price_short(float(s.get('price_inr') or 8.0), curr)}</b>",
+                    f"<b>{fx.fmt_otp_rate(float(s['price_inr']) if s.get('price_inr') is not None else 0.0, curr, short=True)}</b>",
                     f"{pe('fire', '🔥')} <b>{s['hits_15m']} hits</b>" if s.get("hits_15m") else f"<code>{s['range_count']} routes</code>",
                 ]
                 for s in matched

@@ -121,7 +121,7 @@ async def post_buy_log(
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
         app_ico = app_icon_id(svc_code) if svc_code else ""
-        amt_s = fx.fmt_money(amount_inr, "USD", compact=True)
+        amt_s = fx.fmt_otp_rate(amount_inr, "USD", short=False)
 
         text = (
             f"{card_head(app_ico or 'bolt', '⚡', f'{store_name} NEW BUY', f'#{order_label}')}\n"
@@ -158,7 +158,7 @@ async def post_sale_log(
         masked_num = mask_phone(phone_raw)
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
-        paid_s = fx.fmt_money(amount_inr, "USD", compact=True)
+        paid_s = fx.fmt_otp_rate(amount_inr, "USD", short=False)
 
         text = (
             f"{card_head('rocket', '🚀', f'{store_name} SALE ALERT', f'#{order_label}')}\n"
@@ -195,7 +195,7 @@ async def post_refund_log(
         masked_num = mask_phone(phone_raw)
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
-        ref_s = fx.fmt_money(amount_inr, "USD", compact=True)
+        ref_s = fx.fmt_otp_rate(amount_inr, "USD", short=False)
 
         text = (
             f"{card_head('refresh', '↩️', f'{store_name} REFUND LOG', f'#{order_label}')}\n"
@@ -255,7 +255,7 @@ async def post_live_traffic_compact(
         tag_svc = re.sub(r"[^A-Za-z0-9]", "", name) or "OTP"
         iso_tag = iso if (iso and iso != "UN") else "GLB"
         key_pe = pe(_COMPACT_OTP_ICON, "🔐")
-        price_s = fx.fmt_price_short(price_inr, "USD")
+        price_s = fx.fmt_otp_rate(price_inr, "USD", short=True)
 
         text = (
             f"{flag_pe} | {app_pe} #{esc(iso_tag)} <code>{esc(phone_masked)}</code> #{esc(tag_svc)} #LiveOTP\n"
@@ -315,7 +315,7 @@ async def post_live_traffic_hits(
             masked_code = mask_otp_code(h.get("otp_code") or "")
             loc_tag = _hit_loc_label(iso, dial)
             num_disp = h.get("phone_masked") or f"{rid}XXX"
-            price_s = fx.fmt_price_short(price_inr, "USD")
+            price_s = fx.fmt_otp_rate(price_inr, "USD", short=True)
 
             lines.append(
                 f"{app_pe} <b>{esc(name)}</b> · <b>{price_s}</b> · {flag_pe} <code>{esc(loc_tag)}</code>\n"
@@ -406,7 +406,7 @@ async def post_live_traffic_radar(
         for s in top_svcs:
             code = s["code"]
             name = s["name"]
-            p_inr = float(s.get("price_inr") or default_price)
+            p_inr = float(s["price_inr"]) if s.get("price_inr") is not None else float(default_price)
             hits_15m = int(s.get("hits_15m") or 0)
             r_cnt = int(s.get("range_count") or 0)
             top_r = s["ranges"][0]
@@ -415,7 +415,7 @@ async def post_live_traffic_radar(
             flag_pe = pe_flag(top_r["flag"]) if top_r.get("flag") else pe("globe", "🌐")
             loc_tag = _hit_loc_label(top_r["iso"], top_r.get("dial") or "")
             stat_s = f"{pe('fire', '🔥')} <b>{hits_15m}h</b>" if hits_15m else f"<code>{r_cnt}r</code>"
-            price_s = fx.fmt_price_short(p_inr, "USD")
+            price_s = fx.fmt_otp_rate(p_inr, "USD", short=True)
             tbl_rows.append([
                 f"{app_pe} <b>{esc(name)}</b>",
                 f"<b>{price_s}</b>",

@@ -108,7 +108,14 @@ async def close_client() -> None:
     _client = None
 
 
-DEFAULT_APP_PRICES_STR = "tg:12,wa:12,ig:8,twilio:8,fb:8,tt:8,imo:8"
+DEFAULT_APP_PRICES_STR = "tg:0,wa:0,ig:0,twilio:0,fb:0,tt:0,imo:0"
+_last_cfg_prices: tuple[float, dict[str, float]] = (0.0, {})
+
+
+def get_cached_prices() -> tuple[float, dict[str, float]]:
+    if _last_cfg_prices[1]:
+        return _last_cfg_prices
+    return 0.0, parse_app_prices(DEFAULT_APP_PRICES_STR, 0.0)
 
 
 def parse_app_prices(raw: str, default_price: float) -> dict[str, float]:
@@ -121,7 +128,7 @@ def parse_app_prices(raw: str, default_price: float) -> dict[str, float]:
         if not code:
             continue
         try:
-            p = max(0.5, float(v.strip()))
+            p = max(0.0, float(v.strip()))
             out[code] = round(p, 2)
         except Exception:
             continue
@@ -129,15 +136,20 @@ def parse_app_prices(raw: str, default_price: float) -> dict[str, float]:
 
 
 async def _cfg() -> tuple[str, str, float, dict[str, float]]:
+    global _last_cfg_prices
     s = await db.get_all_settings()
     base = (s.get("voltx_base_url") or os.getenv("VOLTX_BASE_URL", "") or DEFAULT_BASE_URL).strip().rstrip("/")
     key = (s.get("voltx_api_key") or os.getenv("VOLTX_API_KEY", "")).strip()
+    raw_otp = s.get("voltx_otp_price_inr")
     try:
-        otp_price = max(0.5, float(s.get("voltx_otp_price_inr", "8.0") or 8.0))
+        otp_price = max(0.0, float(raw_otp if (raw_otp is not None and str(raw_otp).strip() != "") else "0"))
     except Exception:
-        otp_price = 8.0
-    raw_map = s.get("voltx_app_prices") or os.getenv("VOLTX_APP_PRICES", "") or DEFAULT_APP_PRICES_STR
+        otp_price = 0.0
+    raw_map = s.get("voltx_app_prices")
+    if raw_map is None or str(raw_map).strip() == "":
+        raw_map = os.getenv("VOLTX_APP_PRICES", "") or DEFAULT_APP_PRICES_STR
     price_map = parse_app_prices(raw_map, otp_price)
+    _last_cfg_prices = (otp_price, price_map)
     return base, key, otp_price, price_map
 
 
@@ -146,8 +158,11 @@ async def get_service_price_inr(svc_code: str) -> float:
     return price_map.get((svc_code or "").strip().lower(), default_price)
 
 
-def price_range_inr(catalog: list[dict[str, Any]], fallback: float = 8.0) -> tuple[float, float]:
-    prices = [float(s.get("price_inr") or fallback) for s in (catalog or [])]
+def price_range_inr(catalog: list[dict[str, Any]], fallback: float = 0.0) -> tuple[float, float]:
+    prices = [
+        float(s["price_inr"]) if s.get("price_inr") is not None else float(fallback)
+        for s in (catalog or [])
+    ]
     if not prices:
         return fallback, fallback
     return min(prices), max(prices)
@@ -552,7 +567,10 @@ async def fetch_service_countries(svc_code: str, sort_dir: str = "t") -> tuple[l
     catalog, default_price = await fetch_live_catalog()
     low = (svc_code or "").strip().lower()
     svc_obj = next((s for s in catalog if s["code"] == low), None)
-    svc_price = float((svc_obj or {}).get("price_inr") or await get_service_price_inr(low) or default_price)
+    if svc_obj and svc_obj.get("price_inr") is not None:
+        svc_price = float(svc_obj["price_inr"])
+    else:
+        svc_price = float(await get_service_price_inr(low))
     if not svc_obj:
         return [], svc_price
 

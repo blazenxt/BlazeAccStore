@@ -52,6 +52,13 @@ def fmt_price_short(amount_inr: float, curr: str = "USD") -> str:
     return f"₹{val:,.0f}"
 
 
+def fmt_otp_rate(amount_inr: float, curr: str = "USD", short: bool = True) -> str:
+    val = float(amount_inr or 0.0)
+    if val <= 0.0:
+        return "FREE"
+    return fmt_price_short(val, curr) if short else fmt_money(val, curr)
+
+
 def inr_from_user_amount(amount: float, curr: str = "USD") -> float:
     if (curr or "USD").upper() == "USD":
         return round(float(amount) * get_usd_rate(), 2)
