@@ -537,6 +537,29 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 @keyframes nkbr{0%,100%{box-shadow:0 0 14px rgba(255,59,78,.26),inset 0 0 20px rgba(255,59,78,.10)}50%{box-shadow:0 0 28px 3px rgba(255,59,78,.48),inset 0 0 30px rgba(255,59,78,.18)}}
 @keyframes gnb{0%,56%,100%{transform:rotate(0)}60%{transform:rotate(-10deg)}66%{transform:rotate(9deg)}72%{transform:rotate(-7deg)}78%{transform:rotate(5deg)}84%{transform:rotate(-2deg)}90%{transform:rotate(0)}}
 @keyframes gnp{0%,40%{transform:scale(1) rotate(0)}52%{transform:scale(1.45) rotate(90deg)}64%{transform:scale(1) rotate(180deg)}100%{transform:scale(1) rotate(180deg)}}
+
+/* ---- Full-Screen Synced Force-Join Gate (@smslynsbot style) ---- */
+body.gated{overflow:hidden}
+body.gated #topbar,body.gated .glnv,body.gated #fchat{display:none!important}
+body.gated #app{padding:0 16px}
+.fgate{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:28px 6px 40px;text-align:center}
+.fgate-mark{width:76px;height:76px;border-radius:24px;display:grid;place-items:center;background:radial-gradient(circle at 30% 25%,rgba(255,95,112,.34),rgba(184,41,47,.16));border:1px solid rgba(255,140,150,.32);box-shadow:0 16px 38px rgba(184,41,47,.32)}
+.fgate-mark img{width:48px;height:48px}
+.fgate h1{font-family:var(--fh);font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:4px}
+.fgate p.sub{max-width:315px;font-size:13.5px;color:var(--mu);line-height:1.5}
+.gate-list{width:min(100%,355px);margin:6px 0 4px;padding:0;list-style:none;border-radius:22px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);overflow:hidden;text-align:start}
+:root[data-mode=light] .gate-list{background:rgba(255,255,255,.92);border-color:rgba(0,0,0,.07)}
+.gate-list li+li{border-top:1px solid var(--line)}
+.gate-list button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;text-align:start;transition:background .15s ease}
+.gate-list button:active{background:rgba(255,255,255,.05);transform:scale(.99)}
+.gate-list .gt{min-width:0;flex:1;font-weight:800;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate-list b.jb{padding:6px 14px;border-radius:999px;font-size:12px;font-weight:800;background:linear-gradient(135deg,#e11d2e,#b81422);color:#fff;flex:none;box-shadow:0 6px 14px rgba(225,29,46,.32)}
+.gate-list small.op{display:inline-flex;align-items:center;gap:4px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:800;background:rgba(31,200,120,.15);color:#2ad185;flex:none}
+.gate-list small.out{padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:800;background:rgba(225,29,46,.16);color:#ff6b78;flex:none}
+.fgate-err{width:min(100%,355px);padding:10px 14px;border-radius:14px;background:rgba(225,29,46,.16);border:1px solid rgba(255,95,112,.35);color:#ff7b88;font-size:12.5px;font-weight:700}
+.fgate-go{width:min(100%,355px);height:48px;font-size:15px;margin-top:4px}
+.fgate-go.busy{opacity:.72}
+
 </style>
 </head>
 <body>
@@ -905,13 +928,26 @@ async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers });
   let json = null;
   try { json = await res.json(); } catch { const e = new Error(`HTTP ${res.status}`); e.code = `HTTP_${res.status}`; throw e; }
-  if (!res.ok || !json || !json.ok) { const e = new Error((json && json.error) || `HTTP ${res.status}`); e.code = (json && json.code) || "ERR"; e.extra = json; throw e; }
+  if (!res.ok || !json || !json.ok) {
+    const code = (json && json.code) || "ERR";
+    const e = new Error((json && json.error) || `HTTP ${res.status}`);
+    e.code = code;
+    e.extra = json;
+    if (code === "FSUB_REQUIRED" && json && Array.isArray(json.channels)) {
+      closeAllOverlays();
+      renderFsubGate(json.channels);
+    }
+    throw e;
+  }
   return json;
 }
 
 async function boot() {
   try {
     const d = await api("/api/bootstrap");
+    document.body.classList.remove("gated");
+    S.openedGateUrls = new Set();
+    S.gateChannels = [];
     S.data = d;
     if (d.otp_services && d.otp_services.length && !d.otp_services.find(x => x.code === S.quickSvc)) {
       S.quickSvc = d.otp_services[0].code;
@@ -1058,26 +1094,79 @@ function render() {
   else if (S.tab === "profile") v.innerHTML = viewProfile();
 }
 
-function renderFsubGate(channels) {
-  document.getElementById("view").innerHTML = `
-    <div class="card" style="padding:20px;margin-top:14px">
-      <span class="cpl pur" style="margin-bottom:8px">ACCESS GATE</span>
-      <div class="pt" style="font-size:24px">Unlock Store</div>
-      <p class="psub">Join our required channels below, then tap Verify.</p>
-      <div class="sheet sl" style="position:static;transform:none;background:none!important;border:0!important;box-shadow:none!important;padding:0;margin-top:14px">
-        ${channels.map(c => `<a href="${esc(c.invite_link)}" target="_blank" class="row"><span class="ic">${UI_SVGS.mega}</span><span class="nm">${esc(c.title)}<small>Tap to join</small></span><span class="ct">Join</span></a>`).join("")}
-      </div>
-      <button class="pill c" style="width:100%;height:46px;margin-top:16px" onclick="verifyFsub()">Verify &amp; Enter</button>
-    </div>`;
+function openExternalTg(url) {
+  try {
+    if (tg && url && url.startsWith("https://t.me/")) { tg.openTelegramLink(url); return; }
+    if (tg && tg.openLink) { tg.openLink(url); return; }
+  } catch (e) {}
+  window.open(url, "_blank", "noopener");
 }
 
-async function verifyFsub() {
+function openGateChannel(idx) {
+  const ch = (S.gateChannels || [])[idx];
+  if (!ch) return;
+  try { tg?.HapticFeedback?.impactOccurred("light"); } catch (e) {}
+  if (!S.openedGateUrls) S.openedGateUrls = new Set();
+  S.openedGateUrls.add(ch.invite_link);
+  openExternalTg(ch.invite_link);
+  renderFsubGate(S.gateChannels, "");
+}
+
+function renderFsubGate(channels, errMsg = "") {
+  S.gateChannels = Array.isArray(channels) ? channels : [];
+  if (!S.openedGateUrls) S.openedGateUrls = new Set();
+  document.body.classList.add("gated");
+  closeAllOverlays(false);
+  const n = S.gateChannels.length;
+  const countTxt = n === 1 ? "the channel" : (n === 2 ? "both channels" : `all ${n} channels`);
+  const removedList = S.gateChannels.filter(c => c.removed);
+  document.getElementById("view").innerHTML = `
+    <main class="fgate">
+      <div class="fgate-mark"><img src="/sgx-logo.svg" alt="SGXCODEX" /></div>
+      <h1>Join to continue</h1>
+      <p class="sub">Join ${esc(countTxt)} below, then come back and tap the button.</p>
+      <ul class="gate-list">
+        ${S.gateChannels.map((c, idx) => {
+          const opened = S.openedGateUrls.has(c.invite_link);
+          const badge = c.removed
+            ? `<small class="out">Removed</small>`
+            : (opened ? `<small class="op"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12.5l4.5 4.5 9.5-9.5"/></svg> Opened</small>` : `<b class="jb">Join</b>`);
+          return `<li><button type="button" onclick="openGateChannel(${idx})"><span class="gt">${esc(c.title)}</span>${badge}</button></li>`;
+        }).join("")}
+      </ul>
+      ${removedList.length ? `<p class="sub" style="color:#ff8a96">You were removed from ${esc(removedList.map(x => x.title).join(", "))}. Ask an admin to unban you before joining.</p>` : ""}
+      ${errMsg ? `<div class="fgate-err" role="alert">${esc(errMsg)}</div>` : ""}
+      <button id="fgate-go" type="button" class="pill c fgate-go" onclick="verifyFsub()">I have joined</button>
+    </main>`;
+}
+
+async function verifyFsub(silent = false) {
+  const btn = document.getElementById("fgate-go");
+  if (btn) { btn.disabled = true; btn.classList.add("busy"); btn.textContent = "Checking..."; }
   try {
     const r = await api("/api/fsub/verify", { method: "POST", body: "{}" });
-    if (r.verified) { toast("Verified! Welcome."); boot(); }
-    else { toast("Please join all channels first!"); renderFsubGate(r.channels || []); }
-  } catch (e) { toast(e.message); }
+    if (r.verified) {
+      document.body.classList.remove("gated");
+      S.openedGateUrls = new Set();
+      S.gateChannels = [];
+      toast("Verified! Welcome.");
+      boot();
+    } else {
+      const rem = r.channels || S.gateChannels || [];
+      try { tg?.HapticFeedback?.notificationOccurred("warning"); } catch (e) {}
+      const names = rem.slice(0, 2).map(x => x.title).join(", ") + (rem.length > 2 ? ` +${rem.length - 2} more` : "");
+      renderFsubGate(rem, silent ? "" : `Still missing ${rem.length}: ${names}`);
+    }
+  } catch (e) {
+    renderFsubGate(S.gateChannels || [], e.message);
+  }
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && document.body.classList.contains("gated") && S.gateChannels && S.gateChannels.length && S.openedGateUrls && S.openedGateUrls.size >= S.gateChannels.length) {
+    verifyFsub(true);
+  }
+});
 
 function viewHome() {
   const d = S.data, u = d.user, st = d.stats;

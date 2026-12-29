@@ -73,7 +73,7 @@ def _json_err(message: str, code: str = "ERROR", status: int = 400, extra: Optio
     return web.json_response(payload, status=status)
 
 
-async def _auth_user(request: web.Request, check_gate: bool = True) -> tuple[Optional[dict[str, Any]], Optional[web.Response]]:
+async def _auth_user(request: web.Request, check_gate: bool = True, fresh_gate: bool = False) -> tuple[Optional[dict[str, Any]], Optional[web.Response]]:
     init_data = request.headers.get("X-Telegram-Init-Data") or request.query.get("initData", "")
     tg_user = verify_telegram_init_data(init_data, config.BOT_TOKEN)
     if not tg_user:
@@ -91,9 +91,8 @@ async def _auth_user(request: web.Request, check_gate: bool = True) -> tuple[Opt
         return None, _json_err("Store is under maintenance right now. Try again shortly.", "MAINTENANCE", 503)
 
     if check_gate and _bot_ref is not None:
-        missing = await check_fsub_missing(_bot_ref, uid)
+        missing = await check_fsub_missing(_bot_ref, uid, use_cache=not fresh_gate)
         if missing:
-            all_channels = await db.get_fsub_channels(only_enabled=True)
             return None, _json_err(
                 "Join required channels to unlock the store.",
                 "FSUB_REQUIRED",
@@ -104,8 +103,9 @@ async def _auth_user(request: web.Request, check_gate: bool = True) -> tuple[Opt
                             "chat_id": int(ch["chat_id"]),
                             "title": ch["title"],
                             "invite_link": ch["invite_link"],
+                            "removed": bool(ch.get("removed")),
                         }
-                        for ch in all_channels
+                        for ch in missing
                     ]
                 },
             )
@@ -235,13 +235,33 @@ async def api_fsub_verify(request: web.Request) -> web.Response:
     if missing:
         return _json_ok({
             "verified": False,
-            "channels": [{"chat_id": int(c["chat_id"]), "title": c["title"], "invite_link": c["invite_link"]} for c in missing],
+            "channels": [
+                {
+                    "chat_id": int(c["chat_id"]),
+                    "title": c["title"],
+                    "invite_link": c["invite_link"],
+                    "removed": bool(c.get("removed")),
+                }
+                for c in missing
+            ],
         })
+    # Keep bot & web onboarding referral credit synced
+    u = auth.get("user")
+    if u and u["referred_by"] and not u["ref_credited"] and u["captcha_ok"]:
+        try:
+            ref_res = await db.credit_referral_if_eligible(uid)
+            if ref_res:
+                ref_id, reward = ref_res
+                ref_curr = await db.get_user_currency(ref_id)
+                rew_s = fx.fmt_money(reward, ref_curr, compact=True)
+                await _bot_ref.send_message(ref_id, f"New referral verified! <b>+{rew_s}</b> credited to your wallet.", parse_mode="HTML")
+        except Exception:
+            pass
     return _json_ok({"verified": True, "channels": []})
 
 
 async def api_bootstrap(request: web.Request) -> web.Response:
-    auth, err = await _auth_user(request, check_gate=True)
+    auth, err = await _auth_user(request, check_gate=True, fresh_gate=True)
     if err:
         return err
     uid = auth["uid"]

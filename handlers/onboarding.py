@@ -71,7 +71,7 @@ def _build_captcha_view(user_id: int) -> tuple[str, object]:
     return text, markup
 
 
-async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> list:
+async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> list[dict]:
     if await db.get_setting("fsub_enabled", "1") != "1":
         return []
     now = time.time()
@@ -96,21 +96,31 @@ async def check_fsub_missing(bot: Bot, user_id: int, use_cache: bool = True) -> 
         return []
 
     async def _check_one(ch):
+        item = {
+            "chat_id": int(ch["chat_id"]),
+            "title": ch["title"],
+            "invite_link": ch["invite_link"],
+            "removed": False,
+        }
         try:
             member = await bot.get_chat_member(chat_id=int(ch["chat_id"]), user_id=user_id)
-            if member.status in ("left", "kicked"):
-                return ch
+            if member.status == "kicked":
+                item["removed"] = True
+                return item
+            if member.status == "left":
+                return item
             if member.status == "restricted" and not getattr(member, "is_member", True):
-                return ch
+                return item
             return None
         except Exception:
-            return ch
+            return item
 
     results = await asyncio.gather(*(_check_one(ch) for ch in channels))
     missing = [r for r in results if r is not None]
     now2 = time.time()
     if not missing:
-        _fsub_pass_cache[user_id] = (now2 + 300.0, now2 + 1800.0)
+        # Short TTL so bot and web store enforce channel leaves almost immediately
+        _fsub_pass_cache[user_id] = (now2 + 20.0, now2 + 45.0)
     else:
         _fsub_pass_cache.pop(user_id, None)
         _gate_ok_cache.pop(user_id, None)
@@ -182,13 +192,10 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
             await safe_send(target, text, markup)
         return False
 
-    missing = await check_fsub_missing(bot, user_id)
+    missing = await check_fsub_missing(bot, user_id, use_cache=False)
     if missing:
-        all_channels, store_name = await asyncio.gather(
-            db.get_fsub_channels(only_enabled=True),
-            db.get_setting("store_name", "SGXCODEX Acc Store"),
-        )
-        text, markup = build_fsub_view(all_channels, store_name)
+        store_name = await db.get_setting("store_name", "SGXCODEX Acc Store")
+        text, markup = build_fsub_view(missing, store_name)
         if edit:
             await safe_edit(target, text, markup)
         else:
@@ -228,7 +235,7 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
             await safe_send(target, text, markup)
         return False
 
-    _gate_ok_cache[user_id] = time.time() + 120.0
+    _gate_ok_cache[user_id] = time.time() + 30.0
     return True
 
 
