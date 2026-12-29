@@ -10,7 +10,7 @@ from handlers.state import clear_user_state, set_user_state
 from services import fx, voltx
 from services.logs import post_buy_log, post_live_user_otp_hit, post_refund_log, post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mask_phone, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, fmt_pair_table, fmt_table, kb, mask_phone, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -134,7 +134,7 @@ async def cb_otp_home(call: CallbackQuery) -> None:
             -(hits_map.get(item[0], {}).get("hits_15m", 0)),
         ),
     )
-    app_lines = []
+    t_rows = []
     rows = []
     for i in range(0, len(ranked_pop), 2):
         row = []
@@ -143,22 +143,22 @@ async def cb_otp_home(call: CallbackQuery) -> None:
             st = hits_map.get(code)
             p_inr = float(st["price_inr"]) if st and st.get("price_inr") else await voltx.get_service_price_inr(code)
             p_short = fx.fmt_price_short(p_inr, curr)
-            h_txt = f" · {st['hits_15m']}h" if st and st.get("hits_15m") else (f" · {st['range_count']}r" if st else "")
-            app_lines.append(f"<b>{esc(name)}</b> (<code>{p_short}{h_txt}</code>)")
+            h_txt = f"{st['hits_15m']} hits" if st and st.get("hits_15m") else (f"{st['range_count']} rts" if st else "Live")
+            t_rows.append((name, p_short, h_txt))
             base_lbl = name if eid else f"{em} {name}"
             row.append(btn(base_lbl, cb=f"otp:svc:{code}:1:t", style="primary", icon=eid or PACK_ICONS["phone"]))
         rows.append(row)
 
-    rates_block = "\n".join(" · ".join(app_lines[i:i + 2]) for i in range(0, len(app_lines), 2))
+    tbl = fmt_table(("App", "Rate", "Traffic"), t_rows, (10, 5, 7), aligns="LRR")
     text = (
         f"{card_head('bolt', '⚡️', store_name, 'AUTO HIGH-TRAFFIC OTP')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{pe('fire', '🔥')} <b>Live Traffic</b>  ›  <code>{live_cnt} active apps</code>{surge_line}\n"
         f"{pe('coin', '🪙')} <b>OTP Rates</b>  ›  <b>{price_disp}</b> / SMS\n"
-        f"{pe('refresh', '↩️')} <b>Protection</b>  ›  Auto best-route + free swap + 100% auto-refund\n"
-        f"{rates_block}"
+        f"{pe('refresh', '↩️')} <b>Protection</b>  ›  Auto best-route + free swap + 100% auto-refund"
         f"</blockquote>\n"
+        f"{tbl}\n"
         f"{pe('bolt', '⚡️')} Pick an app below (auto-ranked by live traffic):"
     )
 
@@ -207,24 +207,23 @@ async def cb_otp_all_services(call: CallbackQuery) -> None:
     page = min(page, total_pages)
     slice_s = services[(page - 1) * SERVICES_PER_PAGE: page * SERVICES_PER_PAGE]
 
-    info_lines: list[str] = []
+    t_rows = []
     rows = []
     for i in range(0, len(slice_s), 2):
         row = []
         for s in slice_s[i:i + 2]:
             eid = app_icon_id(s["code"])
             p_short = fx.fmt_price_short(float(s.get("price_inr") or 8.0), curr)
-            stat = f"{s['hits_15m']} hits" if s.get("hits_15m") else f"{s['range_count']}r"
-            info_lines.append(f"<b>{esc(s['name'])}</b> (<code>{p_short} · {stat}</code>)")
+            stat = f"{s['hits_15m']} hits" if s.get("hits_15m") else f"{s['range_count']} rts"
+            t_rows.append((s["name"], p_short, stat))
             row.append(btn(s["name"][:22], cb=f"otp:svc:{s['code']}:1:t", style="primary", icon=eid or PACK_ICONS["phone"]))
         rows.append(row)
 
-    info_block = "\n".join("  ·  ".join(info_lines[i:i + 2]) for i in range(0, len(info_lines), 2))
+    tbl = fmt_table(("App", "Rate", "Traffic"), t_rows, (10, 5, 7), aligns="LRR")
     text = (
         f"{card_head('globe', '🌐', 'OTHER APPS', f'{total} Live · Pg {page}/{total_pages}')}\n"
         f"{DIVIDER}\n"
-        f"Non-popular apps with active traffic:\n"
-        f"<blockquote>{info_block}</blockquote>"
+        f"{tbl}"
     )
 
     if total_pages > 1:
@@ -322,12 +321,11 @@ async def _render_service_countries(
         top_flag = pe_flag(top_c["flag"])
         top_route_line = f"\n{spec('Top Route', f'{top_flag} <code>{esc(top_code)}</code>{top_stat}')}"
 
-    reg_parts = []
-    for c in slice_c:
-        c_part = f"{c['iso']}{c['dial']}" if c["dial"] else c["iso"]
-        s_part = f"{c['hits']}h" if c["hits"] > 0 else f"{c['range_count']}r"
-        reg_parts.append(f"{pe_flag(c['flag'])} <code>{esc(c_part)}</code> ({s_part})")
-    reg_block = "\n".join("  ·  ".join(reg_parts[i:i + 2]) for i in range(0, len(reg_parts), 2))
+    reg_pairs = [
+        (f"{c['iso']}{c['dial']}" if c["dial"] else c["iso"], f"{c['hits']}h" if c["hits"] > 0 else f"{c['range_count']}r")
+        for c in slice_c
+    ]
+    tbl = fmt_pair_table("Region", "Live", reg_pairs, w_left=8, w_right=5)
 
     text = (
         f"{card_head(svc_ico, '📱', svc_name.upper(), 'HIGH TRAFFIC')}\n"
@@ -336,9 +334,9 @@ async def _render_service_countries(
         f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr)}</code>')}\n"
         f"{spec('Rate', f'<b>{price_disp}</b> per SMS')}\n"
         f"{spec('Active', active_val)}{top_route_line}\n"
-        f"{spec('Page', f'<code>{page} / {total_pages}</code>')}\n"
-        f"{reg_block}"
-        f"</blockquote>"
+        f"{spec('Page', f'<code>{page} / {total_pages}</code>')}"
+        f"</blockquote>\n"
+        f"{tbl}"
     )
 
     rows = []
@@ -518,17 +516,16 @@ async def cb_otp_ranges(call: CallbackQuery) -> None:
     c_name_up = c["name"].upper()
     rng_ico = app_icon_id(svc) or flag_icon_id(c["flag"]) or "signal"
     shown_ranges = c["ranges"][:16]
-    rng_lines = "\n".join(
-        f"▸ <code>{esc(r['label'])}</code>" + (f" — {pe('fire', '🔥')} <b>{r['hits']} hits</b>" if r["hits"] > 0 else " — Active")
+    rng_rows = [
+        (r["label"], f"{r['hits']} hits" if r["hits"] > 0 else "Active")
         for r in shown_ranges
-    )
+    ]
+    tbl = fmt_table(("Range", "Traffic"), rng_rows, (13, 8), aligns="LR")
     text = (
         f"{card_head(rng_ico, '📶', f'{c_name_up} RANGES', 'HIGH TRAFFIC FIRST')}\n"
         f"{DIVIDER}\n"
-        f"<blockquote>"
-        f"{spec('Price', f'<b>{price_disp}</b> per SMS')}\n"
-        f"{rng_lines}"
-        f"</blockquote>\n"
+        f"<blockquote>{spec('Price', f'<b>{price_disp}</b> per SMS')}</blockquote>\n"
+        f"{tbl}\n"
         f"Select a range prefix:"
     )
     rows = []
@@ -1143,11 +1140,11 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
             return True
 
         curr = await db.get_user_currency(uid)
-        s_lines = "\n".join(
-            f"▸ <b>{esc(s['name'])}</b> — <code>{fx.fmt_price_short(float(s.get('price_inr') or 8.0), curr)}</code>"
-            + (f" · {s['hits_15m']}h" if s.get("hits_15m") else f" · {s['range_count']}r")
+        s_rows = [
+            (s["name"], fx.fmt_price_short(float(s.get("price_inr") or 8.0), curr), f"{s['hits_15m']} hits" if s.get("hits_15m") else f"{s['range_count']} rts")
             for s in matched
-        )
+        ]
+        tbl = fmt_table(("App", "Rate", "Traffic"), s_rows, (10, 5, 7), aligns="LRR")
         rows = []
         for i in range(0, len(matched), 2):
             rows.append([
@@ -1160,7 +1157,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
                 for s in matched[i:i + 2]
             ])
         rows.append([btn(s_lbl, cb=s_back, style="success", icon=ICONS["back"])])
-        await safe_send(message, f"<b>{mbold('LIVE OTP SERVICE RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:\n<blockquote>{s_lines}</blockquote>", kb(rows))
+        await safe_send(message, f"<b>{mbold('LIVE OTP SERVICE RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:\n{tbl}", kb(rows))
         return True
 
     if mode == "otp_country_search":
@@ -1189,11 +1186,11 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
             )
             return True
 
-        c_lines = "\n".join(
-            f"▸ {pe_flag(c['flag'])} <code>{c['iso']}{c['dial'] if c['dial'] else ''}</code> — "
-            + (f"{c['hits']} hits" if c["hits"] > 0 else f"{c['range_count']} routes")
+        c_pairs = [
+            (f"{c['iso']}{c['dial'] if c['dial'] else ''}", f"{c['hits']}h" if c["hits"] > 0 else f"{c['range_count']}r")
             for c in matched
-        )
+        ]
+        tbl = fmt_pair_table("Region", "Live", c_pairs, w_left=8, w_right=5)
         rows = []
         for i in range(0, len(matched), 2):
             row = []
@@ -1203,7 +1200,7 @@ async def handle_otp_text(message: Message, state: dict) -> bool:
                 row.append(btn(code_part, cb=f"otp:c:{svc}:{c['country_id']}", style="primary", icon=f_eid or PACK_ICONS["globe"]))
             rows.append(row)
         rows.append([btn("All Countries", cb=f"otp:svc:{svc}:{svc_pg}:{svc_sort}", style="success", icon=ICONS["back"])])
-        await safe_send(message, f"<b>{mbold('COUNTRY RESULTS')}</b>\n{DIVIDER}\nLive traffic matches for <code>{esc(raw)}</code>:\n<blockquote>{c_lines}</blockquote>", kb(rows))
+        await safe_send(message, f"<b>{mbold('COUNTRY RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:\n{tbl}", kb(rows))
         return True
 
     return False

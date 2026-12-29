@@ -12,7 +12,7 @@ from services import cheap_api, fx, tg_sessions, voltx
 from services.countries import country_info, matches_country_query
 from services.logs import post_refund_log, post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
-from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
+from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, fmt_pair_table, fmt_table, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
 router = Router()
 
@@ -209,20 +209,22 @@ async def _render_country_list(
     slice_c = countries[(page - 1) * COUNTRIES_PER_PAGE: page * COUNTRIES_PER_PAGE]
 
     globe_pe = pe("globe", "🌐")
-    rate_pairs = [
-        f"<code>{c['code']}{c['dial']}</code> {fx.fmt_money(c['min_price_inr'], curr, compact=True)}"
-        for c in slice_c
-    ]
-    rate_lines = "\n".join("  ·  ".join(rate_pairs[i:i + 3]) for i in range(0, len(rate_pairs), 3))
+    tbl = fmt_pair_table(
+        "Region",
+        "From",
+        [(f"{c['code']}{c['dial']}", fx.fmt_money(c["min_price_inr"], curr, compact=True)) for c in slice_c],
+        w_left=7,
+        w_right=6,
+    )
     text = (
         f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr, compact=True)}</code>')}\n"
         f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}\n"
-        f"{spec('Page', f'<code>{page} / {total_pages}</code>')}\n"
-        f"<b>Starting Prices:</b>\n{rate_lines}"
-        f"</blockquote>"
+        f"{spec('Page', f'<code>{page} / {total_pages}</code>')}"
+        f"</blockquote>\n"
+        f"{tbl}"
     )
 
     rows = []
@@ -362,11 +364,13 @@ async def _render_country_items(
             return
 
     shown_items = items[:ITEMS_PER_PAGE]
-    lot_pairs = [
-        f"<code>#{it['item_id']}</code> {fx.fmt_money(it['price_inr'], curr, compact=True)}"
-        for it in shown_items
-    ]
-    lot_lines = "\n".join("  ·  ".join(lot_pairs[i:i + 2]) for i in range(0, len(lot_pairs), 2))
+    tbl = fmt_pair_table(
+        "Offer",
+        "Price",
+        [(f"#{it['item_id']}", fx.fmt_money(it["price_inr"], curr, compact=True)) for it in shown_items],
+        w_left=8,
+        w_right=6,
+    )
     text = (
         f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>  ·  <code>{esc(_tier_tag(tier))}</code>\n"
         f"{DIVIDER}\n"
@@ -374,9 +378,9 @@ async def _render_country_items(
         f"{spec('Available', f'<b>{total_items:,}</b>')}\n"
         f"{spec('Total Acc', f'<b>{total_acc:,}</b>')}\n"
         f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}\n"
-        f"{spec('Page', f'{page} / {total_pages}')}\n"
-        f"<b>Offer Prices:</b>\n{lot_lines}"
-        f"</blockquote>"
+        f"{spec('Page', f'{page} / {total_pages}')}"
+        f"</blockquote>\n"
+        f"{tbl}"
     )
     rows = []
     f_eid = flag_icon_id(flag)
@@ -474,21 +478,22 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
     ]
     otp_apps.sort(key=lambda item: (-(hits_map.get(item[0], {}).get("score", 0.0)), -(hits_map.get(item[0], {}).get("hits_15m", 0))))
 
-    rate_parts: list[str] = []
+    t_rows: list[tuple[str, str, str]] = []
     for code, name in otp_apps:
         st = hits_map.get(code)
         p_inr = float(st["price_inr"]) if st and st.get("price_inr") else fallback_rates.get(code, 8.0)
         p_s = fx.fmt_price_short(p_inr, curr)
         h_n = int((st or {}).get("hits_15m") or 0)
         r_n = int((st or {}).get("range_count") or 0)
-        stat_s = f" · {h_n}h" if h_n else (f" · {r_n}r" if r_n else "")
-        rate_parts.append(f"<b>{esc(name)}</b> (<code>{p_s}{stat_s}</code>)")
+        stat_s = f"{h_n} hits" if h_n else (f"{r_n} rts" if r_n else "Live")
+        t_rows.append((name, p_s, stat_s))
 
     core_codes = {"tg", "wa", "fb", "tt", "imo", "twilio"}
     trending = next((s for s in snap if s["code"] not in core_codes and s.get("hits_15m", 0) > 0), None)
     trend_line = ""
     if trending:
         t_p = fx.fmt_price_short(float(trending.get("price_inr") or 8.0), curr)
+        t_rows.append((trending["name"], t_p, f"{trending['hits_15m']} hits"))
         trend_line = f"\n{pe('fire', '🔥')} <b>Trending</b>  ›  <b>{esc(trending['name'])}</b> (<code>{t_p} · {trending['hits_15m']}h</code>)"
 
     top_live = snap[0] if snap else None
@@ -501,15 +506,15 @@ def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
         if top_live and top_live.get("hits_15m")
         else ""
     )
-    rates_lines = "\n".join(" · ".join(rate_parts[i:i + 2]) for i in range(0, len(rate_parts), 2))
+    tbl = fmt_table(("App", "Rate", "Traffic"), t_rows, (10, 5, 7), aligns="LRR")
     return (
         f"{card_head('fire', '🔥', store_name, 'CATALOG')}\n"
         f"{DIVIDER}\n"
         f"<blockquote>"
         f"{pe('telegram', '✈️')} <b>Telegram</b>  ›  Ready Sessions (Tier 1 / 2 / Vault) &amp; Live OTPs\n"
-        f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  Auto-sorted by 24/7 velocity (<b>{rate_span}</b>){surge_line}{trend_line}\n"
-        f"{rates_lines}"
+        f"{pe('phone', '📱')} <b>High-Traffic OTP</b>  ›  Auto-sorted (<b>{rate_span}</b>){surge_line}{trend_line}"
         f"</blockquote>\n"
+        f"{tbl}\n"
         f"{pe('bolt', '⚡️')} Select an app below or tap <b>Other Apps</b>:"
     )
 
@@ -1592,9 +1597,12 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
         rows = []
         shown = matched[:16]
         curr = await db.get_user_currency(uid)
-        rate_lines = "\n".join(
-            f"▸ {pe_flag(c['flag'])} <code>{c['code']}{c['dial']}</code> — <b>{fx.fmt_money(c['min_price_inr'], curr, compact=True)}</b>"
-            for c in shown
+        tbl = fmt_pair_table(
+            "Region",
+            "From",
+            [(f"{c['code']}{c['dial']}", fx.fmt_money(c["min_price_inr"], curr, compact=True)) for c in shown],
+            w_left=7,
+            w_right=6,
         )
         for i in range(0, len(shown), 2):
             row = []
@@ -1604,7 +1612,7 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
                 row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
             rows.append(row)
         rows.append([btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])])
-        await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:\n<blockquote>{rate_lines}</blockquote>", kb(rows))
+        await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:\n{tbl}", kb(rows))
         return True
 
     if mode == "tg_filter_kw":

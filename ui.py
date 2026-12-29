@@ -314,3 +314,38 @@ def set_bot_username(username: str) -> None:
 
 def get_bot_username() -> str:
     return _cached_bot_username
+
+
+def fmt_table(headers: tuple[str, ...], rows: list[tuple[str, ...]], widths: tuple[int, ...], aligns: str = "LRR") -> str:
+    """Format a compact monospace <pre> table sized for Telegram mobile viewports."""
+    def _row_str(cols: tuple[str, ...]) -> str:
+        cells = []
+        for idx, (val, w) in enumerate(zip(cols, widths)):
+            s = str(val or "")[:w]
+            al = aligns[idx] if idx < len(aligns) else "L"
+            cells.append(s.rjust(w) if al == "R" else s.ljust(w))
+        return "  ".join(cells).rstrip()
+
+    hdr = _row_str(headers)
+    sep = "─" * min(32, max(len(hdr) + 1, 18))
+    body = "\n".join(_row_str(r) for r in rows)
+    return f"<pre>{esc(hdr)}\n{sep}\n{esc(body)}</pre>"
+
+
+def fmt_pair_table(left_hdr: str, right_hdr: str, pairs: list[tuple[str, str]], w_left: int = 8, w_right: int = 6) -> str:
+    """Format a 2-column-per-row compact monospace <pre> table (fits <=33 chars wide)."""
+    def _cell(k: str, v: str) -> str:
+        return f"{str(k)[:w_left].ljust(w_left)} {str(v)[:w_right].rjust(w_right)}"
+
+    col_hdr = _cell(left_hdr, right_hdr)
+    has_two = len(pairs) > 1
+    hdr = f"{col_hdr} │ {col_hdr}" if has_two else col_hdr
+    sep = "─" * len(hdr)
+    lines = []
+    for i in range(0, len(pairs), 2):
+        left_s = _cell(*pairs[i])
+        if i + 1 < len(pairs):
+            lines.append(f"{left_s} │ {_cell(*pairs[i + 1])}")
+        else:
+            lines.append(left_s)
+    return f"<pre>{esc(hdr)}\n{sep}\n{esc(chr(10).join(lines))}</pre>"
