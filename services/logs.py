@@ -52,13 +52,18 @@ def mask_otp_code(code: str) -> str:
     return f"{raw[:3]}{'•' * (len(raw) - 3)}"
 
 
-def _resolve_chat_target(raw_id: str) -> Optional[Any]:
-    val = (raw_id or "").strip()
-    if not val:
-        return None
-    if val.lstrip("-").isdigit():
-        return int(val)
-    return val
+def _resolve_chat_targets(raw_id: str) -> list[Any]:
+    targets: list[Any] = []
+    seen: set[Any] = set()
+    for part in re.split(r"[,;\s]+", (raw_id or "").strip()):
+        val = part.strip()
+        if not val:
+            continue
+        parsed: Any = int(val) if val.lstrip("-").isdigit() else val
+        if parsed not in seen:
+            seen.add(parsed)
+            targets.append(parsed)
+    return targets
 
 
 async def _get_bot_uname(bot: Bot) -> str:
@@ -69,12 +74,7 @@ async def _get_bot_uname(bot: Bot) -> str:
     return me.username or ""
 
 
-async def _send_to_channel(bot: Bot, setting_key: str, text: str, markup=None, default_val: str = "") -> None:
-    raw = await db.get_setting(setting_key, default_val)
-    target = _resolve_chat_target(raw)
-    if target is None:
-        return
-    is_rich = "<table" in text
+async def _send_one_target(bot: Bot, setting_key: str, target: Any, text: str, markup=None, is_rich: bool = False) -> None:
     for attempt in range(2):
         try:
             if is_rich:
@@ -90,6 +90,18 @@ async def _send_to_channel(bot: Bot, setting_key: str, text: str, markup=None, d
         except Exception as e:
             logger.warning("Failed sending log to %s (%s): %s", setting_key, target, e)
             return
+
+
+async def _send_to_channel(bot: Bot, setting_key: str, text: str, markup=None, default_val: str = "") -> None:
+    raw = await db.get_setting(setting_key, default_val)
+    targets = _resolve_chat_targets(raw)
+    if not targets:
+        return
+    is_rich = "<table" in text
+    if len(targets) == 1:
+        await _send_one_target(bot, setting_key, targets[0], text, markup, is_rich)
+    else:
+        await asyncio.gather(*(_send_one_target(bot, setting_key, t, text, markup, is_rich) for t in targets))
 
 
 async def post_buy_log(
@@ -262,7 +274,7 @@ async def post_live_traffic_compact(
                 btn("Open Catalog", url=f"https://t.me/{uname}?start=browse", style="danger", icon=ICONS["browse"]),
             ],
         ]
-        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719")
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719,-1006072015613")
     except Exception as e:
         logger.warning("post_live_traffic_compact error: %s", e)
 
@@ -336,7 +348,7 @@ async def post_live_traffic_hits(
                 rows.append(app_row)
         rows.append([btn("All Live Apps", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
-        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719")
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719,-1006072015613")
     except Exception as e:
         logger.warning("post_live_traffic_hits error: %s", e)
 
@@ -429,6 +441,6 @@ async def post_live_traffic_radar(
             rows.append(row)
         rows.append([btn("Open Store Catalog", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
-        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719")
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719,-1006072015613")
     except Exception as e:
         logger.warning("post_live_traffic_radar error: %s", e)
