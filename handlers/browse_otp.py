@@ -924,7 +924,7 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
 
 
 @router.callback_query(F.data.startswith("otp:can:"))
-async def cb_otp_cancel(call: CallbackQuery) -> None:
+async def cb_otp_cancel(call: CallbackQuery, bot: Bot) -> None:
     uid = call.from_user.id
     otp_oid = int(call.data.split(":")[2])
     conn = await db.get_db()
