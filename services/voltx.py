@@ -64,6 +64,10 @@ _TRAFFIC_REFRESH_SEC = 12.0
 _HIT_WINDOW_SEC = 1800.0
 _NO_STOCK_COOLDOWN_SEC = 90.0
 
+_seen_traffic_sigs: dict[str, float] = {}
+_traffic_seeded = False
+_pending_traffic_hits: list[dict[str, Any]] = []
+
 
 class VoltXError(RuntimeError):
     def __init__(self, message: str, code: str = "") -> None:
@@ -224,6 +228,54 @@ def _update_rolling_telemetry(console_hits: list[dict[str, Any]]) -> None:
         _rolling_hits.pop(k, None)
 
 
+def _collect_unseen_console_hits(console_hits: list[dict[str, Any]]) -> None:
+    """Capture freshly arrived live OTP hits for channel traffic broadcasting."""
+    global _traffic_seeded
+    now = time.time()
+    cutoff = now - 3600.0
+    if len(_seen_traffic_sigs) > 2000:
+        for s_k in [k for k, ts in _seen_traffic_sigs.items() if ts < cutoff]:
+            _seen_traffic_sigs.pop(s_k, None)
+
+    new_items: list[dict[str, Any]] = []
+    for h in console_hits:
+        raw_sid = str(h.get("sid") or "").strip()
+        if not raw_sid or raw_sid.isdigit():
+            continue
+        code, name = normalize_sid(raw_sid)
+        rid = _clean_rid(str(h.get("range") or ""))
+        if not rid:
+            continue
+        ts_raw = float(h.get("time") or 0)
+        msg = re.sub(r"[\x00-\x1f]+", " ", str(h.get("message") or "")).strip()
+        sig = f"{int(ts_raw)}:{code}:{rid}:{hash(msg)}"
+        if sig in _seen_traffic_sigs:
+            continue
+        _seen_traffic_sigs[sig] = now
+        if _traffic_seeded:
+            iso, cname, flag, dial = detect_country_by_phone(rid)
+            new_items.append({
+                "code": code,
+                "name": name,
+                "rid": rid,
+                "iso": iso,
+                "country_name": cname,
+                "flag": flag,
+                "dial": dial,
+                "otp_code": extract_otp_code(msg),
+                "ts_raw": ts_raw,
+            })
+
+    if not _traffic_seeded:
+        _traffic_seeded = True
+        return
+
+    if new_items:
+        _pending_traffic_hits.extend(new_items)
+        if len(_pending_traffic_hits) > 24:
+            del _pending_traffic_hits[:-24]
+
+
 def _range_live_metrics(svc_code: str, rid: str, snapshot_hits: int, from_liveaccess: bool) -> dict[str, Any]:
     now = time.time()
     bucket = _rolling_hits.get((svc_code, rid), {})
@@ -313,6 +365,7 @@ async def fetch_live_catalog(force: bool = False) -> tuple[list[dict[str, Any]],
     if not isinstance(console_res, Exception):
         console_hits = ((console_res.get("data") or {}).get("hits") or [])
         _update_rolling_telemetry(console_hits)
+        _collect_unseen_console_hits(console_hits)
 
     svc_snap_hits: dict[str, int] = {}
     range_snap_hits: dict[tuple[str, str], int] = {}
@@ -425,14 +478,28 @@ def get_cached_catalog_snapshot() -> list[dict[str, Any]]:
     return _get_cached("voltx:catalog") or []
 
 
-async def start_traffic_loop() -> None:
-    """24/7 background loop refreshing VoltX live traffic & rolling velocity."""
-    await asyncio.sleep(2.0)
+async def start_traffic_loop(bot: Any = None) -> None:
+    """24/7 background loop refreshing VoltX live traffic & posting live stream to traffic channel."""
+    from services import logs
+
+    await asyncio.sleep(2.5)
+    last_radar_ts = 0.0
+    last_hit_post_ts = 0.0
     while True:
         try:
-            _, key, _, _ = await _cfg()
+            _, key, def_price, p_map = await _cfg()
             if key:
-                await fetch_live_catalog(force=True)
+                catalog, default_price = await fetch_live_catalog(force=True)
+                now = time.time()
+                if bot is not None:
+                    if catalog and (last_radar_ts == 0.0 or (now - last_radar_ts) >= 600.0):
+                        last_radar_ts = now
+                        asyncio.create_task(logs.post_live_traffic_radar(bot, catalog, default_price))
+                    if _pending_traffic_hits and (now - last_hit_post_ts) >= 20.0:
+                        last_hit_post_ts = now
+                        batch = _pending_traffic_hits[:4]
+                        del _pending_traffic_hits[:4]
+                        asyncio.create_task(logs.post_live_traffic_hits(bot, batch, catalog, p_map, def_price))
         except asyncio.CancelledError:
             raise
         except Exception as e:

@@ -8,7 +8,7 @@ from aiogram.types import CallbackQuery, Message
 import db
 from handlers.state import clear_user_state, set_user_state
 from services import fx, voltx
-from services.logs import post_sale_log
+from services.logs import post_buy_log, post_refund_log, post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mask_phone, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
@@ -315,6 +315,11 @@ async def _render_service_countries(
         await safe_send(target, text, mk)
 
 
+async def show_service_countries_msg(message: Message, svc: str) -> None:
+    clear_user_state(message.from_user.id)
+    await _render_service_countries(message, message.from_user.id, svc, 1, "t", edit=False)
+
+
 @router.callback_query(F.data.startswith("otp:svc:"))
 async def cb_otp_service_countries(call: CallbackQuery) -> None:
     parts = call.data.split(":")
@@ -523,6 +528,19 @@ async def _poll_otp_sms(
             )
             await conn.commit()
             await db.adjust_balance(user_id, price, "refund", "otp_expired", act_id, add_spent=-price)
+            asyncio.create_task(
+                post_refund_log(
+                    bot=bot,
+                    order_label=f"otp{otp_oid}",
+                    server_label=f"OTP · {svc_name}",
+                    country_label=country_name,
+                    phone_raw=phone,
+                    amount_inr=price,
+                    buyer_id=user_id,
+                    reason="30m Timeout (Auto-Refund)",
+                    svc_code=svc_code,
+                )
+            )
             try:
                 await bot.edit_message_text(
                     chat_id=chat_id,
@@ -634,6 +652,20 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
         alloc = await voltx.allocate_number(candidates, max_attempts=6)
     except Exception as e:
         await db.adjust_balance(uid, otp_price, "refund", "otp_buy_fail", f"{iso_arg}:{rid_arg}", add_spent=-otp_price)
+        svc_disp = voltx.service_display_name(svc, catalog)
+        asyncio.create_task(
+            post_refund_log(
+                bot=bot,
+                order_label="PreCheck",
+                server_label=f"OTP · {svc_disp}",
+                country_label=c["name"],
+                phone_raw="Not Assigned",
+                amount_inr=otp_price,
+                buyer_id=uid,
+                reason=f"Allocation failed ({getattr(e, 'code', None) or 'No stock'})",
+                svc_code=svc,
+            )
+        )
         back_dest = f"otp:svc:{svc}:1:t" if iso_arg == "BEST" else f"otp:c:{svc}:{iso_arg}"
         await _show_voltx_error(call, e, back_dest)
         return
@@ -684,6 +716,18 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
         )
     )
     _active_otp_tasks[otp_oid] = task
+    asyncio.create_task(
+        post_buy_log(
+            bot=bot,
+            order_label=f"otp{otp_oid}",
+            server_label=f"OTP · {svc_name}",
+            country_label=actual_cname,
+            phone_raw=phone,
+            amount_inr=otp_price,
+            buyer_id=uid,
+            svc_code=svc,
+        )
+    )
     await safe_answer(call, "Number issued!")
 
 
@@ -921,6 +965,19 @@ async def cb_otp_cancel(call: CallbackQuery) -> None:
     price = float(row["price_inr"])
     curr = await db.get_user_currency(uid)
     await db.adjust_balance(uid, price, "refund", "otp_cancel", row["activation_id"], add_spent=-price)
+    asyncio.create_task(
+        post_refund_log(
+            bot=bot,
+            order_label=f"otp{otp_oid}",
+            server_label=f"OTP · {row['service_name']}",
+            country_label=row["country_name"],
+            phone_raw=row["phone"],
+            amount_inr=price,
+            buyer_id=uid,
+            reason="Cancelled by user",
+            svc_code=row["service_code"],
+        )
+    )
 
     await edit_and_answer(
         call,

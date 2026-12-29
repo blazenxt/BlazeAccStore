@@ -178,7 +178,7 @@ async def main() -> None:
 
     asyncio.create_task(_prewarm_cache())
     fx_task = asyncio.create_task(fx.start_fx_loop())
-    voltx_task = asyncio.create_task(voltx.start_traffic_loop())
+    voltx_task = asyncio.create_task(voltx.start_traffic_loop(bot))
     cheap_task = asyncio.create_task(cheap_api.start_warm_loop())
 
     logger.info("Starting SGXCODEX Acc Store Bot...")

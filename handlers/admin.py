@@ -38,6 +38,7 @@ CONFIG_KEYS = [
     ("store_name", "Store Name", "fire"),
     ("sales_url", "Sales URL", "megaphone"),
     ("logs_chat_id", "Logs Channel ID", "bell"),
+    ("traffic_logs_chat_id", "Live Traffic Chat", "fire"),
     ("tg_api_credentials", "TG API Pool", "phone"),
 ]
 

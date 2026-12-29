@@ -16,6 +16,7 @@ DEFAULT_SETTINGS = {
     "founder_username": os.getenv("FOUNDER_USERNAME", "Zucms"),
     "sales_url": os.getenv("SALES_URL", "https://t.me/+U3m7OgzFHxszNGRh"),
     "logs_chat_id": os.getenv("LOGS_CHAT_ID", "-1005923382402"),
+    "traffic_logs_chat_id": os.getenv("TRAFFIC_LOGS_CHAT_ID", "@SGTGSTORELOGS"),
     "fsub_enabled": "1",
     "captcha_enabled": "1",
     "referral_reward": "0.01",

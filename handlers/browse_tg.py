@@ -10,7 +10,7 @@ import db
 from handlers.state import clear_user_state, get_prefs, has_prefs, set_user_state
 from services import cheap_api, fx, tg_sessions, voltx
 from services.countries import country_info, matches_country_query
-from services.logs import post_sale_log
+from services.logs import post_refund_log, post_sale_log
 from services.premium_emojis import PACK_ICONS, app_icon_id, flag_icon_id
 from ui import DIVIDER, ICONS, btn, card_head, edit_and_answer, esc, kb, mbold, pe, pe_flag, safe_answer, safe_edit, safe_send, spec
 
@@ -1117,6 +1117,19 @@ async def cb_buy_confirm(call: CallbackQuery, bot: Bot) -> None:
             bought = await cheap_api.place_order(item_id, uid, max_base_price=it["base_price_inr"])
         except Exception as buy_err:
             await db.adjust_balance(uid, price, "refund", "supplier_fail", item_id, add_spent=-price)
+            asyncio.create_task(
+                post_refund_log(
+                    bot=bot,
+                    order_label=f"TG-{item_id}",
+                    server_label=f"Telegram ({tier})",
+                    country_label=f"{it['country_name']} ({it['country_code']}{it['dial']})",
+                    phone_raw="Account",
+                    amount_inr=price,
+                    buyer_id=uid,
+                    reason="Account unavailable / supplier failed",
+                    svc_code="tg",
+                )
+            )
             err_s = str(buy_err)
             err_l = err_s.lower()
             err_code = str(getattr(buy_err, "code", "") or "").lower()
@@ -1431,6 +1444,8 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
 
         bought_lines = []
         spent_actual = 0.0
+        refunded_amt = 0.0
+        refunded_cnt = 0
         for it in items:
             ok = await db.adjust_balance(user_id, -it["price_inr"], "purchase", f"tg_{tier}", it["item_id"], add_spent=it["price_inr"])
             if not ok:
@@ -1441,6 +1456,23 @@ async def _execute_bulk_buy(target: Message, bot: Bot, user_id: int, cc: str, qt
                 bought_lines.append(f"{b['phone']} | 2FA: {b['password'] or 'None'} | Order: {b['order_no']}")
             except Exception:
                 await db.adjust_balance(user_id, it["price_inr"], "refund", "supplier_bulk_fail", it["item_id"], add_spent=-it["price_inr"])
+                refunded_amt += it["price_inr"]
+                refunded_cnt += 1
+
+        if refunded_cnt > 0:
+            asyncio.create_task(
+                post_refund_log(
+                    bot=bot,
+                    order_label=f"Bulk-{iso}",
+                    server_label=f"Telegram Bulk ({tier}) x{refunded_cnt}",
+                    country_label=f"{cname} ({iso}{dial})",
+                    phone_raw="Bulk Items",
+                    amount_inr=refunded_amt,
+                    buyer_id=user_id,
+                    reason="Supplier bulk item(s) unavailable",
+                    svc_code="tg",
+                )
+            )
 
         if not bought_lines:
             msg_txt = f"{pe('cross', '❌')} Could not complete bulk purchase. All funds safe."
