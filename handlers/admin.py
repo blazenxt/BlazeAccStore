@@ -112,22 +112,22 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
     icons_on = get_use_icons()
     rows = [
         [
-            btn(f"Deposits ({d_cnt})", cb="adm:deps", style="primary", icon=ICONS["wallet"]),
+            btn("Deposits", cb="adm:deps", style="primary", icon=ICONS["wallet"]),
             btn("User Lookup", cb="adm:users", style="primary", icon=ICONS["profile"]),
         ],
         [
-            btn(f"Vault Stock ({s_cnt})", cb="adm:stock", style="primary", icon=ICONS["orders"]),
+            btn("Vault Stock", cb="adm:stock", style="primary", icon=ICONS["orders"]),
             btn("Access Gate", cb="adm:fsub", style="primary", icon=ICONS["sales"]),
         ],
     ]
     if viewer_is_owner:
         rows.append([
-            btn(f"Team ({len(staff)})", cb="adm:team", style="primary", icon=PACK_ICONS["crown"]),
+            btn("Team", cb="adm:team", style="primary", icon=PACK_ICONS["crown"]),
             btn("API & Payments", cb="adm:cfg", style="primary", icon=ICONS["add_funds"]),
         ])
         rows.append([
-            btn(f"Top-Up TG API  •  {sup_bal}", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
-            btn(f"Live OTP Console  •  {voltx_st}", url="https://voltxsms.com/mapp/#/dialer/console", style="primary", icon=PACK_ICONS["phone"]),
+            btn("Top-Up TG API", cb="adm:suptop", style="success", icon=ICONS["wallet"]),
+            btn("Live OTP Console", url="https://voltxsms.com/mapp/#/dialer/console", style="primary", icon=PACK_ICONS["phone"]),
         ])
         rows.append([
             btn(f"Direct API Pay: {'ON' if direct_pay else 'OFF'}", cb="adm:togdirectpay", style="success" if direct_pay else "danger", icon=PACK_ICONS["bolt"]),

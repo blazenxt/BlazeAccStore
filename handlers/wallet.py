@@ -166,7 +166,7 @@ async def cb_add_funds(call: CallbackQuery) -> None:
             f"<blockquote>{spec('Live FX', f'<code>1 USD = ₹{fx.get_usd_rate():.2f}</code>')}{route_note}</blockquote>\n"
             f"Choose a payment rail below:"
         )
-        crypto_row = [btn("Crypto · USDT ($)", cb="deposit:ccpayment", style="success", icon=PACK_ICONS["coin"])]
+        crypto_row = [btn("Crypto (USDT)", cb="deposit:ccpayment", style="success", icon=PACK_ICONS["coin"])]
         if binance_on:
             crypto_row.append(btn("Binance Pay ($)", cb="deposit:binance", style="success", icon=ICONS["binance"]))
         rows = [
@@ -181,7 +181,7 @@ async def cb_add_funds(call: CallbackQuery) -> None:
             f"{f'<blockquote>{route_note.lstrip()}</blockquote>' + chr(10) if route_note else ''}"
             f"Choose a payment rail below:"
         )
-        crypto_row = [btn("Crypto · USDT", cb="deposit:ccpayment", style="primary", icon=PACK_ICONS["coin"])]
+        crypto_row = [btn("Crypto (USDT)", cb="deposit:ccpayment", style="primary", icon=PACK_ICONS["coin"])]
         if binance_on:
             crypto_row.append(btn("Binance Pay", cb="deposit:binance", style="primary", icon=ICONS["binance"]))
         rows = [

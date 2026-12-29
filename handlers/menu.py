@@ -30,7 +30,6 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
     first_name = esc(u["first_name"] if u else "User")
     bal = float(u["balance"]) if u else 0.0
     bal_disp = fx.fmt_money(bal, curr)
-    bal_btn = fx.fmt_money(bal, curr, compact=True)
     hub_tag = "DIGITAL STORE · USD" if curr == "USD" else "DIGITAL STORE"
 
     text = (
@@ -48,8 +47,8 @@ async def build_main_menu(user_id: int) -> tuple[str, object]:
     rows = [
         [btn("Open Catalog", cb="browse:start", style="success", icon=ICONS["browse"])],
         [
-            btn(f"Wallet · {bal_btn}", cb="wal:main", style="primary", icon=ICONS["wallet"]),
-            btn(f"Orders ({orders_cnt})", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
+            btn("Wallet", cb="wal:main", style="primary", icon=ICONS["wallet"]),
+            btn("Orders", cb="ord:list:0:1", style="primary", icon=ICONS["orders"]),
         ],
         [
             btn("Account Info", cb="profile", style="primary", icon=ICONS["profile"]),
