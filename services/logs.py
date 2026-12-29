@@ -18,7 +18,6 @@ IST = timezone(timedelta(hours=5, minutes=30))
 # Custom button icons for the compact ("old style") OTP feed cards
 _COMPACT_OTP_ICON = "5353022963132174959"
 _COMPACT_NUM_ICON = "5352862640592949843"
-_COMPACT_BOT_ICON = "5352597830089347330"
 
 
 def mask_user_id(user_id: int) -> str:
@@ -250,7 +249,7 @@ async def post_live_traffic_compact(
             [btn("Get This Range", url=range_url, style="success", icon=PACK_ICONS["bolt"])],
             [
                 btn("Buy Number", url=f"https://t.me/{uname}?start=otp_{code}", style="primary", icon=app_eid or _COMPACT_NUM_ICON),
-                btn("SGXCODEX Bot", url=f"https://t.me/{uname}?start=browse", style="danger", icon=_COMPACT_BOT_ICON),
+                btn("Open Catalog", url=f"https://t.me/{uname}?start=browse", style="danger", icon=ICONS["browse"]),
             ],
         ]
         await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="@SGTGSTORELOGS")
