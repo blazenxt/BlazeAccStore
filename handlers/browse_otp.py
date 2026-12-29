@@ -377,7 +377,7 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
         f"{hits_line}"
         f"{spec('Best Range', f'<code>{esc(best_lbl)}</code>')}\n"
         f"{spec('Price', f'<b>{price_disp}</b>')}\n"
-        f"{spec('Protection', 'Free Swap + Auto-Refund (15m)')}"
+        f"{spec('Protection', 'Free Swap + Auto-Refund (30m)')}"
         f"</blockquote>\n"
         f"<i>Tap <b>Get Best Number</b> to allocate immediately from the top traffic range.</i>"
     )
@@ -445,7 +445,7 @@ async def _poll_otp_sms(
     alloc_ms: int,
 ) -> None:
     try:
-        deadline = time.time() + 900.0
+        deadline = time.time() + 1800.0
         while time.time() < deadline:
             await asyncio.sleep(4.0)
             conn = await db.get_db()
@@ -504,7 +504,7 @@ async def _poll_otp_sms(
                     pass
                 return
 
-        # Expired after 15m -> auto-refund + mask number
+        # Expired after 30m -> auto-refund + mask number
         conn = await db.get_db()
         cur = await conn.execute("SELECT status, provider_id FROM otp_orders WHERE id = ?", (otp_oid,))
         row = await cur.fetchone()
@@ -524,7 +524,7 @@ async def _poll_otp_sms(
                     message_id=message_id,
                     text=(
                         f"{pe('clock', '⏱')} <b>Number Expired</b>\n\n"
-                        f"No SMS arrived in 15 minutes for <code>{esc(mask_phone(phone))}</code>.\n"
+                        f"No SMS arrived in 30 minutes for <code>{esc(mask_phone(phone))}</code>.\n"
                         f"<b>{fx.fmt_money(price, curr)}</b> refunded to your wallet."
                     ),
                     parse_mode="HTML",
@@ -559,7 +559,7 @@ def _active_card_text(
         f"{spec('Number', f'<code>{esc(phone)}</code>')}\n"
         f"{spec('Price', f'<b>{fx.fmt_money(price, curr)}</b>')}\n"
         f"{spec('Swaps Left', f'<code>{swaps_left}</code>')}\n"
-        f"{spec('Timeout', '15 minutes (auto-refund if no SMS)')}"
+        f"{spec('Timeout', '30 minutes (auto-refund if no SMS)')}"
         f"</blockquote>\n"
         f"{pe('clock', '⏳')} <i>Send the OTP to this number now — code appears here automatically.</i>"
     )
@@ -639,7 +639,7 @@ async def cb_otp_buy(call: CallbackQuery, bot: Bot) -> None:
     conn = await db.get_db()
     cur = await conn.execute(
         "INSERT INTO otp_orders(user_id, service_code, service_name, activation_id, country_id, country_name, provider_id, phone, price_inr, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
-        (uid, svc, svc_name, act_id, actual_iso, actual_cname, used_rid, phone, otp_price, now + 900, now),
+        (uid, svc, svc_name, act_id, actual_iso, actual_cname, used_rid, phone, otp_price, now + 1800, now),
     )
     otp_oid = cur.lastrowid
     await conn.execute(
@@ -836,8 +836,8 @@ async def cb_otp_swap(call: CallbackQuery, bot: Bot) -> None:
     })
 
     await conn.execute(
-        "UPDATE otp_orders SET phone = ?, provider_id = ?, country_id = ?, country_name = ? WHERE id = ?",
-        (new_phone, used_rid, new_iso, new_cname, otp_oid),
+        "UPDATE otp_orders SET phone = ?, provider_id = ?, country_id = ?, country_name = ?, expires_at = ? WHERE id = ?",
+        (new_phone, used_rid, new_iso, new_cname, int(time.time()) + 1800, otp_oid),
     )
     await conn.execute(
         "UPDATE orders SET country_code = ?, country_name = ?, delivery_data = ? WHERE user_id = ? AND item_ref = ?",

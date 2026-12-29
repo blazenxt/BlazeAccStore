@@ -31,7 +31,7 @@ async def build_policy_view(
     elif clean_tab == "ref":
         header = card_head("refresh", "↩️", "REFUND POLICY", store_name)
         body = (
-            f"1. <b>{mbold('OTP AUTO-REFUND')}</b> — Virtual OTP numbers cancelled before SMS arrival or timed out after 15 mins are <b>100% auto-refunded</b> to your bot wallet.\n"
+            f"1. <b>{mbold('OTP AUTO-REFUND')}</b> — Virtual OTP numbers cancelled before SMS arrival or timed out after 30 mins are <b>100% auto-refunded</b> to your bot wallet.\n"
             f"2. <b>{mbold('FAILED CHECKOUT')}</b> — If an account lot becomes unavailable before delivery, <b>100% of the charge</b> returns instantly to your wallet.\n"
             f"3. <b>{mbold('FINAL SALE')}</b> — Once an OTP code is received or account credentials/session are delivered, sales are <b>final</b> (no cash/UPI refund).\n"
             f"4. <b>{mbold('BUDGET TIER RULE')}</b> — Budget accounts under {thr} carry no warranty or replacement after delivery.\n"
