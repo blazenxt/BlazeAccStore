@@ -812,10 +812,20 @@ function sgxLogoHtml() {
   return `<span class="lgi"><svg class="lgt" viewBox="0 0 120 120" fill="none"><path d="M16 88A48 48 0 0 1 26 28" stroke="#ff5e6c" stroke-width="4" stroke-linecap="round" opacity=".78"/><path d="M104 32A48 48 0 0 1 94 92" stroke="#ffd45a" stroke-width="3.5" stroke-linecap="round" opacity=".75"/></svg><img class="lgp" alt="SGXCODEX" src="/sgx-logo.svg" /></span>`;
 }
 
-function flagImg(iso, emoji = "🌐", lg = false) {
+const UI_SVGS = {
+  spark: `<svg viewBox="0 0 24 24" width="20" height="20" style="display:inline-block;vertical-align:-3px"><defs><linearGradient id="ugs" x1="0" y1="0" x2="24" y2="24"><stop stop-color="#ff6b78"/><stop offset="1" stop-color="#ffd166"/></linearGradient></defs><path d="M12 2l2.3 6.2L20.5 10l-6.2 1.8L12 18l-2.3-6.2L3.5 10l6.2-1.8z" fill="url(#ugs)"/><path d="M18.5 15l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" fill="#ffd166"/></svg>`,
+  flame: `<svg viewBox="0 0 24 24" width="14" height="14" style="display:inline-block;vertical-align:-2px"><path d="M12.8 2.2c.3 2.8-1 4.8-2.6 6.4-1.2 1.2-2.2 2.4-2.2 4.3 0 2.5 2 4.4 4.5 4.4 2.8 0 5-2.3 5-5.3 0-2.6-1.4-4.7-3.2-6.5-.2 1.4-.9 2.4-1.7 3 .4-2 .4-4.1.2-6.3z" fill="#ff783c"/><path d="M12.5 12.2c-.8 1-1.3 1.9-1.3 2.9 0 1.4 1.1 2.5 2.5 2.5s2.5-1.1 2.5-2.6c0-1.3-.7-2.4-1.8-3.4-.2.8-.8 1.3-1.4 1.5-.1-.4-.3-.7-.5-.9z" fill="#ffd45a"/></svg>`,
+  bolt: `<svg viewBox="0 0 24 24" width="15" height="15" style="display:inline-block;vertical-align:-2px"><path d="M13.5 2L4.5 13.5h6.2L9.5 22l10-12h-6.4L13.5 2z" fill="currentColor"/></svg>`,
+  mega: `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="var(--ok)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>`,
+  upi: `<svg viewBox="0 0 36 36" width="32" height="32"><rect width="36" height="36" rx="11" fill="#181216" stroke="rgba(255,255,255,.16)"/><path d="M14 9l8 9-8 9v-5.5l3.8-3.5L14 14.5z" fill="#097939"/><path d="M19 9l8 9-8 9v-5.5l3.8-3.5L19 14.5z" fill="#F47920"/></svg>`,
+  usdt: `<svg viewBox="0 0 36 36" width="32" height="32"><rect width="36" height="36" rx="11" fill="#26A17B"/><path d="M18 7l9 5.2v11.6L18 29l-9-5.2V12.2L18 7z" fill="#1E8766" stroke="rgba(255,255,255,.35)"/><path d="M12.5 12h11v2.6h-4.1v2.1c2.9.2 5.1.9 5.1 1.7 0 .9-2.2 1.6-5.1 1.7V25h-2.8v-4.9c-2.9-.1-5.1-.8-5.1-1.7 0-.8 2.2-1.5 5.1-1.7v-2.1h-4.1V12z" fill="#fff"/></svg>`,
+  binance: `<svg viewBox="0 0 36 36" width="32" height="32"><rect width="36" height="36" rx="11" fill="#181A20" stroke="rgba(240,185,11,.35)"/><path d="M18 8l4.1 4.1-2 2-2.1-2.1-2.1 2.1-2-2L18 8zm-7.1 7.1l2 2-2 2-2-2 2-2zm14.2 0l2 2-2 2-2-2 2-2zM18 14.8l2.5 2.5-2.5 2.5-2.5-2.5 2.5-2.5zm0 8.2l2.1-2.1 2 2L18 27l-4.1-4.1 2-2L18 23z" fill="#F0B90B"/></svg>`,
+};
+
+function flagImg(iso, emoji = "", lg = false) {
   const clean = (iso || "").replace(/[^a-zA-Z]/g, "").toLowerCase();
   const src = (clean && clean !== "un") ? `/flag/${clean}.svg` : `/flag/un.svg`;
-  return `<img class="fi ${lg ? "lg" : ""}" src="${src}" alt="" onerror="this.outerHTML='<span style=&quot;font-size:${lg ? 24 : 18}px;line-height:1&quot;>${esc(emoji || "🌐")}</span>'" />`;
+  return `<img class="fi ${lg ? "lg" : ""}" src="${src}" alt="" onerror="this.onerror=null;this.src='/flag/un.svg'" />`;
 }
 
 const BRAND_SVGS = {
@@ -916,7 +926,7 @@ async function boot() {
         const match = (S.tgCountries || []).find(c => c.code.toUpperCase() === S.pendingTgCc);
         const cc = S.pendingTgCc;
         S.pendingTgCc = "";
-        loadTgOffers(cc, match ? match.name : cc, match ? match.flag : "🌐", false);
+        loadTgOffers(cc, match ? match.name : cc, match ? match.flag : "", false);
       }
     } else if (S.tab === "wallet") {
       loadWalletInfo();
@@ -1054,7 +1064,7 @@ function renderFsubGate(channels) {
       <div class="pt" style="font-size:24px">Unlock Store</div>
       <p class="psub">Join our required channels below, then tap Verify.</p>
       <div class="sheet sl" style="position:static;transform:none;background:none!important;border:0!important;box-shadow:none!important;padding:0;margin-top:14px">
-        ${channels.map(c => `<a href="${esc(c.invite_link)}" target="_blank" class="row"><span class="ic">📢</span><span class="nm">${esc(c.title)}<small>Tap to join</small></span><span class="ct">Join</span></a>`).join("")}
+        ${channels.map(c => `<a href="${esc(c.invite_link)}" target="_blank" class="row"><span class="ic">${UI_SVGS.mega}</span><span class="nm">${esc(c.title)}<small>Tap to join</small></span><span class="ct">Join</span></a>`).join("")}
       </div>
       <button class="pill c" style="width:100%;height:46px;margin-top:16px" onclick="verifyFsub()">Verify &amp; Enter</button>
     </div>`;
@@ -1079,7 +1089,7 @@ function viewHome() {
 
   return `<div class="pg">
     <div style="margin-top:4px">
-      <div class="pt">Welcome back, ${esc(u.first_name)} 👋</div>
+      <div class="pt">Welcome back, ${esc(u.first_name)} ${UI_SVGS.spark}</div>
       <div class="psub">${esc(dateStr)}</div>
     </div>
 
@@ -1109,7 +1119,7 @@ function viewHome() {
 
     <div class="shd">
       <div class="ttl"><span class="icb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg></span> Active numbers · <span class="mono">${d.active_otps.length}</span></div>
-      <button class="chip" onclick="openServiceSheet(S.quickSvc)">${flagImg(S.quickIso === "BEST" ? "un" : S.quickIso, S.quickFlag || "🌐")}<span>${esc(S.quickCountryLabel)}</span></button>
+      <button class="chip" onclick="openServiceSheet(S.quickSvc)">${flagImg(S.quickIso === "BEST" ? "un" : S.quickIso, S.quickFlag || "")}<span>${esc(S.quickCountryLabel)}</span></button>
     </div>
 
     <div class="fxsm">
@@ -1152,7 +1162,7 @@ function renderActiveTicket(o) {
         ${appIconHtml(o.service_code, o.service_name, 34)}
         <div class="nm">
           <div class="num">${esc(o.phone)}</div>
-          <div class="sub">${flagImg(o.country_id, o.flag || "🌐")}<span>${esc(o.country_name)} · ${esc(o.range_rid)}XXX</span></div>
+          <div class="sub">${flagImg(o.country_id, o.flag || "")}<span>${esc(o.country_name)} · ${esc(o.range_rid)}XXX</span></div>
         </div>
         <div class="ia"><button class="cpb" onclick="copyText('${esc(o.phone)}','Number')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M5 15V6a2 2 0 0 1 2-2h9"></path></svg></button></div>
       </div>
@@ -1178,7 +1188,7 @@ function renderLiveHitCard(h, idx = 0) {
       ${appIconHtml(h.code, h.name, 36)}
       <div class="n">
         <b>${esc(h.name)} · <span style="color:var(--gold)">${esc(h.price.display)}</span></b>
-        <small>${flagImg(h.iso, h.flag || "🌐")} ${esc(h.country)}</small>
+        <small>${flagImg(h.iso, h.flag || "")} ${esc(h.country)}</small>
       </div>
       <span class="tm">${esc(h.range_rid || h.rid)}XXX</span>
     </div>
@@ -1212,7 +1222,7 @@ function viewLive() {
     <div class="fxh an">
       <div class="hd">
         <div class="l"><small><i></i>LIVE · 30m</small><div class="tot">${chart.total} <span>OTP</span></div></div>
-        <div class="top1">🔥 ${appIconHtml(top1.code, top1.name, 20)} ${esc(top1.name)}</div>
+        <div class="top1">${UI_SVGS.flame} ${appIconHtml(top1.code, top1.name, 20)} ${esc(top1.name)}</div>
       </div>
       <div class="pn">
         <svg viewBox="0 0 320 96" style="width:100%;display:block;overflow:visible">
@@ -1257,7 +1267,7 @@ function viewOtp() {
 
     ${list.map(s => `
       <div class="rcard">
-        <h4>${appIconHtml(s.code, s.name, 30)} <span>${esc(s.name)}</span> ${s.hits_15m ? `<span class="cpl grn" style="margin-inline-start:auto">🔥 ${s.hits_15m} hits</span>` : ""}</h4>
+        <h4>${appIconHtml(s.code, s.name, 30)} <span>${esc(s.name)}</span> ${s.hits_15m ? `<span class="cpl grn" style="margin-inline-start:auto">${UI_SVGS.flame} ${s.hits_15m} hits</span>` : ""}</h4>
         <div class="kv"><span>Your Rate</span><div><b class="${s.price.free ? "" : "mono"}" style="color:${s.price.free ? "#2ad185" : "var(--gold)"}">${esc(s.price.display)}</b></div></div>
         <div class="kv"><span>Live Routes</span><div><b class="mono">${s.range_count}</b></div></div>
         ${s.top_route ? `<div class="kv"><span>Top Route</span><div style="display:flex;align-items:center;gap:6px">${flagImg(s.top_route.iso, s.top_route.flag)}<span class="cpl mut">${esc(s.top_route.iso)}${esc(s.top_route.dial)}</span></div></div>` : ""}
@@ -1320,9 +1330,9 @@ function viewTg() {
 function viewWallet() {
   const u = S.data.user, w = S.walletInfo;
   const methods = [
-    { id: "upi", name: "UPI Pay", sub: "Instant INR", ic: "⚡️" },
-    { id: "crypto", name: "USDT", sub: "BEP20/TRC20", ic: "🪙" },
-    { id: "binance", name: "Binance", sub: "Zero Fee", ic: "💵" },
+    { id: "upi", name: "UPI Pay", sub: "Instant INR", ic: UI_SVGS.upi },
+    { id: "crypto", name: "USDT", sub: "BEP20/TRC20", ic: UI_SVGS.usdt },
+    { id: "binance", name: "Binance", sub: "Zero Fee", ic: UI_SVGS.binance },
   ];
   return `<div class="pg">
     <div class="pt">Wallet</div>
@@ -1349,7 +1359,7 @@ function viewWallet() {
     </div>
 
     <div class="wmt-grid">
-      ${methods.map(m => `<button class="wmt ${S.payMethod === m.id ? "on" : ""}" onclick="S.payMethod='${m.id}';syncUrl(false);render()"><span style="font-size:22px">${m.ic}</span><b>${m.name}</b><small style="font-size:10.5px;opacity:.75">${m.sub}</small>${S.payMethod === m.id ? `<u><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8 12.5l3 3 5-6"></path></svg></u>` : ""}</button>`).join("")}
+      ${methods.map(m => `<button class="wmt ${S.payMethod === m.id ? "on" : ""}" onclick="S.payMethod='${m.id}';syncUrl(false);render()"><span style="display:grid;place-items:center">${m.ic}</span><b>${m.name}</b><small style="font-size:10.5px;opacity:.75">${m.sub}</small>${S.payMethod === m.id ? `<u><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8 12.5l3 3 5-6"></path></svg></u>` : ""}</button>`).join("")}
     </div>
 
     <div class="wwarn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3.5l9.5 16.5h-19z"></path><path d="M12 10v4.5M12 17.4v.1"></path></svg><span>Auto-credit verified deposits appear in your wallet instantly.</span></div>
@@ -1429,7 +1439,7 @@ function viewProfile() {
     ${orders.slice(0, 8).map(o => `
       <div class="rcard">
         <h4>#${o.id} · ${esc(o.category)} <span class="cpl ${o.price.free ? "grn" : "pur"}" style="margin-inline-start:auto">${esc(o.price.display)}</span></h4>
-        <div class="kv"><span>Region</span><div>${flagImg(o.country_code, "🌐")} <b>${esc(o.country_name)}</b></div></div>
+        <div class="kv"><span>Region</span><div>${flagImg(o.country_code, "")} <b>${esc(o.country_name)}</b></div></div>
         <pre style="margin-top:8px;padding:10px;border-radius:14px;background:var(--card2);font-size:11.5px;white-space:pre-wrap;word-break:break-all;font-family:'IBM Plex Mono',monospace">${esc(o.delivery_data)}</pre>
         ${o.has_session ? `<div class="acts"><button class="g" onclick="fetchTgOrderOtp(${o.id})">Fetch TG Login OTP</button></div>` : ""}
       </div>`).join("") || `<div class="card" style="padding:18px;text-align:center"><span class="psub">No ${S.ordersTab === "ref" ? "refunded" : "completed"} orders yet.</span></div>`}
@@ -1482,7 +1492,7 @@ async function openServiceSheet(svc) {
     openSheet(`
       <h2 class="pt" style="font-size:21px;margin:0">${esc(res.service.name)}</h2>
       <p class="psub">Rate: <b>${esc(res.price.display)}</b> · ${cs.length} active regions</p>
-      <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="allocateOtp('${esc(svc)}','BEST','auto')">⚡️ Auto Best · ${esc(res.price.display)}</button>
+      <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="allocateOtp('${esc(svc)}','BEST','auto')">${UI_SVGS.bolt} Auto Best · ${esc(res.price.display)}</button>
       <div class="sl">
         ${cs.slice(0, 20).map(c => `
           <button class="row ${c.hits ? "hot" : ""}" onclick="openRangePicker('${esc(svc)}','${esc(c.country_id)}')">
@@ -1503,7 +1513,7 @@ function openRangePicker(svc, cid) {
   openSheet(`
     <h2 class="pt" style="font-size:20px;margin:0">${esc(c.name)} Ranges</h2>
     <p class="psub">Select a range or allocate Auto Best</p>
-    <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','auto')">⚡️ Best Range · ${esc(res.price.display)}</button>
+    <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','auto')">${UI_SVGS.bolt} Best Range · ${esc(res.price.display)}</button>
     <div class="sl">
       ${(c.ranges || []).map(r => `
         <button class="row ${r.hits ? "hot" : ""}" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','${esc(r.rid)}')">
@@ -1593,7 +1603,7 @@ async function openTgDetail(itemId) {
 
 async function recheckTgOffer(itemId) {
   toast("Checking live stock...");
-  try { const r = await api("/api/tg/recheck", { method: "POST", body: JSON.stringify({ item_id: itemId }) }); toast(r.available ? `✓ ${r.reason}` : r.reason); }
+  try { const r = await api("/api/tg/recheck", { method: "POST", body: JSON.stringify({ item_id: itemId }) }); toast(r.available ? `Available: ${r.reason}` : r.reason); }
   catch (e) { toast(e.message); }
 }
 
@@ -1798,13 +1808,13 @@ window.addEventListener("popstate", () => {
         if (S.pendingTgCc) {
           const cc = S.pendingTgCc; S.pendingTgCc = "";
           const m = (S.tgCountries || []).find(c => c.code.toUpperCase() === cc);
-          loadTgOffers(cc, m ? m.name : cc, m ? m.flag : "🌐", false);
+          loadTgOffers(cc, m ? m.name : cc, m ? m.flag : "", false);
         }
       });
     } else if (S.pendingTgCc) {
       const cc = S.pendingTgCc; S.pendingTgCc = "";
       const m = (S.tgCountries || []).find(c => c.code.toUpperCase() === cc);
-      loadTgOffers(cc, m ? m.name : cc, m ? m.flag : "🌐", false);
+      loadTgOffers(cc, m ? m.name : cc, m ? m.flag : "", false);
     }
   } else if (S.tab === "wallet" && !S.walletInfo) loadWalletInfo();
   else if (S.tab === "profile") loadOrders(S.ordersTab || "ok", false);
