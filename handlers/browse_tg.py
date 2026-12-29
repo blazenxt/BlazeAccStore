@@ -410,7 +410,7 @@ def _server_menu_markup():
     ])
 
 
-def _catalog_hub_markup(curr: str = "INR"):
+def _catalog_hub_markup(curr: str = "USD"):
     snap = voltx.get_cached_catalog_snapshot()
     hits_map = {s["code"]: s for s in snap}
 
@@ -449,7 +449,7 @@ def _catalog_hub_markup(curr: str = "INR"):
     return kb(rows)
 
 
-def _catalog_hub_text(store_name: str, curr: str = "INR") -> str:
+def _catalog_hub_text(store_name: str, curr: str = "USD") -> str:
     snap = voltx.get_cached_catalog_snapshot()
     hits_map = {s["code"]: s for s in snap}
     fallback_rates = voltx.parse_app_prices(voltx.DEFAULT_APP_PRICES_STR, 8.0)
@@ -1002,7 +1002,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
     await edit_and_answer(call, text, markup)
 
 
-async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str, curr: str = "INR", call: Optional[CallbackQuery] = None) -> None:
+async def _show_insufficient_balance(msg: Message, need: float, have: float, back_cb: str, curr: str = "USD", call: Optional[CallbackQuery] = None) -> None:
     short = max(0.0, need - have)
     text = (
         f"{card_head('alert', '❗️', 'LOW WALLET BALANCE')}\n"
@@ -1581,13 +1581,15 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
                 kb([[btn("Try Again", cb=f"srch:start:{tier}", style="primary", icon=ICONS["search"]), btn("Back", cb="browse:tg", style="success", icon=ICONS["back"])]]),
             )
             return True
+        curr = await db.get_user_currency(uid)
         rows = []
         shown = matched[:16]
         for i in range(0, len(shown), 2):
             row = []
             for c in shown[i:i + 2]:
                 f_eid = flag_icon_id(c["flag"])
-                lbl = f"{c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}"
+                p_s = fx.fmt_money(c["min_price_inr"], curr, compact=True)
+                lbl = f"{c['code']}{c['dial']} • {p_s}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • {p_s}"
                 row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
             rows.append(row)
         rows.append([btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])])

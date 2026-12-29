@@ -60,7 +60,9 @@ async def _render_admin_home(target: Message, edit: bool = True, call: Optional[
         try:
             svcs, price = await voltx.fetch_live_catalog()
             min_p, max_p = voltx.price_range_inr(svcs, price)
-            p_txt = f"₹{min_p:.0f}" if abs(max_p - min_p) < 0.01 else f"₹{min_p:.0f}–₹{max_p:.0f}"
+            p_min_s = fx.fmt_price_short(min_p, "USD")
+            p_max_s = fx.fmt_price_short(max_p, "USD")
+            p_txt = p_min_s if abs(max_p - min_p) < 0.01 else f"{p_min_s}–{p_max_s}"
             return f"{len(svcs)} Live • {p_txt}"
         except Exception:
             return "Paused"

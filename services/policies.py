@@ -17,7 +17,7 @@ async def build_policy_view(
     store_name = s.get("store_name", "SGXCODEX Acc Store")
     support = s.get("support_username", "SGXTGSUPPORT").lstrip("@")
     founder = s.get("founder_username", "Zucms").lstrip("@")
-    thr = f"₹14 (~{fx.fmt_money(14.0, 'USD')})" if curr == "USD" else "₹14"
+    thr = f"{fx.fmt_money(14.0, 'USD')} (~₹14)" if curr == "USD" else "₹14"
 
     if clean_tab == "priv":
         header = card_head("lock", "🔒", "PRIVACY POLICY", store_name)

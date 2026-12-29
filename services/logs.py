@@ -9,6 +9,7 @@ from aiogram.exceptions import TelegramRetryAfter
 from aiogram.types import InputRichMessage
 
 import db
+from services import fx
 from services.premium_emojis import PACK_ICONS, app_icon_id
 from ui import DIVIDER, ICONS, btn, card_head, esc, get_bot_username, kb, mbold, pe, pe_flag, rich_table, spec
 
@@ -108,6 +109,7 @@ async def post_buy_log(
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
         app_ico = app_icon_id(svc_code) if svc_code else ""
+        amt_s = fx.fmt_money(amount_inr, "USD", compact=True)
 
         text = (
             f"{card_head(app_ico or 'bolt', '⚡', f'{store_name} NEW BUY', f'#{order_label}')}\n"
@@ -116,7 +118,7 @@ async def post_buy_log(
             f"{spec('Item', esc(server_label))}\n"
             f"{spec('Region', esc(country_label))}\n"
             f"{spec('Number', f'<code>{esc(masked_num)}</code>')}\n"
-            f"{spec('Amount', f'<b>₹{amount_inr:.2f}</b>')}\n"
+            f"{spec('Amount', f'<b>{amt_s}</b>')}\n"
             f"{spec('Buyer', f'<code>{esc(masked_buyer)}</code>')}"
             f"</blockquote>\n"
             f"{pe('clock', '⏱')} {now_ist}"
@@ -144,6 +146,7 @@ async def post_sale_log(
         masked_num = mask_phone(phone_raw)
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
+        paid_s = fx.fmt_money(amount_inr, "USD", compact=True)
 
         text = (
             f"{card_head('rocket', '🚀', f'{store_name} SALE ALERT', f'#{order_label}')}\n"
@@ -152,7 +155,7 @@ async def post_sale_log(
             f"{spec('Tier', esc(server_label))}\n"
             f"{spec('Region', esc(country_label))}\n"
             f"{spec('Number', f'<code>{esc(masked_num)}</code>')}\n"
-            f"{spec('Paid', f'<b>₹{amount_inr:.2f}</b>')}\n"
+            f"{spec('Paid', f'<b>{paid_s}</b>')}\n"
             f"{spec('Buyer', f'<code>{esc(masked_buyer)}</code>')}"
             f"</blockquote>\n"
             f"{pe('clock', '⏱')} {now_ist}"
@@ -180,6 +183,7 @@ async def post_refund_log(
         masked_num = mask_phone(phone_raw)
         masked_buyer = mask_user_id(buyer_id)
         now_ist = datetime.now(IST).strftime("%d %b %Y · %I:%M %p IST")
+        ref_s = fx.fmt_money(amount_inr, "USD", compact=True)
 
         text = (
             f"{card_head('refresh', '↩️', f'{store_name} REFUND LOG', f'#{order_label}')}\n"
@@ -188,7 +192,7 @@ async def post_refund_log(
             f"{spec('Item', esc(server_label))}\n"
             f"{spec('Region', esc(country_label))}\n"
             f"{spec('Number', f'<code>{esc(masked_num)}</code>')}\n"
-            f"{spec('Refunded', f'<b>₹{amount_inr:.2f}</b>')}\n"
+            f"{spec('Refunded', f'<b>{ref_s}</b>')}\n"
             f"{spec('Reason', esc(reason))}\n"
             f"{spec('User', f'<code>{esc(masked_buyer)}</code>')}"
             f"</blockquote>\n"
@@ -239,10 +243,11 @@ async def post_live_traffic_compact(
         tag_svc = re.sub(r"[^A-Za-z0-9]", "", name) or "OTP"
         iso_tag = iso if (iso and iso != "UN") else "GLB"
         key_pe = pe(_COMPACT_OTP_ICON, "🔐")
+        price_s = fx.fmt_price_short(price_inr, "USD")
 
         text = (
             f"{flag_pe} | {app_pe} #{esc(iso_tag)} <code>{esc(phone_masked)}</code> #{esc(tag_svc)} #LiveOTP\n"
-            f"{key_pe} OTP  ›  <code>{esc(masked_otp)}</code>  ·  <b>₹{price_inr:.0f}</b>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
+            f"{key_pe} OTP  ›  <code>{esc(masked_otp)}</code>  ·  <b>{price_s}</b>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
         )
 
         range_url = (
@@ -298,9 +303,10 @@ async def post_live_traffic_hits(
             masked_code = mask_otp_code(h.get("otp_code") or "")
             loc_tag = _hit_loc_label(iso, dial)
             num_disp = h.get("phone_masked") or f"{rid}XXX"
+            price_s = fx.fmt_price_short(price_inr, "USD")
 
             lines.append(
-                f"{app_pe} <b>{esc(name)}</b> · <b>₹{price_inr:.0f}</b> · {flag_pe} <code>{esc(loc_tag)}</code>\n"
+                f"{app_pe} <b>{esc(name)}</b> · <b>{price_s}</b> · {flag_pe} <code>{esc(loc_tag)}</code>\n"
                 f"  └ <code>{esc(num_disp)}</code> · OTP <code>{esc(masked_code)}</code> · {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
             )
             if code not in seen_app_codes:
@@ -397,9 +403,10 @@ async def post_live_traffic_radar(
             flag_pe = pe_flag(top_r["flag"]) if top_r.get("flag") else pe("globe", "🌐")
             loc_tag = _hit_loc_label(top_r["iso"], top_r.get("dial") or "")
             stat_s = f"{pe('fire', '🔥')} <b>{hits_15m}h</b>" if hits_15m else f"<code>{r_cnt}r</code>"
+            price_s = fx.fmt_price_short(p_inr, "USD")
             tbl_rows.append([
                 f"{app_pe} <b>{esc(name)}</b>",
-                f"<b>₹{p_inr:.0f}</b>",
+                f"<b>{price_s}</b>",
                 f"{flag_pe} <code>{esc(loc_tag)} {esc(top_r['rid'])}XXX</code>",
                 stat_s,
             ])

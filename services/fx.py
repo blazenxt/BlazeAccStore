@@ -34,9 +34,9 @@ def get_fx_status() -> dict:
     }
 
 
-def fmt_money(amount_inr: float, curr: str = "INR", compact: bool = False) -> str:
+def fmt_money(amount_inr: float, curr: str = "USD", compact: bool = False) -> str:
     val = float(amount_inr or 0.0)
-    if (curr or "INR").upper() == "USD":
+    if (curr or "USD").upper() == "USD":
         usd = val / get_usd_rate()
         if 0 < abs(usd) < 0.01:
             return f"${usd:.4f}"
@@ -44,22 +44,22 @@ def fmt_money(amount_inr: float, curr: str = "INR", compact: bool = False) -> st
     return f"₹{val:.2f}" if compact else f"₹{val:,.2f}"
 
 
-def fmt_price_short(amount_inr: float, curr: str = "INR") -> str:
+def fmt_price_short(amount_inr: float, curr: str = "USD") -> str:
     val = float(amount_inr or 0.0)
-    if (curr or "INR").upper() == "USD":
+    if (curr or "USD").upper() == "USD":
         usd = val / get_usd_rate()
         return f"${usd:,.2f}"
     return f"₹{val:,.0f}"
 
 
-def inr_from_user_amount(amount: float, curr: str = "INR") -> float:
-    if (curr or "INR").upper() == "USD":
+def inr_from_user_amount(amount: float, curr: str = "USD") -> float:
+    if (curr or "USD").upper() == "USD":
         return round(float(amount) * get_usd_rate(), 2)
     return round(float(amount), 2)
 
 
-def user_amount_from_inr(amount_inr: float, curr: str = "INR") -> float:
-    if (curr or "INR").upper() == "USD":
+def user_amount_from_inr(amount_inr: float, curr: str = "USD") -> float:
+    if (curr or "USD").upper() == "USD":
         return round(float(amount_inr) / get_usd_rate(), 2)
     return round(float(amount_inr), 2)
 

@@ -138,7 +138,7 @@ async def build_tos_view(user_id: int = 0) -> tuple[str, object]:
 def build_currency_view(first_time: bool = True, current_curr: str = "") -> tuple[str, object]:
     rate = fx.get_usd_rate()
     subtitle = "CHOOSE CURRENCY" if first_time else "SWITCH CURRENCY"
-    cur_val = f"{pe('cash', '💵')} USD ($)" if current_curr == "USD" else f"{pe_flag('🇮🇳')} INR (₹)"
+    cur_val = f"{pe_flag('🇮🇳')} INR (₹)" if current_curr == "INR" else f"{pe('cash', '💵')} USD ($)"
     cur_line = f"{pe('check', '✅')} <b>Current</b>  ›  {cur_val}\n" if current_curr else ""
     text = (
         f"{card_head('exchange', '💱', 'SELECT CURRENCY', subtitle)}\n"
@@ -146,15 +146,15 @@ def build_currency_view(first_time: bool = True, current_curr: str = "") -> tupl
         f"<blockquote>"
         f"{cur_line}"
         f"{pe('chart', '📊')} <b>Live FX Rate</b>  ›  <code>1 USD = ₹{rate:.2f}</code>  <i>(24/7 auto-sync)</i>\n"
-        f"{pe_flag('🇮🇳')} <b>INR (₹)</b>  ›  Prices in ₹ · Pay via UPI / Crypto\n"
-        f"{pe('cash', '💵')} <b>USD ($)</b>  ›  Prices in $ · Pay via USDT / Binance Pay"
+        f"{pe('cash', '💵')} <b>USD ($) · Default</b>  ›  Prices in $ · Pay via USDT / Binance Pay\n"
+        f"{pe_flag('🇮🇳')} <b>INR (₹)</b>  ›  Prices in ₹ · Pay via UPI / Crypto"
         f"</blockquote>\n"
         f"{pe('info', '💡')} <i>You can switch anytime in Account Info or Wallet.</i>"
     )
     rows = [
         [
-            btn("INR (₹)", cb="curr:set:INR", style="primary", icon=flag_icon_id("🇮🇳") or PACK_ICONS["money"]),
             btn("USD / USDT ($)", cb="curr:set:USD", style="success", icon=PACK_ICONS["coin"]),
+            btn("INR (₹)", cb="curr:set:INR", style="primary", icon=flag_icon_id("🇮🇳") or PACK_ICONS["money"]),
         ]
     ]
     if not first_time:
@@ -201,9 +201,11 @@ async def ensure_gate(bot: Bot, user_id: int, target: Message, edit: bool = Fals
         if ref_res:
             ref_id, reward = ref_res
             try:
+                ref_curr = await db.get_user_currency(ref_id)
+                rew_s = fx.fmt_money(reward, ref_curr, compact=True)
                 await bot.send_message(
                     ref_id,
-                    f"{pe('gift', '🎉')} New referral verified! <b>+₹{reward:.2f}</b> credited to your wallet.",
+                    f"{pe('gift', '🎉')} New referral verified! <b>+{rew_s}</b> credited to your wallet.",
                     parse_mode="HTML",
                 )
             except Exception:

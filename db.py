@@ -393,11 +393,11 @@ async def get_user_currency(user_id: int) -> str:
         if raw in ("INR", "USD"):
             _user_currency_cache[user_id] = (now, raw)
             return raw
-    return "INR"
+    return "USD"
 
 
 async def set_user_currency(user_id: int, currency: str) -> str:
-    clean = "USD" if (currency or "").strip().upper() == "USD" else "INR"
+    clean = "INR" if (currency or "").strip().upper() == "INR" else "USD"
     db = await get_db()
     await db.execute("UPDATE users SET currency = ? WHERE user_id = ?", (clean, user_id))
     await db.commit()
