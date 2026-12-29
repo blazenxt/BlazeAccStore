@@ -244,7 +244,7 @@ async def post_live_traffic_compact(
         rows = [
             [btn(f"OTP: {masked_otp}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=_COMPACT_OTP_ICON)],
             [
-                btn(f"Buy {name} • ₹{price_inr:.0f}", url=f"https://t.me/{uname}?start=otp_{code}", style="primary", icon=app_eid or _COMPACT_NUM_ICON),
+                btn("Buy Number", url=f"https://t.me/{uname}?start=otp_{code}", style="primary", icon=app_eid or _COMPACT_NUM_ICON),
                 btn("SGXCODEX Bot", url=f"https://t.me/{uname}?start=browse", style="danger", icon=_COMPACT_BOT_ICON),
             ],
         ]
@@ -312,7 +312,8 @@ async def post_live_traffic_hits(
             app_row = []
             for code, name, p_inr in unique_apps:
                 aid = app_icon_id(code) or PACK_ICONS["phone"]
-                app_row.append(btn(f"Buy {name} • ₹{p_inr:.0f}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
+                b_lbl = "Buy Number" if len(unique_apps) == 1 else f"Buy {name} • ₹{p_inr:.0f}"
+                app_row.append(btn(b_lbl, url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=aid))
             rows.append(app_row)
         rows.append([btn("All Live Apps", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
