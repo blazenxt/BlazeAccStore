@@ -6,472 +6,589 @@
 <title>SGXCODEX · Acc Store</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=IBM+Plex+Mono:wght@600;700&family=Montserrat:wght@700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 :root{
-  --bg:#0a0708;--card:#151011;--card2:#1e1718;--card3:#2c2224;--line:#2a2022;
-  --tx:#fdf6ee;--mu:#9d9192;--a1:#b8292f;--a2:#8f1f25;--ok:#ff4a5a;--gold:#e3b95a;
-  --aS:rgba(184,41,47,.16);--fh:"Bricolage Grotesque","Plus Jakarta Sans",system-ui,sans-serif;
-  --fb:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;
-  --sb:env(safe-area-inset-bottom,0px);--sh:0 18px 46px rgba(0,0,0,.55);
+  --bg:#090909;--card:#131313;--card2:#1c1c1c;--card3:#2b2b2b;--line:rgba(255,255,255,.10);
+  --tx:#f4f4f4;--mu:#8e8e8e;--a1:#ffffff;--a2:#b5b5b5;--aS:rgba(255,255,255,.08);
+  --ok:#e6e6e6;--bad:#d9d9d9;--badS:rgba(255,255,255,.06);--on:#0a0a0a;
+  --sh:0 10px 30px rgba(0,0,0,.55);--pc:rgba(255,255,255,.45);--navbg:rgba(16,16,16,.94);
+  --gl:rgba(255,255,255,.12);--dot:rgba(255,255,255,.055);
+  --gb:radial-gradient(170px 90px at 100% 0,rgba(184,41,47,.12),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.97),rgba(255,255,255,.78));
+  --gl0:1px solid rgba(255,255,255,.96);
+  --gs:0 10px 26px rgba(20,24,44,.09),inset 0 1.5px 0 #fff,inset 0 -10px 18px -12px rgba(255,150,170,.42),inset 12px 0 18px -14px rgba(120,170,255,.42);
+  --gsb:0 6px 16px rgba(20,24,44,.11),inset 0 1.5px 0 #fff,inset 0 -7px 12px -8px rgba(255,140,162,.5),inset 9px 0 13px -10px rgba(120,170,255,.45);
+  --gbb:radial-gradient(70% 120% at 100% 0,rgba(184,41,47,.11),transparent 70%),linear-gradient(180deg,#fff,rgba(255,255,255,.8));
+  --gr:#d4142a;--gt:#1c1518;--gm:#6f6467;--go:rgba(225,29,46,.55);
+  --sb:env(safe-area-inset-bottom,0px);
 }
-[data-mode="light"]{
+:root[data-theme=basha]{
+  --bg:#0a0708;--card:#151011;--card2:#1e1718;--card3:#2c2224;--line:#2a2022;
+  --tx:#fdf6ee;--mu:#9d9192;--a1:#b8292f;--a2:#8f1f25;--aS:rgba(184,41,47,.15);
+  --ok:#e4676e;--bad:#b8292f;--badS:rgba(184,41,47,.14);--on:#fff;--sh:none;
+  --pc:rgba(184,41,47,.5);--navbg:#0e090a;--gl:rgba(255,255,255,.08);--dot:transparent;
+  --gold:#e3b95a;--fh:"Bricolage Grotesque","Plus Jakarta Sans",system-ui,sans-serif;
+  --fb:"Plus Jakarta Sans",system-ui,-apple-system,sans-serif;
+}
+:root[data-mode=dark]{
+  --gb:radial-gradient(170px 90px at 100% 0,rgba(255,70,90,.15),transparent 72%),linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.035));
+  --gl0:1px solid rgba(255,255,255,.14);
+  --gs:0 10px 26px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.22),inset 0 -10px 18px -12px rgba(255,80,100,.22),inset 12px 0 18px -14px rgba(90,150,255,.22);
+  --gsb:0 6px 16px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.26),inset 0 -7px 12px -8px rgba(255,80,100,.3),inset 9px 0 13px -10px rgba(90,150,255,.28);
+  --gbb:radial-gradient(70% 120% at 100% 0,rgba(255,70,90,.17),transparent 70%),linear-gradient(180deg,rgba(255,255,255,.13),rgba(255,255,255,.05));
+  --gr:#ff6473;--gt:#f6efef;--gm:#b3a7aa;--go:rgba(255,90,108,.6);
+}
+:root[data-mode=light]{
   --bg:#f6f2f0;--card:#ffffff;--card2:#f2eceb;--card3:#e2d8d6;--line:#e8dfdc;
-  --tx:#1b1315;--mu:#76696b;--a1:#b8292f;--a2:#8f1f25;--ok:#d81f2a;--gold:#b7791f;
-  --aS:rgba(184,41,47,.09);--sh:0 14px 36px rgba(40,18,22,.09);
+  --tx:#1b1315;--mu:#76696b;--aS:rgba(184,41,47,.09);--ok:#d81f2a;--navbg:#ffffff;
+  --gl:rgba(255,255,255,.5);--gold:#b7791f;--badS:rgba(184,41,47,.1);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0;padding:0}
-html,body{height:100%;background:var(--bg);color:var(--tx);font-family:var(--fb);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+html,body{height:100%;font-family:var(--fb);color:var(--tx);-webkit-font-smoothing:antialiased;overflow-x:hidden}
 body{
-  background-image:
-    radial-gradient(ellipse 90% 55% at 15% -10%, rgba(184,41,47,.22), transparent 62%),
-    radial-gradient(ellipse 75% 50% at 92% 98%, rgba(143,31,37,.16), transparent 60%);
+  min-height:100vh;
+  background:
+    radial-gradient(520px 320px at -8% 14%,rgba(110,18,24,.38),transparent 70%),
+    radial-gradient(500px 300px at 108% 60%,rgba(80,14,18,.22),transparent 70%),
+    var(--bg);
   background-attachment:fixed;
 }
-[data-mode="light"] body{
-  background-image:
-    radial-gradient(ellipse 85% 50% at 12% -5%, rgba(184,41,47,.10), transparent 60%),
-    radial-gradient(ellipse 70% 45% at 92% 95%, rgba(227,185,90,.09), transparent 58%);
+:root[data-mode=light] body{
+  background:
+    radial-gradient(520px 320px at -8% 12%,rgba(184,41,47,.09),transparent 70%),
+    radial-gradient(500px 300px at 108% 60%,rgba(184,41,47,.06),transparent 70%),
+    var(--bg);
 }
-button,input,select{font-family:inherit;color:inherit;outline:none;border:0;background:none}
-a{color:inherit;text-decoration:none}
+button,input,select{font-family:inherit;color:inherit;outline:none;border:0;background:none;touch-action:manipulation}
+a{color:inherit;text-decoration:none;touch-action:manipulation}
 button{cursor:pointer}
-.tabnum{font-variant-numeric:tabular-nums}
+.mono,.tabnum{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
 
-/* Splash */
-#splash{
-  position:fixed;inset:0;z-index:999;background:var(--bg);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
-  transition:opacity .45s ease,visibility .45s ease;
-}
-#splash.off{opacity:0;visibility:hidden;pointer-events:none}
-.lgwrap{position:relative;width:82px;height:82px;display:grid;place-items:center}
-.lgwrap:before{
-  content:"";position:absolute;inset:-14px;border-radius:50%;
-  background:radial-gradient(circle,rgba(255,74,90,.38),transparent 68%);
-  animation:fxpl 1.9s ease-in-out infinite;
-}
-.lgfly{animation:lgfly 2.1s ease-in-out infinite;filter:drop-shadow(0 12px 24px rgba(184,41,47,.55))}
-.sp-title{
-  font-family:var(--fh);font-size:24px;font-weight:800;letter-spacing:-.04em;
-  background:linear-gradient(100deg,#fff,#ffb4ba 45%,#e3b95a 85%);
-  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
-}
-.sp-sub{font-size:11px;letter-spacing:.22em;color:var(--mu);text-transform:uppercase;font-weight:700}
-.sp-bar{width:170px;height:4px;border-radius:99px;background:var(--card3);overflow:hidden}
-.sp-bar>i{display:block;height:100%;width:45%;border-radius:99px;background:linear-gradient(90deg,var(--a1),var(--ok),var(--gold));animation:shm 1.1s ease-in-out infinite}
+/* ---- TapPoint #fpsp Splash ---- */
+#fpsp{position:fixed;inset:0;z-index:2147483000;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:fpout .42s ease 2.0s forwards;overflow:hidden}
+#fpsp:before{content:"";position:absolute;width:140vw;height:140vw;border-radius:50%;background:radial-gradient(circle,rgba(225,29,46,.14),transparent 62%);animation:fpg 1.2s ease-out both}
+#fpsp .pl{width:34vw;max-width:168px;height:auto;animation:fppl .95s cubic-bezier(.2,1.1,.3,1) both,fpfl 1.6s ease-in-out .95s infinite alternate;position:relative;z-index:2}
+#fpsp .wd{display:flex;gap:3px;font:italic 900 40px/1 Arial,Helvetica,sans-serif;margin-top:8px;letter-spacing:-1px;position:relative;z-index:2}
+#fpsp .t1{color:#111;animation:fpl .6s cubic-bezier(.2,.9,.3,1) .5s both}
+#fpsp .t2{color:#d3162b;animation:fpr .6s cubic-bezier(.2,.9,.3,1) .65s both}
+#fpsp b{font:700 11.5px Montserrat,system-ui,sans-serif;letter-spacing:8px;padding-left:8px;color:#6b6b74;margin-top:12px;animation:fpup .6s ease 1.05s both;position:relative;z-index:2}
 
-/* App Shell */
-.wrap{max-width:440px;margin:0 auto;padding:10px 14px calc(106px + var(--sb));min-height:100vh}
-.topbar{
-  position:sticky;top:0;z-index:40;margin:0 -14px 10px;padding:10px 14px;
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
-  background:linear-gradient(180deg,rgba(10,7,8,.88),rgba(10,7,8,.55) 75%,transparent);
-  backdrop-filter:blur(14px);
-}
-[data-mode="light"] .topbar{
-  background:linear-gradient(180deg,rgba(246,242,240,.92),rgba(246,242,240,.65) 75%,transparent);
-}
-.brand{display:flex;align-items:center;gap:9px;min-width:0}
-.brand-ic{
-  width:34px;height:34px;border-radius:12px;display:grid;place-items:center;
-  background:linear-gradient(145deg,rgba(184,41,47,.25),rgba(143,31,37,.12));
-  border:1px solid rgba(255,74,90,.28);box-shadow:0 6px 18px rgba(184,41,47,.28);
-}
-.brand-tx{
-  font-family:var(--fh);font-size:17px;font-weight:800;letter-spacing:-.04em;
-  background:linear-gradient(110deg,var(--tx) 15%,#ff8e97 52%,var(--tx) 88%);
-  background-size:200% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-  animation:ptsh 5s linear infinite;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-}
-.top-acts{display:flex;align-items:center;gap:5px;flex-shrink:0}
-.icbtn{
-  width:33px;height:33px;border-radius:50%;display:grid;place-items:center;position:relative;
-  background:var(--card2);border:1px solid var(--line);transition:transform .16s ease,border-color .16s ease;
-}
-.icbtn:active{transform:scale(.92)}
-.icbtn .dot{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(255,74,90,.25)}
-.avbtn{
-  height:36px;padding:2px 8px 2px 3px;border-radius:99px;display:flex;align-items:center;gap:5px;
-  background:var(--card2);border:1px solid var(--line);
-}
-.avbtn img,.av-fallback{width:28px;height:28px;border-radius:50%;object-fit:cover;background:linear-gradient(135deg,var(--a1),var(--a2));display:grid;place-items:center;font-weight:800;font-size:12px;color:#fff}
+/* ---- Layered Plane Logo (.lgi) ---- */
+.lgi{position:relative;display:block;aspect-ratio:252/225;flex:none;pointer-events:none}
+.lgi img,.lgi svg.lgt,.lgi svg.lgp{position:absolute;left:0;top:0;width:100%;height:100%;display:block;-webkit-user-drag:none;user-select:none}
+.lgi .lgp{transform-origin:62% 72%;animation:lgfly 3.6s ease-in-out infinite;filter:drop-shadow(0 5px 8px rgba(184,41,47,.38));object-fit:contain}
+.lgi .lgt{transform-origin:100% 55%;animation:lgtr 1.8s ease-in-out infinite}
 
-/* Pages & Typography */
-.pg{animation:pgin .26s cubic-bezier(.22,1,.36,1)}
+/* ---- App Container ---- */
+#app{max-width:440px;margin:0 auto;padding:12px 14px calc(128px + var(--sb));min-height:100vh}
+
+/* ---- Top Header (.bh) ---- */
+.bh{display:flex;align-items:center;gap:5px;margin:0 0 12px}
+.bh .lg2{display:flex;align-items:center;gap:7px;flex:1;min-width:0;background:none;border:0;padding:0;color:inherit;text-align:start;overflow:visible}
+.bh .lg2 .lgi{width:40px}
+.bh .lg2 b{font-family:var(--fh);font-weight:800;font-size:20px;letter-spacing:-.045em;color:var(--tx);white-space:nowrap}
+.bh .lg2 b i{font-style:normal;color:var(--a1)}
+.bh .cb{position:relative;width:36px;height:36px;border-radius:50%;background:var(--card);display:grid;place-items:center;flex:none;color:var(--tx);border:1px solid var(--line);transition:transform .15s}
+.bh .cb:active{transform:scale(.93)}
+.bh .cb svg{width:18px;height:18px}
+.bh .cb .bd{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--a1);color:#fff;font-size:9.5px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg)}
+.bh .cb.av2{background:#2a0d10;color:var(--a1);font-family:var(--fh);font-weight:800;font-size:15px;overflow:hidden;border:0}
+:root[data-mode=light] .bh .cb.av2{background:#fde4e6}
+.bh .cb.av2 img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.bh .avw{display:flex;align-items:center;gap:3px;flex:none;color:var(--mu)}
+.bh .avw>svg{width:15px;height:15px;transition:transform .25s}
+.bh .avw.open>svg{transform:rotate(180deg)}
+
+/* ---- Titles ---- */
 .pt{
-  font-family:var(--fh);font-size:27px;font-weight:800;letter-spacing:-.04em;line-height:1.08;
-  background:linear-gradient(110deg,var(--tx) 20%,#ff9da5 52%,var(--tx) 84%);
+  font-family:var(--fh);font-size:26px;font-weight:800;letter-spacing:-.04em;line-height:1.08;margin:4px 0 4px;
+  background:linear-gradient(110deg,var(--tx) 20%,#ff8e98 52%,var(--tx) 84%);
   background-size:220% auto;-webkit-background-clip:text;-webkit-text-fill-color:transparent;
-  animation:ptsh 6s linear infinite;
+  animation:ptsh 5.5s linear infinite;
 }
-.psub{font-size:12.5px;color:var(--mu);margin-top:4px;font-weight:500}
-.sec-h{display:flex;align-items:center;justify-content:space-between;margin:18px 2px 10px}
-.sec-t{display:flex;align-items:center;gap:8px;font-family:var(--fh);font-size:16.5px;font-weight:800;letter-spacing:-.03em}
-.sec-t .bico{width:28px;height:28px;border-radius:10px;background:var(--aS);border:1px solid rgba(255,74,90,.28);display:grid;place-items:center;color:var(--ok)}
-.sec-link{font-size:12.5px;font-weight:700;color:var(--ok);padding:4px 8px;border-radius:99px}
+.psub{font-size:12.5px;color:var(--mu);font-weight:500}
+.sub{font-size:12px;color:var(--mu);margin-top:2px}
 
-/* Cards & Effects */
-.card,.stat,.ncard,.lcard,.hrow{
-  position:relative;overflow:hidden;border-radius:26px;
-  background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);
+/* ---- Glassmorphic Base Cards (style[5] & style[3]) ---- */
+.card,.rcard,.wdcard,.wdhero,.sc,.lcard,.tool{
+  background:var(--gb)!important;border:var(--gl0)!important;box-shadow:var(--gs)!important;
+  position:relative;overflow:hidden;border-radius:24px;
 }
-.ncard:before,.lcard:before{
-  content:"";position:absolute;inset:0;pointer-events:none;opacity:.055;
-  background:repeating-linear-gradient(135deg,#fff 0 2px,transparent 2px 11px);
-  -webkit-mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,.9));
-  mask-image:linear-gradient(90deg,transparent,rgba(0,0,0,.9));
-}
-[data-mode="light"] .ncard:before,[data-mode="light"] .lcard:before{
-  background:repeating-linear-gradient(135deg,var(--a1) 0 2px,transparent 2px 11px);opacity:.045;
-}
+.rcard{border-radius:26px!important;padding:14px 16px 16px;margin:0 0 12px}
+.rcard:before{content:"";position:absolute;inset:0;background:radial-gradient(160px 90px at 100% 0,rgba(184,41,47,.12),transparent 70%);pointer-events:none}
+.rcard h4{margin:0 0 8px;font-family:var(--fh);font-weight:800;font-size:17px;letter-spacing:-.03em;display:flex;align-items:center;gap:9px}
+.rcard .kv{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.rcard .kv:first-of-type{border-top:0}
+.rcard .kv>span{color:var(--mu);font-weight:600}
+.rcard .acts{display:flex;gap:8px;margin-top:12px}
+.rcard .acts button{flex:1;height:42px;border-radius:999px;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--card2);border:1px solid var(--line)}
+.rcard .acts .g{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 50%),linear-gradient(135deg,#ee3a48,#b3111c)!important;border:1px solid rgba(255,255,255,.4)!important;color:#fff!important;box-shadow:0 10px 22px rgba(184,41,47,.34),inset 0 1.5px 0 rgba(255,255,255,.6)!important}
+.rcard .acts svg{width:17px;height:17px}
+.gni .gb{animation:gnb 3.2s ease-in-out infinite;transform-origin:center}
+.gni .gp{animation:gnp 3.2s ease-in-out infinite;transform-origin:12px 11.5px}
 
-/* Hero Card */
+/* Pills (.cpl / .pill) */
+.cpl{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:800;border:1px solid transparent}
+.cpl.grn{background:rgba(31,200,120,.16);color:#2ad185;border-color:rgba(42,209,133,.32)}
+.cpl.mut{background:rgba(140,130,134,.14);color:var(--mu);border-color:var(--line)}
+.cpl.blu{background:rgba(70,135,255,.16);color:#75aaff;border-color:rgba(117,170,255,.32)}
+.cpl.pur{background:rgba(227,185,90,.16);color:var(--gold);border-color:rgba(227,185,90,.35)}
+:root[data-mode=light] .cpl.grn{background:rgba(22,167,101,.12);color:#12804d;border-color:rgba(22,167,101,.3)}
+:root[data-mode=light] .cpl.blu{background:rgba(184,41,47,.07);color:#c8161f;border-color:rgba(184,41,47,.25)}
+
+.pill{height:36px;padding:0 13px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px;font-weight:800;background:var(--gb);border:var(--gl0);box-shadow:var(--gsb);white-space:nowrap;flex:none}
+.pill.c{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 50%),linear-gradient(135deg,#ee3a48,#b3111c)!important;border:1px solid rgba(255,255,255,.4)!important;color:#fff!important;box-shadow:0 8px 20px rgba(184,41,47,.32),inset 0 1px 0 rgba(255,255,255,.55)!important}
+.pill.sm{height:31px;padding:0 11px;font-size:11.5px}
+.pill svg{width:15px;height:15px}
+.pill:active,.big:active,.ab:active,.row:active{transform:scale(.95)}
+
+/* ---- Hero (.hero2) ---- */
 .hero2{
-  position:relative;overflow:hidden;border-radius:28px;padding:19px 18px 18px;margin-top:12px;
-  background:linear-gradient(135deg,#df2c37 0%,#aa1822 52%,#4c0d13 100%);
-  border:1px solid rgba(255,140,148,.32);box-shadow:0 22px 46px rgba(184,41,47,.36);color:#fff;
+  position:relative;overflow:hidden;border-radius:30px;padding:22px 20px 20px;color:#fff;margin:4px 0 14px;
+  background:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,0) 46%),linear-gradient(135deg,#ee3a48,#b3111c 72%)!important;
+  border:1px solid rgba(255,255,255,.4);
+  box-shadow:0 18px 40px rgba(184,41,47,.32),inset 0 1.5px 0 rgba(255,255,255,.6),inset 0 -16px 28px rgba(255,255,255,.07),inset 14px 0 22px -14px rgba(120,180,255,.5),inset -14px 0 22px -14px rgba(255,200,220,.55)!important;
+  animation:glup .6s cubic-bezier(.2,1,.3,1) both;
 }
-.hero2:after{
-  content:"";position:absolute;top:-30%;left:-50%;width:55%;height:170%;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent);
-  transform:skewX(-22deg);animation:hsw 5.5s ease-in-out infinite;pointer-events:none;
+[data-mode=dark] .hero2{
+  background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,0) 40%),linear-gradient(135deg,#c1202c,#7a0b14 78%)!important;
+  border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 18px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.3),inset 0 -14px 26px rgba(0,0,0,.18)!important;
 }
-.hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.hero-badge{width:46px;height:46px;border-radius:16px;background:rgba(16,8,10,.45);border:1px solid rgba(255,255,255,.18);display:grid;place-items:center;box-shadow:0 10px 22px rgba(0,0,0,.3)}
-.hero-icons{display:grid;grid-template-columns:repeat(2,38px);gap:7px}
-.hico{
-  width:38px;height:38px;border-radius:13px;display:grid;place-items:center;
-  background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(10px);
-  box-shadow:0 8px 16px rgba(0,0,0,.2);
+.hero2:after{content:'';position:absolute;top:-20%;bottom:-20%;width:90px;left:-140px;transform:skewX(-20deg);background:linear-gradient(90deg,transparent,rgba(255,255,255,.32),transparent);animation:glsh 4.2s ease-in-out 1s infinite;pointer-events:none}
+.hero2 .hi{
+  width:68px!important;height:68px!important;border-radius:22px!important;display:grid;place-items:center;margin-bottom:12px;
+  background:radial-gradient(circle at 34% 26%,#40141b,#12070a 74%)!important;
+  border:1px solid rgba(255,255,255,.2)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 8px 18px rgba(0,0,0,.35);
+  animation:glpop .8s cubic-bezier(.2,1.4,.4,1) .2s both;
 }
-.hero-title{font-family:var(--fh);font-size:22px;font-weight:800;letter-spacing:-.03em;margin-top:12px;display:flex;align-items:center;gap:8px}
-.new-tag{font-size:10px;font-weight:800;padding:3px 8px;border-radius:99px;background:rgba(16,8,10,.52);border:1px solid rgba(227,185,90,.55);color:#ffd87c;letter-spacing:.06em}
-.hero-desc{font-size:12.5px;line-height:1.45;color:rgba(255,244,244,.86);margin-top:5px;max-width:240px}
-.hero-cta{
-  margin-top:14px;display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
-  background:rgba(16,8,10,.55);border:1px solid rgba(255,255,255,.26);backdrop-filter:blur(10px);
-  font-size:13px;font-weight:700;color:#fff;transition:transform .16s ease;
+.hero2 .hi .lgi{width:54px;margin:3px 0 0 -2px}
+.hero2 .aic{position:absolute;inset:0;pointer-events:none;z-index:0}
+.hero2 .aic>*{animation:glbob 3.2s ease-in-out infinite alternate}
+.hero2 .aic>*:nth-child(2n){animation-delay:-1.1s}.hero2 .aic>*:nth-child(3n){animation-delay:-2.1s}
+.hero2 .ai{
+  position:absolute;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;
+  background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(0,0,0,.16))!important;
+  border:1px solid rgba(255,255,255,.22)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 8px 16px rgba(0,0,0,.3)!important;
 }
-.hero-cta:active{transform:scale(.95)}
+.hero2 .ai:nth-child(even){width:36px;height:36px;border-radius:12px}
+.hero2 .ai svg{width:24px;height:24px}
+.hero2 h3{margin:0 0 4px;font-family:var(--fh);font-weight:800;font-size:22.5px;letter-spacing:-.035em;position:relative;z-index:1}
+.hero2 p{margin:0 0 16px;font-size:12.5px;line-height:1.45;max-width:68%;color:rgba(255,244,244,.88);position:relative;z-index:1}
+.hero2 .cta-row{display:flex;gap:8px;flex-wrap:wrap;position:relative;z-index:1}
+.hero2 button.cta{
+  font-weight:800;font-size:13.5px;padding:11px 18px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;
+  background:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.08))!important;color:#fff!important;
+  border:1px solid rgba(255,255,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 8px 18px rgba(0,0,0,.28);
+  transition:transform .25s cubic-bezier(.3,1.6,.5,1);
+}
+.hero2 button.cta svg{width:16px;height:16px}
 
-/* 2x2 Stats Grid */
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.stat{padding:14px 15px;border-radius:24px;background:linear-gradient(160deg,var(--card2),var(--card))}
-.stat-lbl{font-size:11.5px;color:var(--mu);font-weight:600}
-.stat-val{font-family:var(--fh);font-size:23px;font-weight:800;letter-spacing:-.03em;margin-top:4px;line-height:1.1}
-.stat-val.gold{color:var(--gold)}
-.stat-val.red{color:var(--ok)}
-.stat-sub{font-size:10.5px;color:var(--mu);margin-top:3px}
+/* ---- Stats (.sg / .sc) ---- */
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 18px}
+.sc{padding:15px 15px 14px;border-radius:24px!important;animation:glup .55s cubic-bezier(.2,1,.3,1) both}
+.sg .sc:nth-child(1){animation-delay:.08s}.sg .sc:nth-child(2){animation-delay:.14s}.sg .sc:nth-child(3){animation-delay:.2s}.sg .sc:nth-child(4){animation-delay:.26s}
+.sc small{display:block;color:var(--mu);font-size:12px;font-weight:600;margin-bottom:5px}
+.sc b{display:block;font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-weight:700;font-size:23px;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--tx)}
+.sc.g b{color:var(--gold)}.sc.r b{color:#ff6b73}
+.sc em{display:block;font-style:normal;font-size:11px;color:var(--mu);margin-top:2px}
 
-/* Pills & Buttons */
-.pill{
-  display:inline-flex;align-items:center;justify-content:center;gap:6px;
-  padding:9px 14px;border-radius:999px;font-size:12.5px;font-weight:700;
-  background:var(--card2);border:1px solid var(--line);transition:transform .16s ease,opacity .16s ease;
+/* ---- Section Headings & Country Chip ---- */
+.shd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 2px 10px}
+.shd .ttl{display:flex;align-items:center;gap:8px;font-family:var(--fh);font-weight:800;font-size:16.5px;letter-spacing:-.03em}
+.shd .ttl .icb{width:30px;height:30px;border-radius:10px;background:var(--aS);border:1px solid rgba(184,41,47,.32);color:var(--ok);display:grid;place-items:center}
+.shd .ttl .icb svg{width:17px;height:17px}
+button.chip{
+  display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px 0 8px;border-radius:999px;
+  background:var(--gb);border:var(--gl0);box-shadow:var(--gsb);font-size:12.5px;font-weight:700;max-width:165px;
 }
-.pill:active{transform:scale(.94)}
-.pill.c{background:linear-gradient(135deg,#e2343e,var(--a1));color:#fff;border-color:rgba(255,112,120,.4);box-shadow:0 10px 26px rgba(184,41,47,.32)}
-.pill.g{background:var(--aS);color:var(--ok);border-color:rgba(255,74,90,.28)}
-.pill.gold{background:rgba(227,185,90,.14);color:var(--gold);border-color:rgba(227,185,90,.35)}
-.pill.sm{padding:6px 11px;font-size:11.5px}
-.pill:disabled{opacity:.48;pointer-events:none}
+button.chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-/* Bar / Filter / Segment */
-.bar{
-  display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;
-  border-radius:999px;background:var(--card);border:1px solid var(--line);margin-bottom:10px;
+/* ---- Crisp Rectangular SVG Flags (.fi) ---- */
+.fi{width:26px;height:18px;border-radius:4px;object-fit:cover;display:inline-block;flex:none;box-shadow:0 2px 6px rgba(0,0,0,.32)}
+.fi.lg{width:32px;height:22px;border-radius:5px}
+
+/* ---- .fxsm Strip ---- */
+.fxsm{
+  display:flex;align-items:center;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:22px;
+  background:rgba(255,255,255,.06);border:var(--gl0);box-shadow:var(--gsb);animation:fxup .5s both;
 }
+:root[data-mode=light] .fxsm{background:#ffeef0}
+.fxsm .tt{font-size:11px;font-weight:800;color:#ff5a68;text-transform:uppercase;letter-spacing:.8px}
+.fxsm .s{flex:1;text-align:center;min-width:0}
+.fxsm .s b{display:block;font-size:18px;font-weight:800;line-height:1.15}
+.fxsm .s small{display:block;font-size:10px;color:var(--mu);font-weight:700;white-space:nowrap}
+.fxsm .bt{display:flex;align-items:center;gap:5px;height:35px;padding:0 12px;border:0;border-radius:99px;font-weight:800;font-size:12px;color:#fff;flex:none;background:linear-gradient(135deg,#f9061c,#d3121f);box-shadow:0 8px 16px rgba(249,6,28,.3)}
+.fxsm .bt.g{background:rgba(255,255,255,.12);box-shadow:none;color:var(--tx)}
+:root[data-mode=light] .fxsm .bt.g{background:#16171c;color:#fff}
+.fxsm .bt:disabled{opacity:.4}
+.fxsm .bt svg{width:15px;height:15px}
+
+/* ---- Active OTP Ticket (.nk) ---- */
+.nk{
+  display:flex;background:var(--gb)!important;border:var(--gl0)!important;box-shadow:var(--gs)!important;
+  border-radius:22px!important;overflow:hidden;margin-bottom:10px;position:relative;animation:fxup .5s cubic-bezier(.2,.9,.3,1) both;
+}
+.nk.rcv{animation:nkbr 2.2s ease-in-out infinite}
+.nk.rcv:after{content:"";position:absolute;top:0;bottom:0;width:70px;left:-90px;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);transform:skewX(-18deg);animation:smn 3.4s infinite;pointer-events:none}
+.nk .stp{
+  width:78px!important;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 4px;
+  color:#fff;text-align:center;border-inline-end:2px dashed rgba(255,255,255,.55);
+  background:linear-gradient(165deg,rgba(255,255,255,.38),rgba(255,255,255,.04) 42%,transparent 60%),linear-gradient(160deg,#f22b3d,#b01024)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.55),inset 0 -16px 24px rgba(90,0,12,.26);text-shadow:0 1px 3px rgba(90,0,12,.4);
+}
+.nk .stp .tl{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.nk .stp small{font-size:9.5px;font-weight:800;opacity:.9;text-transform:uppercase;letter-spacing:.5px}
+.nk .nb{flex:1;min-width:0;padding:12px 12px 10px 14px}
+.nk .nt{display:flex;align-items:center;gap:9px}
+.nk .nm{min-width:0;flex:1}
+.nk .num{font-size:16.5px!important;font-weight:800;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nk .num em.cc{font-style:normal;color:var(--mu);margin-inline-end:2px}
+.nk .nm .sub{font-weight:700;font-size:11.5px;color:var(--mu);display:flex;align-items:center;gap:5px;margin-top:2px}
+.nk .ia .cpb{width:34px;height:34px;border-radius:12px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;color:var(--tx)}
+.nk .ia .cpb svg{width:17px;height:17px}
+.nk .otr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;margin-top:8px;border-top:1px solid var(--line)}
+.nk .otr .cd{font-size:21px;font-weight:800;letter-spacing:4px;padding:3px 12px;border-radius:12px;color:#ff6b78;background:rgba(225,29,46,.22);border:1px solid rgba(255,110,125,.38)}
+.nk .ft{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.nk .fxch{display:flex;gap:6px;margin-inline-start:auto}
+.nk .fxch button{height:30px;padding:0 10px;border-radius:99px;border:1px solid rgba(140,130,140,.28);background:rgba(140,130,140,.12);font-weight:800;font-size:11px;display:flex;align-items:center;gap:4px}
+.nk .fxch .rel{color:#ff5a68}
+
+/* ---- Concentric Empty Card ---- */
+.emp-outer{padding:10px;border-radius:28px!important}
+.emp-inner{border-radius:22px;padding:28px 16px;text-align:center;background:radial-gradient(circle at 50% 0,rgba(184,41,47,.16),transparent 65%),var(--card2);border:1px solid var(--line)}
+.emp-ic{width:54px;height:54px;margin:0 auto 12px;border-radius:50%;background:rgba(184,41,47,.22);border:1px solid rgba(255,74,90,.35);display:grid;place-items:center;color:var(--ok)}
+.emp-ic svg{width:24px;height:24px}
+
+/* ---- Home Bottom Controls (.agrid.rb + .big) ---- */
+.agrid.rb{display:flex;justify-content:space-around;gap:6px;margin:16px 0 14px}
+.agrid.rb .ab{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--mu)}
+.agrid.rb .ab i{width:50px;height:50px;border-radius:50%;background:var(--gb);border:var(--gl0);box-shadow:var(--gsb);display:grid;place-items:center;color:var(--tx)}
+.agrid.rb .ab i svg{width:21px;height:21px}
+.agrid.rb .ab.hl i{color:var(--ok);border-color:rgba(255,74,90,.42)!important}
+.agrid.rb .ab:disabled{opacity:.4}
+button.big{
+  position:relative;overflow:hidden;width:100%;height:54px;border-radius:22px!important;
+  display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;font-size:14.5px;
+  background:var(--gb);border:var(--gl0);box-shadow:var(--gs);
+}
+button.big:after{content:"";position:absolute;top:0;bottom:0;width:54px;left:-90px;background:linear-gradient(100deg,transparent,rgba(255,255,255,.3),transparent);transform:skewX(-18deg);animation:smb 3.2s ease-in-out infinite}
+button.big em{position:absolute;inset-inline-end:16px;font-style:normal;display:grid;color:var(--mu)}
+button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
+
+/* ---- Live Chart (.fxh) + Hit Cards (.fxc) ---- */
+.fxh{position:relative;overflow:hidden;border-radius:26px;padding:14px;margin:0 0 12px;color:#fff;background:radial-gradient(130% 150% at 0 0,#ff3a4c,#d3121f 55%,#a30d18);box-shadow:0 14px 30px rgba(200,20,35,.32);animation:fxup .6s cubic-bezier(.2,.9,.3,1) both}
+.fxh:before{content:'';position:absolute;right:-40px;top:-60px;width:170px;height:170px;border-radius:50%;background:rgba(255,255,255,.12);pointer-events:none}
+.fxh .hd{position:relative;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.fxh .hd small{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.4px}
+.fxh .hd small i{width:8px;height:8px;border-radius:50%;background:#fff;position:relative}
+.fxh .hd small i:after{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.8);animation:smr 1.2s infinite}
+.fxh .tot{font-size:26px;font-weight:900;line-height:1.1}.fxh .tot span{font-size:14px;font-weight:800}
+.fxh .top1{display:flex;gap:6px;align-items:center;padding:4px 10px 4px 5px;border-radius:99px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.34);font-size:12px;font-weight:800}
+.fxh .pn{position:relative;background:rgba(255,255,255,.96);border-radius:18px;margin-top:10px;padding:10px 8px 6px}
+.fxh .cd{transform-box:fill-box;transform-origin:bottom}
+.fxh.an .cd{animation:fxgr .55s cubic-bezier(.2,.9,.3,1.3) both}
+.fxh .lv{animation:fxtk 1s ease-in-out infinite alternate}
+.fxh .lg{position:relative;display:flex;gap:5px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+.fxh .lg::-webkit-scrollbar{display:none}
+.fxh .lg div{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:5px;padding:5px 9px;border-radius:12px;font-size:11px;font-weight:800;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.22);white-space:nowrap}
+.fxh .lg div.on{background:#fff;color:#d3121f;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+
+.fxi{position:relative;display:grid;place-items:center;flex:none;overflow:hidden;color:#fff;font-weight:800;line-height:1;border-radius:11px;background:#fff}
+.fxi svg{width:72%;height:72%}
+.fxl{display:flex;flex-direction:column;gap:9px}
+.fxc{
+  position:relative;overflow:hidden;border-radius:20px;padding:11px 13px;color:#14151a;
+  background:linear-gradient(135deg,hsl(var(--h),85%,93%),#fff 64%);border:1px solid #fff;
+  box-shadow:0 10px 22px hsla(var(--h),60%,35%,.14);animation:fxup .5s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--i,0)*55ms);
+}
+:root[data-mode=dark] .fxc{background:linear-gradient(135deg,hsl(var(--h),38%,19%),#1a1c23 64%);border-color:rgba(255,255,255,.08);color:#fff;box-shadow:0 10px 22px rgba(0,0,0,.35)}
+.fxc .w{position:absolute;right:-4px;top:-20px;font-size:84px;font-weight:900;color:hsla(var(--h),70%,45%,.1);line-height:1;pointer-events:none}
+.fxc .t{position:relative;display:flex;align-items:center;gap:10px}
+.fxc .t .fxi{width:36px;height:36px;border-radius:12px;font-size:16px;box-shadow:0 6px 12px hsla(var(--h),70%,35%,.3)}
+.fxc .n{min-width:0;flex:1}
+.fxc .n b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fxc .n small{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:#8a8d97}
+.fxc .n small .fi{width:18px;height:13px;border-radius:3px}
+.fxc .tm{align-self:flex-start;font-size:11px;font-weight:800;color:#8a8d97;white-space:nowrap}
+.fxc .b{position:relative;display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px}
+.fxc .no{font:800 15.5px ui-monospace,Menlo,monospace;letter-spacing:.4px;white-space:nowrap}
+.fxc .use{display:flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 13px;border:0;border-radius:99px;background:linear-gradient(135deg,#f9061c,#d3121f);color:#fff;font-weight:800;font-size:11.5px;box-shadow:0 8px 16px rgba(249,6,28,.35)}
+.fxc .use i{width:22px;height:22px;border-radius:50%;background:#fff;color:#f9061c;display:grid;place-items:center;font-style:normal;font-size:13px}
+.fxc blockquote{position:relative;margin:8px 0 0;padding:6px 10px;border-left:3px solid hsl(var(--h),70%,48%);border-radius:4px 10px 10px 4px;background:hsla(var(--h),60%,50%,.1);font-size:11.5px;line-height:1.5;color:#4b4e59}
+:root[data-mode=dark] .fxc blockquote{color:#c9cbd3}
+.fxc blockquote i{font-style:normal;letter-spacing:2px;font-weight:800;padding:1px 7px;border-radius:99px;background:rgba(31,200,120,.16);color:#16a765}
+
+/* ---- Profile Cover Card (.fxp) ---- */
+.fxp{display:flex;flex-direction:column;gap:12px;font-weight:700}
+.fxpc{position:relative;border-radius:26px;overflow:hidden;background:#1a1c23;box-shadow:0 12px 28px rgba(0,0,0,.4);animation:fxup .55s both;border:1px solid var(--line)}
+:root[data-mode=light] .fxpc{background:#fff;box-shadow:0 12px 28px rgba(20,20,40,.12)}
+.fxcv{height:96px;position:relative;overflow:hidden;background:radial-gradient(120% 160% at 0 0,#ff3a4c,#d3121f 70%)}
+.fxcv>span.id{position:absolute;right:16px;top:12px;color:#fff;font-size:12px;font-weight:800;z-index:2}
+.fxsp{position:absolute;bottom:-10px;border-radius:50%;background:#fdaab2;box-shadow:0 0 8px 2px #fb5161;animation:fxsu linear infinite}
+.fxgl{position:absolute;left:0;right:0;bottom:-40px;height:80px;background:radial-gradient(closest-side,rgba(252,125,137,.75),transparent);animation:fxg 2s ease-in-out infinite}
+.fxav{position:absolute;left:18px;top:62px;width:62px;height:62px;border-radius:21px;background:#16171c;color:#fa4c5b;border:4px solid #1a1c23;font-size:26px;font-weight:800;display:grid;place-items:center;overflow:hidden;z-index:3}
+:root[data-mode=light] .fxav{border-color:#fff}
+.fxav img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fxbd{padding:40px 18px 16px}.fxbd .nm{font-size:17px;font-weight:800}.fxbd .sm{font-size:11.5px;color:#8a8d97;font-weight:700}
+.fxmn{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:14px;padding:14px;border-radius:20px;background:#262830}
+:root[data-mode=light] .fxmn{background:#ffeef0}
+.fxmn small{font-size:10.5px;letter-spacing:1px;color:#8a8d97;font-weight:800}
+.fxmn b{font-size:28px;display:block;line-height:1.2;color:var(--gold)}
+.fxwd{height:44px;padding:0 20px;border:0;border-radius:14px;background:#f9061c;color:#fff;font-weight:800}
+:root[data-mode=light] .fxwd{background:#16171c}
+.fxgp{background:#1a1c23;border-radius:26px;box-shadow:0 10px 24px rgba(0,0,0,.35);overflow:hidden;animation:fxup .6s .08s both;border:1px solid var(--line)}
+:root[data-mode=light] .fxgp{background:#fff;box-shadow:0 10px 24px rgba(20,20,40,.1)}
+.fxs3{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:12px}
+.fxs3>div{background:#262830;border-radius:16px;text-align:center;padding:10px 4px;font-size:15px;font-weight:800;line-height:1.3}
+:root[data-mode=light] .fxs3>div{background:#ffeef0}
+.fxs3 svg{width:22px;height:22px;display:block;margin:0 auto 4px;color:#f9061c;fill:none;stroke:currentColor}
+.fxs3 small{display:block;font-size:10.5px;color:#8a8d97}
+.fxhh{padding:12px 16px 4px;font-size:11px;color:#8a8d97;border-top:1px solid var(--line);text-transform:uppercase;letter-spacing:.8px}
+.fxli{display:flex;align-items:center;gap:12px;width:100%;padding:11px 16px;border:0;border-top:1px solid var(--line);background:none;text-align:start;font-weight:700}
+.fxli:active{background:rgba(249,6,28,.07)}
+.fxli .ic{width:38px;height:38px;border-radius:13px;background:#262830;color:#f9061c;display:grid;place-items:center;flex:none}
+:root[data-mode=light] .fxli .ic{background:#ffeef0}
+.fxli .ic svg{width:20px;height:20px;fill:none;stroke:currentColor}
+.fxli .tx{min-width:0;flex:1}.fxli .tx b{display:block;font-size:13.5px}.fxli .tx small{display:block;font-size:11px;color:#8a8d97;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fxli .go{margin-inline-start:auto;color:#f9061c;font-size:22px;line-height:1}
+
+/* ---- Wallet / Payment Method Stickers (.wmt / .wwarn / .tli) ---- */
+.wmt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.wmt{position:relative;background:var(--gb)!important;border:var(--gl0)!important;box-shadow:var(--gs)!important;border-radius:22px;padding:14px 6px 12px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.wmt b{font-size:13px}
+.wmt.on{background:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 50%),linear-gradient(135deg,#ee3a48,#b3111c)!important;border:1px solid rgba(255,255,255,.4)!important;color:#fff!important}
+.wmt u{position:absolute;top:7px;inset-inline-end:7px;width:20px;height:20px;border-radius:50%;background:#fff;color:var(--a1);display:grid;place-items:center;text-decoration:none}
+.wmt u svg{width:13px;height:13px}
+.wwarn{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:18px;margin-top:12px;font-size:12px;font-weight:700;background:linear-gradient(180deg,rgba(245,170,30,.16),rgba(245,170,30,.07))!important;border:1px solid rgba(245,170,30,.3)!important}
+:root[data-mode=light] .wwarn{background:linear-gradient(180deg,rgba(255,244,214,.95),rgba(255,236,190,.75))!important}
+.wwarn svg{width:20px;height:20px;color:var(--gold);flex:none}
+.tli{display:flex;align-items:center;gap:10px;width:100%;background:var(--gb);border:var(--gl0);box-shadow:var(--gsb);border-radius:18px;padding:11px 13px;margin-bottom:8px}
+.tli .sv{width:34px;height:34px;border-radius:10px;background:var(--aS);color:var(--ok);display:grid;place-items:center;flex:none}
+.tli .tm{flex:1;min-width:0}.tli .tm b{display:block;font-size:13px}.tli .tm small{color:var(--mu);font-size:11px}
+
+/* ---- Segs & Inputs ---- */
 .segs{display:flex;gap:5px;padding:4px;border-radius:999px;background:var(--card2);border:1px solid var(--line)}
-.seg{flex:1;padding:8px 10px;border-radius:999px;font-size:12px;font-weight:700;color:var(--mu);transition:all .18s ease}
-.seg.on{background:linear-gradient(135deg,#dc2e38,var(--a1));color:#fff;box-shadow:0 6px 16px rgba(184,41,47,.32)}
+.seg{flex:1;padding:8px 8px;border-radius:999px;font-size:12px;font-weight:800;color:var(--mu);transition:all .18s}
+.seg.on{background:linear-gradient(135deg,#ee3a48,#b3111c);color:#fff;box-shadow:0 6px 16px rgba(184,41,47,.32)}
+.inp-wrap{display:flex;align-items:center;gap:8px;padding:11px 14px;border-radius:18px;background:var(--card2);border:1px solid var(--line)}
+.inp-wrap input{width:100%;font-size:13.5px;font-weight:600;min-width:0}
 
-/* Inputs */
-.inp-wrap{
-  display:flex;align-items:center;gap:8px;padding:11px 14px;border-radius:18px;
-  background:var(--card2);border:1px solid var(--line);
-}
-.inp-wrap input{width:100%;font-size:13.5px;font-weight:600}
-.inp-wrap input::placeholder{color:var(--mu)}
-
-/* Service / Range / TG rows */
-.svc-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.svc-card{
-  padding:14px;border-radius:24px;background:var(--card);border:1px solid var(--line);
-  display:flex;flex-direction:column;gap:8px;text-align:left;transition:transform .16s ease,border-color .16s ease;
-}
-.svc-card:active{transform:scale(.96);border-color:var(--a1)}
-.svc-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.svc-ic{width:38px;height:38px;border-radius:14px;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line)}
-.svc-rate{font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:99px;background:rgba(227,185,90,.15);color:var(--gold);border:1px solid rgba(227,185,90,.3)}
-.svc-rate.free{background:rgba(38,201,127,.14);color:#3be395;border-color:rgba(59,227,149,.35)}
-.svc-name{font-family:var(--fh);font-size:15px;font-weight:800;letter-spacing:-.02em}
-.svc-meta{font-size:11.5px;color:var(--mu);display:flex;align-items:center;gap:5px}
-
-.lrow{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:13px 14px;border-radius:22px;background:var(--card);border:1px solid var(--line);margin-bottom:8px;
-}
-.lrow:active{transform:scale(.98)}
-.lrow-l{display:flex;align-items:center;gap:11px;flex:1;min-width:0;overflow:hidden}
-.lrow-l>div{min-width:0;flex:1}
-.lrow>.pill,.lrow>button,.lrow>span{flex-shrink:0}
-.lrow-ic{width:40px;height:40px;border-radius:14px;background:var(--card2);border:1px solid var(--line);display:grid;place-items:center;font-size:20px;flex-shrink:0}
-.lrow-t{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.lrow-s{font-size:11.5px;color:var(--mu);margin-top:2px}
-
-/* Active OTP Cards */
-.ncard{padding:16px;margin-bottom:10px}
-.pulse-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(255,74,90,.7);animation:pl 1.5s infinite}
-.otp-code-box{
-  margin-top:10px;padding:12px 14px;border-radius:18px;background:rgba(59,227,149,.10);
-  border:1px solid rgba(59,227,149,.34);display:flex;align-items:center;justify-content:space-between;gap:10px;
-}
-.otp-code-val{font-family:var(--fh);font-size:24px;font-weight:800;letter-spacing:.12em;color:#4af0a3}
-.act-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
-.ab{
-  display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 4px;border-radius:18px;
-  background:var(--card2);border:1px solid var(--line);font-size:10.5px;font-weight:700;color:var(--mu);
-  transition:transform .15s ease;
-}
-.ab:active{transform:scale(.94)}
-.ab.pr{background:linear-gradient(135deg,#e2343e,var(--a1));color:#fff;border-color:rgba(255,112,120,.38)}
-
-/* Empty State */
-.empty{padding:28px 18px;text-align:center}
-.empty-ic{width:54px;height:54px;margin:0 auto 12px;border-radius:50%;background:var(--aS);border:1px solid rgba(255,74,90,.3);display:grid;place-items:center;color:var(--ok)}
-.empty h4{font-family:var(--fh);font-size:15.5px;font-weight:800}
-.empty p{font-size:12px;color:var(--mu);margin-top:4px;line-height:1.4}
-
-/* Profile Card */
-.prof-hero{
-  padding:18px;border-radius:28px;border:1px solid rgba(255,74,90,.28);
-  background:linear-gradient(155deg,rgba(184,41,47,.32),var(--card) 58%);box-shadow:var(--sh);
-}
-.prof-id{font-size:11px;font-weight:800;color:var(--ok);letter-spacing:.05em;text-align:right}
-.prof-bal{
-  margin-top:14px;padding:13px 15px;border-radius:22px;background:rgba(10,7,8,.55);
-  border:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;
-}
-[data-mode="light"] .prof-bal{background:rgba(255,255,255,.78)}
-
-/* Grouped Menu Card */
-.grp-lbl{font-size:10.5px;font-weight:800;letter-spacing:.12em;color:var(--gold);text-transform:uppercase;margin:16px 6px 8px}
-.grp-card{border-radius:24px;background:var(--card);border:1px solid var(--line);overflow:hidden}
-.grp-row{
-  width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;
-  padding:13px 15px;border-bottom:1px solid var(--line);text-align:left;
-}
-.grp-row:last-child{border-bottom:0}
-.grp-row:active{background:var(--card2)}
-.grp-l{display:flex;align-items:center;gap:11px}
-.grp-ic{width:34px;height:34px;border-radius:11px;background:var(--aS);color:var(--ok);display:grid;place-items:center}
-
-/* Liquid-Glass Floating Bottom Nav */
-.glnv{
-  position:fixed;left:50%;bottom:calc(12px + var(--sb));transform:translateX(-50%);
-  width:calc(100% - 20px);max-width:416px;height:66px;z-index:60;
-  animation:glnav .45s cubic-bezier(.22,1,.36,1);
-}
+/* ---- Liquid-Glass Floating Bottom Nav (.glnv) ---- */
+.glnv{direction:ltr;position:fixed;left:12px;right:12px;bottom:calc(16px + var(--sb));z-index:20;display:flex;justify-content:center;pointer-events:none;animation:glnav .7s cubic-bezier(.2,1,.3,1) .15s both}
 .glbr{
-  position:relative;width:100%;height:100%;border-radius:99px;overflow:hidden;
-  background:linear-gradient(180deg,rgba(44,30,34,.82),rgba(16,11,13,.88));
-  backdrop-filter:blur(22px) saturate(180%);
-  box-shadow:
-    0 18px 40px rgba(0,0,0,.55),
-    inset 1.5px 0 4px rgba(120,175,255,.16),
-    inset -1.5px 0 4px rgba(255,95,120,.22),
-    inset 0 1px 1px rgba(255,255,255,.16);
+  pointer-events:auto;width:100%;max-width:420px;height:68px;border-radius:99px;position:relative;touch-action:pan-y;
+  background:linear-gradient(180deg,rgba(54,40,44,.9),rgba(16,11,13,.94))!important;
+  box-shadow:0 18px 34px rgba(0,0,0,.6),0 4px 10px rgba(0,0,0,.45),inset 0 8px 12px -8px rgba(255,255,255,.28),inset 0 -10px 14px -10px rgba(255,255,255,.08),inset 14px 0 18px -12px rgba(90,160,255,.22),inset -14px 0 18px -12px rgba(255,90,120,.28);
+  backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);
 }
-[data-mode="light"] .glbr{
-  background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(244,237,236,.92));
-  box-shadow:0 16px 36px rgba(45,18,22,.16),inset 0 1px 0 rgba(255,255,255,.9);
+:root[data-mode=light] .glbr{
+  background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(244,245,250,.92))!important;
+  box-shadow:0 18px 34px rgba(20,24,44,.22),0 4px 10px rgba(20,24,44,.14),inset 0 10px 14px -8px #fff,inset 0 -12px 16px -10px rgba(255,255,255,.95),inset 14px 0 18px -12px rgba(90,160,255,.45),inset -14px 0 18px -12px rgba(255,140,170,.45);
 }
-.glbr:before{
-  content:"";position:absolute;inset:0;border-radius:99px;padding:1px;pointer-events:none;
-  background:linear-gradient(135deg,rgba(255,255,255,.26),rgba(255,74,90,.28),rgba(255,255,255,.06));
-  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
-  -webkit-mask-composite:xor;mask-composite:exclude;
-}
-.glsc{width:100%;height:100%;overflow-x:auto;scrollbar-width:none;padding:0 4px}
-.glsc::-webkit-scrollbar{display:none}
-.glin{position:relative;display:flex;align-items:center;height:100%;width:100%}
-.gll{
-  flex:1 1 0;min-width:46px;height:54px;border-radius:99px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  font-size:9.5px;font-weight:700;color:var(--mu);position:relative;z-index:2;transition:color .2s ease,transform .15s ease;white-space:nowrap;
-}
-.gll:active{transform:scale(.92)}
-.gll.on{color:var(--ok)}
-.gll.gmid .mid-ring{
-  width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
-  background:linear-gradient(135deg,#e7323d,var(--a1));color:#fff;box-shadow:0 6px 16px rgba(184,41,47,.42);
-}
-.glpd{
-  position:absolute;top:6px;height:54px;border-radius:99px;z-index:1;pointer-events:none;
-  background:radial-gradient(circle at 50% 25%,rgba(255,90,104,.26),rgba(184,41,47,.12));
-  border:1px solid rgba(255,100,112,.28);transition:left .28s cubic-bezier(.22,1,.36,1),width .28s cubic-bezier(.22,1,.36,1);
-}
+.glbr:before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:linear-gradient(165deg,rgba(255,255,255,.7) 0,rgba(255,255,255,.35) 14%,rgba(255,255,255,.08) 40%,rgba(255,255,255,.06) 62%,rgba(255,255,255,.4) 90%,rgba(255,255,255,.2));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.glsc{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
+.glin{position:relative;height:100%;width:100%}
+.gll{position:absolute;inset:0 6px;display:grid;grid-template-columns:repeat(7,1fr);pointer-events:none;z-index:2}
+.gll>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:700;color:#c9c4c6;white-space:nowrap;transition:transform .25s cubic-bezier(.3,1.6,.5,1);cursor:pointer;pointer-events:auto}
+:root[data-mode=light] .gll>div{color:#4a4a50}
+.gll>div.gmid{transform:scale(1.14)}
+.gll svg{width:21px;height:21px;fill:currentColor}
+.gll.glhi>div{color:#ff4a5a}
+:root[data-mode=light] .gll.glhi>div{color:#e11d2e}
+.glpd,.glls,.glhc{position:absolute;left:0;will-change:transform;pointer-events:none}
+.glpd,.glls{top:6px;height:56px;border-radius:99px}
+.glpd{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 1px 1px rgba(255,255,255,.35),inset 0 -1px 1px rgba(255,255,255,.12)}
+:root[data-mode=light] .glpd{background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.32));box-shadow:0 4px 12px rgba(20,24,44,.16),inset 0 1.5px 1px #fff,inset 0 -1.5px 1px #fff}
+.glhc{top:6px;bottom:6px;overflow:hidden;border-radius:99px;z-index:2}
+.glhc>.gll.glhi{inset:auto;left:0;top:-6px;height:68px;pointer-events:none}
+.glhc>.gll.glhi>div{pointer-events:none}
+.glin,.glpd,.glhc,.glhc>.gll.glhi{transition:transform .34s cubic-bezier(.25,.9,.3,1)}
+.glls{z-index:3;transition:transform .34s cubic-bezier(.25,.9,.3,1),top .14s,height .14s,box-shadow .14s}
+.glbr.drag .glin,.glbr.drag .glpd,.glbr.drag .glhc,.glbr.drag .glhc>.gll.glhi{transition:none}
+.glbr.drag .glls{top:-9px;height:86px;backdrop-filter:brightness(1.06) saturate(200%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5),inset 0 8px 12px rgba(255,255,255,.18),inset 12px 0 14px -4px rgba(90,170,255,.3),inset -12px 0 14px -4px rgba(255,100,130,.3),0 14px 30px rgba(0,0,0,.5);background:rgba(255,255,255,.06)}
+.glbr.drag .glpd{opacity:0}
 
-/* Floating Action Button (#fchat) */
-#fchat{
-  position:fixed;right:16px;bottom:calc(88px + var(--sb));z-index:55;
-  width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
-  background:radial-gradient(circle at 35% 30%,#381519,#15090b);
-  border:2.5px solid var(--a1);box-shadow:0 12px 28px rgba(184,41,47,.45);
-  transition:transform .18s ease;
-}
-#fchat:active{transform:scale(.9)}
+/* ---- Bare Floating Crimson Plane FAB (#fchat.fchat.gn) + Lightning Sparks ---- */
+.fchat{position:fixed;inset-inline-end:14px;bottom:calc(104px + var(--sb))!important;z-index:12;display:grid;place-items:center}
+.fchat.gn{background:none!important;border:0!important;box-shadow:none!important;width:72px!important;height:72px!important;overflow:visible}
+.fchat.gn .lgi{width:62px;margin:0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.55))}
+.fchat.gn .lgi .lgp{animation:lgfly 3.6s ease-in-out infinite,lgel 1.7s ease-in-out infinite}
+.fchat .elc{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);pointer-events:none;overflow:visible}
+.elc.sme svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;opacity:0;filter:drop-shadow(0 0 3px #ffc23d) drop-shadow(0 0 7px rgba(255,120,60,.7))}
+.sme .y path{stroke:#ffd45a!important}
+.sme .a{animation:sma 2s infinite}.sme .y{animation:smy 2s infinite}
 
-/* Overlay & Bottom Sheet */
-#ov{
-  position:fixed;inset:0;z-index:80;background:rgba(6,4,5,.62);backdrop-filter:blur(6px);
-  opacity:0;visibility:hidden;transition:all .24s ease;
-}
+/* ---- Overlay, Sheet, Drawer, Popover, Toast ---- */
+#ov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.44);backdrop-filter:blur(5px);opacity:0;visibility:hidden;transition:all .24s ease}
+:root[data-mode=light] #ov{background:rgba(30,12,14,.28)}
 #ov.on{opacity:1;visibility:visible}
 #sheet{
   position:fixed;left:0;right:0;bottom:0;margin:0 auto;transform:translateY(105%);z-index:97;
-  width:100%;max-width:440px;max-height:84vh;overflow-y:auto;
-  border-radius:32px 32px 0 0;padding:10px 16px calc(24px + var(--sb));
-  background:linear-gradient(180deg,rgba(40,29,33,.95),rgba(16,11,13,.98));
-  backdrop-filter:blur(22px) saturate(160%);border-top:1px solid rgba(255,255,255,.14);
-  box-shadow:0 -18px 50px rgba(0,0,0,.6);transition:transform .32s cubic-bezier(.22,1,.36,1);
+  width:100%;max-width:440px;max-height:84vh;overflow-y:auto;border-radius:32px 32px 0 0;padding:10px 16px calc(26px + var(--sb));
+  background:linear-gradient(180deg,rgb(38,27,31),rgb(19,13,15))!important;
+  border-top:1px solid rgba(255,255,255,.16)!important;box-shadow:0 -14px 44px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.22)!important;
+  transition:transform .32s cubic-bezier(.22,1,.36,1);will-change:transform;
 }
-[data-mode="light"] #sheet{
-  background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(246,242,240,.98));
-  border-top:1px solid var(--line);
-}
+:root[data-mode=light] #sheet{background:linear-gradient(180deg,rgb(252,248,247),rgb(245,239,239))!important;border-top-color:rgba(255,255,255,.9)!important;box-shadow:0 -14px 44px rgba(0,0,0,.22)!important}
 #sheet.on{transform:translateY(0)}
-.gh{width:56px;height:5px;border-radius:99px;background:rgba(255,255,255,.22);margin:0 auto 14px}
-[data-mode="light"] .gh{background:var(--line)}
+.gh{width:54px;height:5px;border-radius:99px;background:rgba(255,255,255,.22);margin:0 auto 14px}
+:root[data-mode=light] .gh{background:var(--line)}
+.fsx{position:absolute;top:14px;inset-inline-end:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);display:grid;place-items:center}
+:root[data-mode=light] .fsx{background:rgba(255,255,255,.7);border-color:rgba(120,120,140,.25)}
+.fsx svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.sheet .sl{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+.sheet .sl .row{
+  display:flex;align-items:center;gap:12px;padding:12px 13px;border-radius:18px;width:100%;text-align:start;
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+}
+:root[data-mode=light] .sheet .sl .row{background:rgba(255,255,255,.78);border-color:rgba(255,255,255,.92)!important;box-shadow:0 6px 16px rgba(20,24,44,.08)}
+.sheet .sl .row.hot{border-color:rgba(225,29,46,.5)!important;background:linear-gradient(135deg,rgba(225,29,46,.22),rgba(255,255,255,.04))}
+:root[data-mode=light] .sheet .sl .row.hot{background:linear-gradient(135deg,rgba(225,29,46,.12),rgba(255,255,255,.78))}
+.sheet .row .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--card2)}
+.sheet .row .nm{flex:1;min-width:0;font-weight:800;font-size:15px}
+.sheet .row .nm small{display:block;font-size:11.5px;color:var(--mu);font-weight:700}
+.hotl{display:flex!important;align-items:center;gap:5px;margin-top:2px;color:#ff4a5a!important;font-weight:800!important;font-size:11.5px!important}
+.hotl s{width:6px;height:6px;border-radius:50%;background:currentColor;position:relative;display:inline-block}
+.hotl s:after{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.8);animation:smr 1.4s infinite}
+.sheet .row .ct{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800;background:rgba(31,138,91,.16);color:#2ad185;flex:none}
+.sheet .row>svg{width:17px;height:17px;color:var(--mu);flex:none}
 
-/* Slide-out Drawer (#drw) */
+/* Glass Drawer (#drw) */
 #drw{
-  position:fixed;top:0;left:0;bottom:0;z-index:95;width:min(84vw,340px);
-  transform:translateX(-106%);transition:transform .28s cubic-bezier(.22,1,.36,1);
-  background:linear-gradient(180deg,rgba(28,19,21,.96),rgba(12,8,9,.98));
-  backdrop-filter:blur(24px) saturate(170%);border-right:1px solid var(--line);
-  padding:16px 14px calc(24px + var(--sb));overflow-y:auto;
+  position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(84vw,340px);z-index:95;
+  transform:translateX(-106%);transition:transform .34s cubic-bezier(.2,.85,.25,1);overflow-y:auto;
+  padding:16px 14px calc(24px + var(--sb));border-radius:0 30px 30px 0!important;
+  background:linear-gradient(180deg,rgba(58,44,48,.76),rgba(14,9,11,.88))!important;
+  backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  border-right:1px solid rgba(255,255,255,.14)!important;box-shadow:0 24px 50px rgba(0,0,0,.6)!important;
 }
-[data-mode="light"] #drw{background:linear-gradient(180deg,#fff,#f6f2f0)}
+:root[data-mode=light] #drw{background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(246,247,251,.84))!important;border-right-color:rgba(255,255,255,.9)!important}
 #drw.on{transform:translateX(0)}
-.drw-it{
-  width:100%;display:flex;align-items:center;justify-content:space-between;
-  padding:10px 12px;border-radius:14px;font-size:13.5px;font-weight:700;text-align:left;margin-bottom:2px;
-}
-.drw-it.on,.drw-it:active{background:var(--aS);color:var(--ok)}
+#drw .dh{display:flex;align-items:center;gap:9px;margin:2px 4px 14px}
+#drw .dh .lgi{width:40px}
+#drw .dh b{font-family:var(--fh);font-weight:800;font-size:20px;letter-spacing:-.04em}
+#drw .dh b i{font-style:normal;color:var(--a1)}
+#drw .ds{display:flex;align-items:center;gap:9px;padding:0 8px 6px;height:40px;margin-bottom:10px;border-bottom:1.5px solid rgba(255,255,255,.32)}
+:root[data-mode=light] #drw .ds{border-bottom-color:rgba(60,30,36,.35)}
+#drw .ds svg{width:18px;height:18px;color:var(--mu)}
+#drw .ds input{flex:1;font-size:13.5px;min-width:0}
+#drw .sec{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 8px 6px;color:#ffd27a;font-weight:800;font-size:11.5px;letter-spacing:.2em}
+:root[data-mode=light] #drw .sec{color:#8a5a00}
+#drw .it{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;border-radius:14px;font-weight:800;font-size:14px;text-align:start;margin:2px 0;position:relative}
+#drw .it svg{width:21px;height:21px;flex:none;color:var(--mu)}
+#drw .it.on{color:#ff5566!important}
+#drw .it.on svg{color:#ff5566!important}
+#drw .it.on:before{content:'';position:absolute;inset-inline-start:0;top:24%;bottom:24%;width:4px;border-radius:4px;background:#e0162b}
 
-/* Avatar Popover (#pdd) */
+/* Frosted Popover (#pdd) */
 #pdd{
-  position:fixed;top:58px;right:14px;z-index:96;width:248px;border-radius:26px;padding:12px;
-  background:linear-gradient(180deg,rgba(42,30,34,.92),rgba(18,12,14,.96));
-  backdrop-filter:blur(28px) saturate(200%);border:1px solid rgba(255,255,255,.16);
-  box-shadow:0 24px 56px rgba(0,0,0,.62);display:none;animation:pddin .2s cubic-bezier(.22,1,.36,1);
+  position:fixed;top:56px;right:14px;z-index:96;width:min(242px,calc(100vw - 24px));border-radius:26px!important;padding:8px 0 6px;display:none;
+  background:linear-gradient(180deg,rgba(58,44,48,.78),rgba(14,9,11,.88))!important;
+  backdrop-filter:blur(28px) saturate(200%);-webkit-backdrop-filter:blur(28px) saturate(200%);
+  border:1px solid rgba(255,255,255,.16)!important;box-shadow:0 24px 50px rgba(0,0,0,.6)!important;
+  transform-origin:90% 0;animation:pddin .2s cubic-bezier(.2,.9,.3,1.1) both;
 }
-[data-mode="light"] #pdd{background:rgba(255,255,255,.96);border-color:var(--line)}
+:root[data-mode=light] #pdd{background:linear-gradient(180deg,rgba(255,255,255,.88),rgba(246,247,251,.84))!important;border-color:rgba(255,255,255,.9)!important}
 #pdd.on{display:block}
+#pdd .pi{display:flex;align-items:center;gap:10px;width:100%;padding:9px 15px;font-weight:700;font-size:13.5px;text-align:start}
+#pdd .pi svg{width:18px;height:18px;color:var(--mu);flex:none}
+#pdd hr{border:0;border-top:1px solid var(--line);margin:5px 0}
+#pdd h6{margin:8px 14px 6px;font-size:10px;letter-spacing:.14em;color:var(--mu);font-weight:700}
+#pdd .sg3{display:flex;gap:6px;padding:0 11px 5px}
+#pdd .sg3 button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px 7px;border-radius:12px;border:1.5px solid var(--line);color:var(--mu);font-weight:700;font-size:11.5px;background:var(--card2)}
+#pdd .sg3 button svg{width:17px;height:17px}
+#pdd .sg3 button.on{border-color:var(--tx);color:var(--tx);background:transparent}
+#pdd .sg3.row2 button{flex-direction:row;justify-content:center;gap:6px;padding:8px 2px}
 
-/* Toast */
-.toast{
-  position:fixed;left:50%;bottom:calc(90px + var(--sb));transform:translate(-50%,20px);z-index:120;
-  padding:10px 16px;border-radius:999px;background:rgba(20,14,15,.95);color:#fff;
-  border:1px solid rgba(255,74,90,.4);font-size:12.5px;font-weight:700;box-shadow:var(--sh);
-  opacity:0;pointer-events:none;transition:all .22s ease;max-width:90vw;text-align:center;
-}
+.toast{position:fixed;left:50%;bottom:calc(94px + var(--sb));transform:translate(-50%,18px);z-index:120;padding:10px 16px;border-radius:999px;background:rgba(20,14,15,.95);color:#fff;border:1px solid rgba(255,74,90,.42);font-size:12.5px;font-weight:700;box-shadow:0 10px 28px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:all .22s ease;max-width:90vw;text-align:center}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 
-@keyframes lgfly{0%,100%{transform:translate(0,0) rotate(-3deg)}50%{transform:translate(5px,-7px) rotate(4deg)}}
-@keyframes fxpl{0%,100%{transform:scale(.9);opacity:.55}50%{transform:scale(1.12);opacity:1}}
-@keyframes shm{0%{transform:translateX(-120%)}100%{transform:translateX(260%)}}
-@keyframes ptsh{0%{background-position:0% 50%}100%{background-position:200% 50%}}
-@keyframes hsw{0%{left:-60%}35%,100%{left:140%}}
-@keyframes pgin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@keyframes glnav{from{opacity:0;transform:translate(-50%,22px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes fppl{from{transform:translate(-90vw,60vh) rotate(-25deg) scale(.5);opacity:0}}
+@keyframes fpfl{to{transform:translateY(-8px) rotate(2deg)}}
+@keyframes fpl{from{transform:translateX(-90px);opacity:0}}
+@keyframes fpr{from{transform:translateX(90px);opacity:0}}
+@keyframes fpup{from{transform:translateY(20px);opacity:0}}
+@keyframes fpg{from{transform:scale(.2);opacity:0}}
+@keyframes fpout{to{opacity:0;visibility:hidden;pointer-events:none}}
+@keyframes lgfly{0%,100%{transform:translate(0,0) rotate(0)}28%{transform:translate(5%,-7%) rotate(-4deg)}58%{transform:translate(1.5%,-2.5%) rotate(1.5deg)}}
+@keyframes lgtr{0%,100%{transform:translate(0,0) scaleX(.8);opacity:.5}45%{transform:translate(-8%,2%) scaleX(1.14);opacity:1}}
+@keyframes lgel{0%,100%{filter:drop-shadow(0 0 2px rgba(255,190,70,.5))}12%{filter:drop-shadow(0 0 12px rgba(255,214,90,.95)) brightness(1.18)}20%{filter:drop-shadow(0 0 3px rgba(255,190,70,.5))}55%{filter:drop-shadow(0 0 8px rgba(255,80,90,.8))}}
+@keyframes sma{0%,3%{opacity:0}4.5%{opacity:.6}6%{opacity:.15}9%{opacity:1}13%,100%{opacity:0}}
+@keyframes smy{0%,13%{opacity:0}16%{opacity:.8}20%,100%{opacity:0}}
+@keyframes glnav{from{transform:translateY(90px) scale(.92);opacity:0}}
+@keyframes glup{from{transform:translateY(24px) scale(.97);opacity:0}}
+@keyframes glsh{0%{transform:translateX(0) skewX(-20deg)}35%,100%{transform:translateX(620px) skewX(-20deg)}}
+@keyframes glbob{to{transform:translateY(-7px) rotate(3deg)}}
+@keyframes glpop{from{transform:scale(.3) rotate(-20deg);opacity:0}}
+@keyframes ptsh{0%{background-position:0 0}25%,100%{background-position:100% 0}}
+@keyframes fxup{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes fxgr{from{transform:scaleY(0);opacity:0}to{transform:none;opacity:1}}
+@keyframes fxtk{to{opacity:.45}}
+@keyframes fxsu{0%{transform:translate(0,0);opacity:0}15%{opacity:1}100%{transform:translate(var(--dx),-105px) scale(.3);opacity:0}}
+@keyframes fxg{50%{opacity:.4;transform:scaleY(1.3)}}
 @keyframes pddin{from{opacity:0;transform:scale(.92) translateY(-6px)}to{opacity:1;transform:none}}
-@keyframes pl{0%{box-shadow:0 0 0 0 rgba(255,74,90,.75)}70%{box-shadow:0 0 0 9px rgba(255,74,90,0)}100%{box-shadow:0 0 0 0 rgba(255,74,90,0)}}
+@keyframes smr{0%{transform:scale(1);opacity:1}100%{transform:scale(3.2);opacity:0}}
+@keyframes smb{0%{transform:translateX(0) skewX(-18deg)}55%,100%{transform:translateX(520px) skewX(-18deg)}}
+@keyframes smn{0%{transform:translateX(0) skewX(-18deg)}60%,100%{transform:translateX(589%) skewX(-18deg)}}
+@keyframes nkbr{0%,100%{box-shadow:0 0 14px rgba(255,59,78,.26),inset 0 0 20px rgba(255,59,78,.10)}50%{box-shadow:0 0 28px 3px rgba(255,59,78,.48),inset 0 0 30px rgba(255,59,78,.18)}}
+@keyframes gnb{0%,56%,100%{transform:rotate(0)}60%{transform:rotate(-10deg)}66%{transform:rotate(9deg)}72%{transform:rotate(-7deg)}78%{transform:rotate(5deg)}84%{transform:rotate(-2deg)}90%{transform:rotate(0)}}
+@keyframes gnp{0%,40%{transform:scale(1) rotate(0)}52%{transform:scale(1.45) rotate(90deg)}64%{transform:scale(1) rotate(180deg)}100%{transform:scale(1) rotate(180deg)}}
 </style>
 </head>
 <body>
 
-<div id="splash">
-  <div class="lgwrap">
-    <svg class="lgfly" width="60" height="60" viewBox="0 0 64 64" fill="none">
-      <defs><linearGradient id="spg" x1="8" y1="54" x2="58" y2="10"><stop stop-color="#8f1f25"/><stop offset=".6" stop-color="#e5343f"/><stop offset="1" stop-color="#ff838c"/></linearGradient></defs>
-      <path d="M57 9L7 29.5L26.5 36.5L35 55L57 9Z" fill="url(#spg)" stroke="#ffb8be" stroke-width="1.5" stroke-linejoin="round"/>
-      <path d="M57 9L26.5 36.5" stroke="#fff" stroke-opacity=".75" stroke-width="1.8" stroke-linecap="round"/>
-    </svg>
-  </div>
-  <div class="sp-title" id="sp-store">SGXCODEX STORE</div>
-  <div class="sp-sub">OTP &amp; TELEGRAM VAULT</div>
-  <div class="sp-bar"><i></i></div>
+<div id="fpsp">
+  <img class="pl" alt="" src="/plane.png" />
+  <div class="wd"><span class="t1">SGX</span><span class="t2">CODEX</span></div>
+  <b>ACC STORE</b>
 </div>
 
-<div class="wrap">
-  <header class="topbar">
-    <button class="brand" onclick="toggleDrawer(true)">
-      <span class="brand-ic">
-        <svg width="19" height="19" viewBox="0 0 64 64" fill="none"><path d="M57 9L7 29.5L26.5 36.5L35 55L57 9Z" fill="#ff4a5a"/><path d="M57 9L26.5 36.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
-      </span>
-      <span class="brand-tx" id="brand-name">SGXCODEX</span>
-    </button>
-    <div class="top-acts">
-      <button class="icbtn" title="Search" onclick="toggleDrawer(true, true)">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-      </button>
-      <button class="icbtn" title="Currency" onclick="openCurrencySheet()" id="curr-chip" style="width:auto;padding:0 10px;border-radius:99px;font-size:11.5px;font-weight:800;color:var(--gold)">$</button>
-      <button class="icbtn" title="Live Alerts" onclick="openAlertsSheet()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
-        <i class="dot" id="alert-dot" style="display:none"></i>
-      </button>
-      <button class="avbtn" onclick="togglePdd()">
-        <span id="av-box"><span class="av-fallback">U</span></span>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 9l6 6 6-6"/></svg>
-      </button>
-    </div>
-  </header>
+<main id="app">
+  <header class="bh" id="topbar"></header>
+  <div id="view"></div>
+</main>
 
-  <main id="app"></main>
-</div>
-
-<button id="fchat" title="Quick Get Number" onclick="openQuickSheet()">
-  <svg width="24" height="24" viewBox="0 0 64 64" fill="none"><path d="M56 10L8 30L26 36.5L34 54L56 10Z" fill="#ff4a5a"/><path d="M56 10L26 36.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+<button id="fchat" class="fchat gn" title="Get a number" onclick="openQuickSheet()">
+  <span class="lgi">
+    <svg class="lgt" viewBox="0 0 120 100" fill="none"><path d="M10 68Q36 60 64 46" stroke="#ff9a3c" stroke-width="4.5" stroke-linecap="round"/><path d="M18 79Q44 70 72 55" stroke="#ffd45a" stroke-width="3" stroke-linecap="round" opacity=".8"/></svg>
+    <img class="lgp" alt="" src="/plane.png" />
+  </span>
+  <span class="elc sme" aria-hidden="true">
+    <svg class="a" viewBox="0 0 100 100" fill="none"><path d="M18 28L30 22L24 34" stroke="#fff3b8" stroke-width="2.4" stroke-linecap="round"/><path d="M74 16L84 26L72 30" stroke="#fff3b8" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <svg class="y" viewBox="0 0 100 100" fill="none"><path d="M12 64L22 54L18 70" stroke="#ffd45a" stroke-width="2.4" stroke-linecap="round"/><path d="M78 72L88 60L74 62" stroke="#ffd45a" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </span>
 </button>
 
 <nav class="glnv">
-  <div class="glbr">
-    <div class="glsc" id="glsc">
+  <div class="glbr" id="glbr">
+    <div class="glsc">
       <div class="glin" id="glin">
         <div class="glpd" id="glpd"></div>
-        <button class="gll on" data-tab="home" onclick="goTab('home')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6H11v6H6v-9H3l9-8z"/></svg>
-          <span>Home</span>
-        </button>
-        <button class="gll" data-tab="otp" onclick="goTab('otp')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 18h.01"/></svg>
-          <span>OTP</span>
-        </button>
-        <button class="gll gmid" data-tab="quick" onclick="openQuickSheet()">
-          <span class="mid-ring"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg></span>
-          <span>Get #</span>
-        </button>
-        <button class="gll" data-tab="tg" onclick="goTab('tg')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 3L3 10.5l6.5 2.5L13 20l8-17z"/></svg>
-          <span>TG Accs</span>
-        </button>
-        <button class="gll" data-tab="live" onclick="goTab('live')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-          <span>Live</span>
-        </button>
-        <button class="gll" data-tab="wallet" onclick="goTab('wallet')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M16 12h2"/></svg>
-          <span>Wallet</span>
-        </button>
-        <button class="gll" data-tab="profile" onclick="goTab('profile')">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 4-6 8-6s8 2 8 6"/></svg>
-          <span>Profile</span>
-        </button>
+        <div class="gll gllo" id="gllo">
+          <div data-tab="home" onclick="goTab('home')"><svg viewBox="0 0 24 24"><path d="M3 11.2 12 4l9 7.2V20a1.5 1.5 0 0 1-1.5 1.5H15V15H9v6.5H4.5A1.5 1.5 0 0 1 3 20z"></path></svg><span>Home</span></div>
+          <div data-tab="otp" onclick="goTab('otp')"><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4A2.5 2.5 0 0 1 3 14.5z"></path></svg><span>OTP</span></div>
+          <div data-tab="quick" class="gmid" onclick="openQuickSheet()"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.4 5.5v3.1H7.5v2.8h3.1v3.1h2.8v-3.1h3.1v-2.8h-3.1V7.5z"></path></svg><span>Get #</span></div>
+          <div data-tab="tg" onclick="goTab('tg')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg><span>TG Accs</span></div>
+          <div data-tab="live" onclick="goTab('live')"><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4.5" height="9" rx="1.5"></rect><rect x="9.75" y="7" width="4.5" height="14" rx="1.5"></rect><rect x="16.5" y="3" width="4.5" height="18" rx="1.5"></rect></svg><span>Live</span></div>
+          <div data-tab="wallet" onclick="goTab('wallet')"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3H5.5v10H21V8h-3v-1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Wallet</span></div>
+          <div data-tab="profile" onclick="goTab('profile')"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.5"></circle><path d="M3.5 21c.6-4.6 4.2-7 8.5-7s7.9 2.4 8.5 7z"></path></svg><span>Profile</span></div>
+        </div>
+        <div class="glhc" id="glhc">
+          <div class="gll glhi" id="glhi">
+            <div><svg viewBox="0 0 24 24"><path d="M3 11.2 12 4l9 7.2V20a1.5 1.5 0 0 1-1.5 1.5H15V15H9v6.5H4.5A1.5 1.5 0 0 1 3 20z"></path></svg><span>Home</span></div>
+            <div><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4A2.5 2.5 0 0 1 3 14.5z"></path></svg><span>OTP</span></div>
+            <div class="gmid"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.4 5.5v3.1H7.5v2.8h3.1v3.1h2.8v-3.1h3.1v-2.8h-3.1V7.5z"></path></svg><span>Get #</span></div>
+            <div><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg><span>TG Accs</span></div>
+            <div><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4.5" height="9" rx="1.5"></rect><rect x="9.75" y="7" width="4.5" height="14" rx="1.5"></rect><rect x="16.5" y="3" width="4.5" height="18" rx="1.5"></rect></svg><span>Live</span></div>
+            <div><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3H5.5v10H21V8h-3v-1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Wallet</span></div>
+            <div><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.5"></circle><path d="M3.5 21c.6-4.6 4.2-7 8.5-7s7.9 2.4 8.5 7z"></path></svg><span>Profile</span></div>
+          </div>
+        </div>
       </div>
     </div>
+    <div class="glls" id="glls"></div>
   </div>
 </nav>
 
@@ -483,18 +600,19 @@ button{cursor:pointer}
 
 <script>
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-if (tg) {
-  try { tg.ready(); tg.expand(); tg.setHeaderColor("#0a0708"); tg.setBackgroundColor("#0a0708"); } catch (e) {}
-}
+if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+setTimeout(() => document.getElementById("fpsp")?.remove(), 2550);
 
+const NAV_TABS = ["home", "otp", "quick", "tg", "live", "wallet", "profile"];
 const S = {
   tab: "home",
   data: null,
   quickSvc: "wa",
   quickIso: "BEST",
+  quickFlag: "",
   quickCountryLabel: "Best Traffic",
   otpSearch: "",
-  otpViewMode: "popular", // popular | all
+  otpViewMode: "popular",
   otpCountriesCache: {},
   tgTier: "cheap",
   tgSearch: "",
@@ -504,7 +622,7 @@ const S = {
   ordersTab: "ok",
   ordersList: null,
   walletInfo: null,
-  depInvoice: null,
+  payMethod: "upi",
   sound: localStorage.getItem("sgx_sound") !== "off",
   mode: localStorage.getItem("sgx_mode") || "dark",
   pollTimer: null,
@@ -516,47 +634,68 @@ function applyThemeMode(m) {
   let eff = m;
   if (m === "system") eff = (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches) ? "light" : "dark";
   document.documentElement.setAttribute("data-mode", eff);
-  if (tg) {
-    try {
-      const col = eff === "light" ? "#f6f2f0" : "#0a0708";
-      tg.setHeaderColor(col); tg.setBackgroundColor(col);
-    } catch (e) {}
-  }
+  if (tg) { try { const c = eff === "light" ? "#f6f2f0" : "#0a0708"; tg.setHeaderColor(c); tg.setBackgroundColor(c); } catch (e) {} }
 }
 applyThemeMode(S.mode);
 
-function beep(freq = 540, ms = 45) {
+function beep(freq = 560, ms = 45) {
   if (!S.sound) return;
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const osc = ctx.createOscillator(), g = ctx.createGain();
-    osc.frequency.value = freq; g.gain.value = 0.03;
-    osc.connect(g); g.connect(ctx.destination);
-    osc.start(); setTimeout(() => { osc.stop(); ctx.close(); }, ms);
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = freq; g.gain.value = 0.03; o.connect(g); g.connect(ctx.destination);
+    o.start(); setTimeout(() => { o.stop(); ctx.close(); }, ms);
   } catch (e) {}
 }
 
 function toast(msg) {
   const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.classList.add("on");
-  clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove("on"), 2600);
+  el.textContent = msg; el.classList.add("on");
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("on"), 2600);
 }
 
 function copyText(txt, label = "Copied") {
-  navigator.clipboard.writeText(String(txt || "")).then(() => { beep(680, 40); toast(`${label}: ${txt}`); }).catch(() => toast(txt));
+  navigator.clipboard.writeText(String(txt || "")).then(() => { beep(700, 40); toast(`${label}: ${txt}`); }).catch(() => toast(txt));
 }
 
-function esc(v) {
-  return String(v ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+function esc(v) { return String(v ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m])); }
+
+function hashHue(str) {
+  let h = 0;
+  for (const ch of String(str || "x")) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return h;
 }
 
-function svcBadgeSvg(code) {
-  const colors = { wa: "#25D366", fb: "#1877F2", tt: "#fe2c55", tg: "#26A5E4", imo: "#00B2FF", twilio: "#F22F46", ig: "#E4405F", am: "#FF9900", go: "#4285F4" };
-  const c = colors[code] || "#ff4a5a";
-  const lbl = (code || "OTP").slice(0, 2).toUpperCase();
-  return `<span style="display:inline-grid;place-items:center;width:24px;height:24px;border-radius:8px;background:${c}22;color:${c};font-size:10px;font-weight:800;border:1px solid ${c}44">${esc(lbl)}</span>`;
+function planeLogoHtml() {
+  return `<span class="lgi"><svg class="lgt" viewBox="0 0 120 100" fill="none"><path d="M10 68Q36 60 64 46" stroke="#ff9a3c" stroke-width="5" stroke-linecap="round"/><path d="M18 79Q44 70 72 55" stroke="#ffd45a" stroke-width="3.2" stroke-linecap="round" opacity=".82"/></svg><img class="lgp" alt="" src="/plane.png" /></span>`;
+}
+
+function flagImg(iso, emoji = "🌐", lg = false) {
+  const clean = (iso || "").replace(/[^a-zA-Z]/g, "").toLowerCase();
+  const src = (clean && clean !== "un") ? `/flag/${clean}.svg` : `/flag/un.svg`;
+  return `<img class="fi ${lg ? "lg" : ""}" src="${src}" alt="" onerror="this.outerHTML='<span style=&quot;font-size:${lg ? 24 : 18}px;line-height:1&quot;>${esc(emoji || "🌐")}</span>'" />`;
+}
+
+const BRAND_SVGS = {
+  wa: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#25D366"/><path d="M16 6.5a9.3 9.3 0 0 0-8 14l-1 4 4.2-1.1A9.3 9.3 0 1 0 16 6.5zm5.2 13.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1.1.1-1.8-.1-1.8-.6-3.7-2.2-4.8-3.8-.5-.7-.9-1.5-.9-2.2 0-.8.4-1.3.8-1.6.2-.2.5-.2.7-.2h.5c.2 0 .4 0 .6.5l.8 1.8c.1.2.1.4 0 .6l-.4.6c-.1.2-.2.3-.1.5.4.8 1.3 1.7 2.2 2.1.2.1.4.1.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.7.8c.2.1.4.3.5.5z" fill="#fff"/></svg>`,
+  tt: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#111"/><path d="M18.6 7h2.7c.2 2 1.5 3.6 3.5 4v2.8c-1.4 0-2.6-.4-3.5-1.1v6.2a5.5 5.5 0 1 1-4.8-5.5v2.9a2.7 2.7 0 1 0 2.1 2.6V7z" fill="#25F4EE" transform="translate(-1,-1)"/><path d="M18.6 7h2.7c.2 2 1.5 3.6 3.5 4v2.8c-1.4 0-2.6-.4-3.5-1.1v6.2a5.5 5.5 0 1 1-4.8-5.5v2.9a2.7 2.7 0 1 0 2.1 2.6V7z" fill="#FE2C55" transform="translate(.8,.8)"/><path d="M18.6 7h2.7c.2 2 1.5 3.6 3.5 4v2.8c-1.4 0-2.6-.4-3.5-1.1v6.2a5.5 5.5 0 1 1-4.8-5.5v2.9a2.7 2.7 0 1 0 2.1 2.6V7z" fill="#fff"/></svg>`,
+  fb: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1877F2"/><path d="M18 26v-8.8h3l.5-3.4H18v-2.2c0-1 .3-1.7 1.7-1.7h1.9V7c-.3 0-1.5-.1-2.8-.1-2.8 0-4.7 1.7-4.7 4.8v2.1H11v3.4h3.1V26H18z" fill="#fff"/></svg>`,
+  tg: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#26A5E4"/><path d="M23.5 8.8L7.2 15.1c-1.1.4-1.1 1.1-.2 1.4l4.2 1.3 9.7-6.1c.5-.3.9-.1.5.2l-7.9 7.1-.3 4.3c.4 0 .6-.2.9-.5l2.1-2 4.3 3.2c.8.4 1.4.2 1.6-.7l2.9-13.5c.3-1.2-.4-1.7-1.5-1z" fill="#fff"/></svg>`,
+  imo: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#00B2FF"/><circle cx="16" cy="16" r="8.5" fill="#fff"/><text x="16" y="18.8" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="8.2" fill="#00B2FF">imo</text></svg>`,
+  twilio: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#F22F46"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#fff" stroke-width="2.4"/><circle cx="13" cy="13" r="1.9" fill="#fff"/><circle cx="19" cy="13" r="1.9" fill="#fff"/><circle cx="13" cy="19" r="1.9" fill="#fff"/><circle cx="19" cy="19" r="1.9" fill="#fff"/></svg>`,
+  ig: `<svg viewBox="0 0 32 32"><defs><linearGradient id="igg" x1="0" y1="32" x2="32" y2="0"><stop stop-color="#feda75"/><stop offset=".35" stop-color="#fa7e1e"/><stop offset=".7" stop-color="#d62976"/><stop offset="1" stop-color="#4f5bd5"/></linearGradient></defs><rect width="32" height="32" rx="8" fill="url(#igg)"/><rect x="8.5" y="8.5" width="15" height="15" rx="4.5" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="16" cy="16" r="3.4" fill="none" stroke="#fff" stroke-width="2.2"/><circle cx="20.5" cy="11.5" r="1.1" fill="#fff"/></svg>`,
+  go: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#fff"/><path d="M24 16.2c0-.6-.1-1.1-.2-1.6H16v3.2h4.5c-.2 1-.8 1.9-1.7 2.5v2.1h2.7c1.6-1.5 2.5-3.7 2.5-6.2z" fill="#4285F4"/><path d="M16 24.4c2.2 0 4.1-.7 5.5-2l-2.7-2.1c-.7.5-1.7.8-2.8.8-2.2 0-4-1.5-4.7-3.5H8.5v2.2c1.4 2.7 4.2 4.6 7.5 4.6z" fill="#34A853"/><path d="M11.3 17.6c-.2-.5-.3-1-.3-1.6s.1-1.1.3-1.6v-2.2H8.5a8.3 8.3 0 0 0 0 7.6l2.8-2.2z" fill="#FBBC05"/><path d="M16 10.9c1.2 0 2.3.4 3.2 1.2l2.4-2.4C20.1 8.4 18.2 7.6 16 7.6c-3.3 0-6.1 1.9-7.5 4.6l2.8 2.2c.7-2 2.5-3.5 4.7-3.5z" fill="#EA4335"/></svg>`,
+  am: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#232F3E"/><text x="16" y="18" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="14" fill="#fff">a</text><path d="M9 21.5c4.5 2.8 9.5 2.8 14 0" stroke="#FF9900" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`,
+  alligator: `<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#16a34a"/><text x="16" y="21" text-anchor="middle" font-family="Arial,sans-serif" font-weight="900" font-size="15" fill="#fff">A</text></svg>`,
+};
+
+function appIconHtml(code, name = "", size = 34) {
+  const k = (code || "").toLowerCase();
+  const svg = BRAND_SVGS[k];
+  if (svg) return `<span class="fxi" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * .3)}px;background:#fff">${svg}</span>`;
+  const h = hashHue(code || name);
+  const letter = ((name || code || "O")[0] || "O").toUpperCase();
+  return `<span class="fxi" style="width:${size}px;height:${size}px;border-radius:${Math.round(size * .3)}px;font-size:${Math.round(size * .46)}px;background:hsl(${h},70%,45%)"><b>${esc(letter)}</b></span>`;
 }
 
 async function api(path, opts = {}) {
@@ -564,19 +703,8 @@ async function api(path, opts = {}) {
   const headers = { "Content-Type": "application/json", "X-Telegram-Init-Data": initData, ...(opts.headers || {}) };
   const res = await fetch(path, { ...opts, headers });
   let json = null;
-  try {
-    json = await res.json();
-  } catch (parseErr) {
-    const err = new Error(`Server error (HTTP ${res.status})`);
-    err.code = `HTTP_${res.status}`;
-    throw err;
-  }
-  if (!res.ok || !json || !json.ok) {
-    const err = new Error((json && json.error) || `Request failed (${res.status})`);
-    err.code = (json && json.code) || "ERR";
-    err.extra = json;
-    throw err;
-  }
+  try { json = await res.json(); } catch { const e = new Error(`HTTP ${res.status}`); e.code = `HTTP_${res.status}`; throw e; }
+  if (!res.ok || !json || !json.ok) { const e = new Error((json && json.error) || `HTTP ${res.status}`); e.code = (json && json.code) || "ERR"; e.extra = json; throw e; }
   return json;
 }
 
@@ -587,68 +715,89 @@ async function boot() {
     if (d.otp_services && d.otp_services.length && !d.otp_services.find(x => x.code === S.quickSvc)) {
       S.quickSvc = d.otp_services[0].code;
     }
-    updateChrome();
+    renderTopbar();
     render();
+    updateNavLens();
     startPollLoop();
   } catch (e) {
-    if (e.code === "FSUB_REQUIRED" && e.extra && e.extra.channels) {
-      renderFsubGate(e.extra.channels);
-    } else {
-      document.getElementById("app").innerHTML = `<div class="card empty" style="margin-top:24px"><div class="empty-ic">!</div><h4>Unable to Open Store</h4><p>${esc(e.message)}</p><button class="pill c" style="margin-top:14px" onclick="boot()">Retry</button></div>`;
-    }
-  } finally {
-    document.getElementById("splash").classList.add("off");
+    renderTopbar();
+    if (e.code === "FSUB_REQUIRED" && e.extra && e.extra.channels) renderFsubGate(e.extra.channels);
+    else document.getElementById("view").innerHTML = `<div class="card emp-outer" style="margin-top:20px"><div class="emp-inner"><div class="emp-ic">!</div><h4>Unable to Open Store</h4><p class="psub" style="margin-top:6px">${esc(e.message)}</p><button class="pill c" style="margin-top:14px" onclick="boot()">Retry</button></div></div>`;
   }
 }
 
-function renderFsubGate(channels) {
-  document.getElementById("app").innerHTML = `
-    <div class="card" style="padding:20px;margin-top:14px">
-      <div class="new-tag" style="display:inline-block;margin-bottom:8px">ACCESS GATE</div>
-      <div class="pt" style="font-size:24px">Unlock Store</div>
-      <p class="psub">Join our official groups &amp; channels below, then tap Verify.</p>
-      <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">
-        ${channels.map(c => `<a href="${esc(c.invite_link)}" target="_blank" class="lrow" style="text-decoration:none;margin:0"><div class="lrow-l"><span class="lrow-ic">📢</span><div><div class="lrow-t">${esc(c.title)}</div><div class="lrow-s">Tap to join</div></div></div><span class="pill sm g">Join</span></a>`).join("")}
-      </div>
-      <button class="pill c" style="width:100%;margin-top:16px;padding:13px" onclick="verifyFsub()">Verify &amp; Enter</button>
-    </div>`;
+function renderTopbar() {
+  const u = S.data ? S.data.user : { first_name: "U", photo_url: "", currency: "USD" };
+  const alertsCnt = S.data && S.data.live_hits ? Math.min(9, S.data.live_hits.length) : 0;
+  document.getElementById("topbar").innerHTML = `
+    <button class="lg2" onclick="toggleDrawer(true)">
+      ${planeLogoHtml()}
+      <b>SGX<i>CODEX</i></b>
+    </button>
+    <button class="cb" id="hs" title="Search" onclick="toggleDrawer(true, true)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+    </button>
+    <button class="cb" id="hl" title="Currency" onclick="openCurrencySheet()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"></path></svg>
+    </button>
+    <button class="cb" id="hb" title="Live Alerts" onclick="openAlertsSheet()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg>
+      ${alertsCnt ? `<span class="bd">${alertsCnt}</span>` : ""}
+    </button>
+    <button class="avw" id="hp" onclick="togglePdd()">
+      <span class="cb av2">${u.photo_url ? `<img src="${esc(u.photo_url)}" alt="" />` : esc((u.first_name || "U")[0].toUpperCase())}</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>`;
 }
 
-async function verifyFsub() {
-  try {
-    const r = await api("/api/fsub/verify", { method: "POST", body: "{}" });
-    if (r.verified) { toast("Verified! Welcome."); boot(); }
-    else { toast("Please join all required channels first!"); renderFsubGate(r.channels || []); }
-  } catch (e) { toast(e.message); }
+function updateNavLens(idxOverride = null) {
+  const idx = idxOverride !== null ? idxOverride : Math.max(0, NAV_TABS.indexOf(S.tab));
+  const glin = document.getElementById("glin");
+  const glpd = document.getElementById("glpd");
+  const glhc = document.getElementById("glhc");
+  const glhi = document.getElementById("glhi");
+  const glls = document.getElementById("glls");
+  if (!glin || !glpd || !glhc || !glhi || !glls) return;
+  const totalW = glin.clientWidth;
+  if (!totalW) return;
+  const gridW = totalW - 12;
+  const colW = gridW / 7;
+  const pillW = Math.max(46, colW + 4);
+  const x = Math.max(4, Math.min(totalW - pillW - 4, 6 + idx * colW - 2));
+  glpd.style.width = `${pillW}px`;
+  glpd.style.transform = `translate3d(${x}px,0,0)`;
+  glls.style.width = `${pillW}px`;
+  glls.style.transform = `translate3d(${x}px,0,0)`;
+  glhc.style.width = `${pillW}px`;
+  glhc.style.transform = `translate3d(${x}px,0,0)`;
+  glhi.style.width = `${gridW}px`;
+  glhi.style.transform = `translate3d(${6 - x}px,0,0)`;
 }
 
-function updateChrome() {
-  if (!S.data) return;
-  const u = S.data.user;
-  document.getElementById("brand-name").textContent = (S.data.store.name || "SGXCODEX").split(" ")[0];
-  document.getElementById("sp-store").textContent = S.data.store.name || "SGXCODEX STORE";
-  document.getElementById("curr-chip").textContent = u.currency === "INR" ? "₹ INR" : "$ USD";
-  document.getElementById("alert-dot").style.display = (S.data.live_hits && S.data.live_hits.length) ? "block" : "none";
-  const av = document.getElementById("av-box");
-  av.innerHTML = u.photo_url ? `<img src="${esc(u.photo_url)}" alt="" />` : `<span class="av-fallback">${esc((u.first_name || "U")[0].toUpperCase())}</span>`;
-  moveNavPill();
-}
-
-function moveNavPill() {
-  const act = document.querySelector(`.gll[data-tab="${S.tab}"]`) || document.querySelector(`.gll[data-tab="home"]`);
-  const pd = document.getElementById("glpd");
-  if (act && pd) {
-    pd.style.left = `${act.offsetLeft + 2}px`;
-    pd.style.width = `${act.offsetWidth - 4}px`;
+// Liquid-glass drag gesture on bottom nav
+(function setupNavDrag() {
+  const br = document.getElementById("glbr");
+  let dragging = false;
+  function pickAt(clientX) {
+    const r = document.getElementById("glin").getBoundingClientRect();
+    const rel = Math.max(0, Math.min(r.width - 1, clientX - r.left));
+    return Math.min(6, Math.max(0, Math.floor((rel / r.width) * 7)));
   }
-}
+  br.addEventListener("pointerdown", e => { dragging = true; br.classList.add("drag"); updateNavLens(pickAt(e.clientX)); });
+  window.addEventListener("pointermove", e => { if (dragging) updateNavLens(pickAt(e.clientX)); });
+  window.addEventListener("pointerup", e => {
+    if (!dragging) return;
+    dragging = false; br.classList.remove("drag");
+    const i = pickAt(e.clientX);
+    if (NAV_TABS[i] === "quick") openQuickSheet(); else goTab(NAV_TABS[i]);
+  });
+})();
 
 function goTab(tab) {
-  beep(500, 30);
+  beep(520, 30);
   S.tab = tab;
-  document.querySelectorAll(".gll").forEach(el => el.classList.toggle("on", el.dataset.tab === tab));
-  moveNavPill();
   closeAllOverlays();
+  updateNavLens();
   render();
   if (tab === "tg" && !S.tgCountries) loadTgCountries();
   if (tab === "wallet" && !S.walletInfo) loadWalletInfo();
@@ -659,34 +808,44 @@ function render() {
   if (!S.data) return;
   const fab = document.getElementById("fchat");
   if (fab) fab.style.display = S.tab === "home" ? "grid" : "none";
-  const app = document.getElementById("app");
-  if (S.tab === "home") app.innerHTML = viewHome();
-  else if (S.tab === "otp") app.innerHTML = viewOtp();
-  else if (S.tab === "tg") app.innerHTML = viewTg();
-  else if (S.tab === "live") app.innerHTML = viewLive();
-  else if (S.tab === "wallet") app.innerHTML = viewWallet();
-  else if (S.tab === "profile") app.innerHTML = viewProfile();
+  const v = document.getElementById("view");
+  if (S.tab === "home") v.innerHTML = viewHome();
+  else if (S.tab === "otp") v.innerHTML = viewOtp();
+  else if (S.tab === "tg") v.innerHTML = viewTg();
+  else if (S.tab === "live") v.innerHTML = viewLive();
+  else if (S.tab === "wallet") v.innerHTML = viewWallet();
+  else if (S.tab === "profile") v.innerHTML = viewProfile();
+}
+
+function renderFsubGate(channels) {
+  document.getElementById("view").innerHTML = `
+    <div class="card" style="padding:20px;margin-top:14px">
+      <span class="cpl pur" style="margin-bottom:8px">ACCESS GATE</span>
+      <div class="pt" style="font-size:24px">Unlock Store</div>
+      <p class="psub">Join our required channels below, then tap Verify.</p>
+      <div class="sheet sl" style="position:static;transform:none;background:none!important;border:0!important;box-shadow:none!important;padding:0;margin-top:14px">
+        ${channels.map(c => `<a href="${esc(c.invite_link)}" target="_blank" class="row"><span class="ic">📢</span><span class="nm">${esc(c.title)}<small>Tap to join</small></span><span class="ct">Join</span></a>`).join("")}
+      </div>
+      <button class="pill c" style="width:100%;height:46px;margin-top:16px" onclick="verifyFsub()">Verify &amp; Enter</button>
+    </div>`;
+}
+
+async function verifyFsub() {
+  try {
+    const r = await api("/api/fsub/verify", { method: "POST", body: "{}" });
+    if (r.verified) { toast("Verified! Welcome."); boot(); }
+    else { toast("Please join all channels first!"); renderFsubGate(r.channels || []); }
+  } catch (e) { toast(e.message); }
 }
 
 function viewHome() {
   const d = S.data, u = d.user, st = d.stats;
-  const svcObj = (d.otp_services || []).find(s => s.code === S.quickSvc) || { name: "WhatsApp", price: { display: "FREE", free: true } };
+  const svcObj = (d.otp_services || []).find(s => s.code === S.quickSvc) || { code: "wa", name: "WhatsApp", price: { display: "FREE", free: true } };
   const dateStr = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const firstAct = d.active_otps[0] || null;
   const activeHtml = d.active_otps.length
-    ? d.active_otps.map(o => renderActiveOtpCard(o)).join("")
-    : `<div class="card empty"><div class="empty-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M12 18h.01"/></svg></div><h4>No active numbers</h4><p>Pick a service &amp; country below or tap Get Free to allocate immediately</p></div>`;
-
-  const hitsHtml = (d.live_hits || []).slice(0, 4).map(h => `
-    <div class="lrow" onclick="quickBuyFromHit('${esc(h.code)}','${esc(h.iso || "BEST")}','${esc(h.rid || "auto")}')">
-      <div class="lrow-l">
-        <span class="lrow-ic">${esc(h.flag || "🌐")}</span>
-        <div>
-          <div class="lrow-t">${esc(h.name)} · <span style="color:var(--gold)">${esc(h.price.display)}</span></div>
-          <div class="lrow-s">${esc(h.phone_masked)} · OTP <code>${esc(h.otp_masked)}</code></div>
-        </div>
-      </div>
-      <span class="pill sm g">Get</span>
-    </div>`).join("") || `<div class="card empty"><p>Streaming live Voltx traffic...</p></div>`;
+    ? d.active_otps.map(o => renderActiveTicket(o)).join("")
+    : `<div class="card emp-outer"><div class="emp-inner"><div class="emp-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg></div><h4>No active numbers</h4><p class="psub" style="margin-top:4px">Tap Service or + Get Free to issue your number</p></div></div>`;
 
   return `<div class="pg">
     <div style="margin-top:4px">
@@ -695,106 +854,188 @@ function viewHome() {
     </div>
 
     <div class="hero2">
-      <div class="hero-top">
-        <div class="hero-badge"><svg width="24" height="24" viewBox="0 0 64 64" fill="none"><path d="M56 10L8 30L26 36.5L34 54L56 10Z" fill="#ff4a5a"/><path d="M56 10L26 36.5" stroke="#fff" stroke-width="2.4"/></svg></div>
-        <div class="hero-icons">
-          <div class="hico">💬</div><div class="hico">🎵</div>
-          <div class="hico">📘</div><div class="hico">✈️</div>
-        </div>
+      <div class="aic">
+        <i class="ai" style="right:20px;top:18px;animation-delay:0s">${BRAND_SVGS.wa}</i>
+        <i class="ai" style="right:68px;top:30px;animation-delay:.6s">${BRAND_SVGS.tt}</i>
+        <i class="ai" style="right:22px;top:92px;animation-delay:1.2s">${BRAND_SVGS.fb}</i>
+        <i class="ai" style="right:70px;top:100px;animation-delay:1.8s">${BRAND_SVGS.tg}</i>
+        <i class="ai" style="right:22px;top:152px;animation-delay:2.4s">${BRAND_SVGS.ig}</i>
       </div>
-      <div class="hero-title">Get a number <span class="new-tag">${esc(st.otp_min_price.display)}</span></div>
-      <div class="hero-desc">Instant high-traffic virtual OTPs with free swaps + Telegram ready sessions.</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button class="hero-cta" onclick="goTab('otp')">Open OTP Hub →</button>
-        <button class="hero-cta" onclick="goTab('tg')" style="background:rgba(255,255,255,.14)">TG Sessions →</button>
+      <div class="hi">${planeLogoHtml()}</div>
+      <h3>Get a number <span style="opacity:.78;font-size:13px;font-weight:800;padding:3px 9px;border-radius:99px;background:rgba(0,0,0,.38);vertical-align:middle">${esc(st.otp_min_price.display)}</span></h3>
+      <p>Pick a service and country, get your number and watch the code arrive live.</p>
+      <div class="cta-row">
+        <button class="cta" onclick="goTab('otp')">Open Ranges <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
+        <button class="cta" onclick="goTab('tg')">TG Store <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></button>
       </div>
     </div>
 
-    <div class="stats">
-      <div class="stat" onclick="goTab('wallet')"><div class="stat-lbl">Balance</div><div class="stat-val gold tabnum">${esc(u.balance.display)}</div><div class="stat-sub">Tap to top up</div></div>
-      <div class="stat" onclick="goTab('profile')"><div class="stat-lbl">OTP done</div><div class="stat-val red tabnum">${u.otp_done}</div><div class="stat-sub">${u.orders_count} total orders</div></div>
-      <div class="stat" onclick="goTab('otp')"><div class="stat-lbl">Live OTP apps</div><div class="stat-val tabnum">${st.live_apps_count}</div><div class="stat-sub">${st.live_routes_count} active routes</div></div>
-      <div class="stat" onclick="goTab('tg')"><div class="stat-lbl">TG stock</div><div class="stat-val tabnum">${Number(st.tg_stock_total || 0).toLocaleString()}</div><div class="stat-sub">Ready sessions</div></div>
+    <div class="sg">
+      <div class="sc g" onclick="goTab('wallet')"><small>Balance</small><b>${esc(u.balance.display)}</b><em>${esc(u.currency)} live FX</em></div>
+      <div class="sc r" onclick="goTab('profile')"><small>OTP done</small><b>${u.otp_done}</b><em>${u.orders_count} total orders</em></div>
+      <div class="sc" onclick="goTab('otp')"><small>Live OTP apps</small><b>${st.live_apps_count}</b><em>${st.live_routes_count} routes</em></div>
+      <div class="sc" onclick="goTab('tg')"><small>TG stock</small><b>${Number(st.tg_stock_total || 0).toLocaleString()}</b><em>Ready sessions</em></div>
     </div>
 
-    <div class="sec-h">
-      <div class="sec-t"><span class="bico">📱</span> Active numbers · <span class="tabnum">${d.active_otps.length}</span></div>
-      <button class="pill sm" onclick="openCountryPickerModal()">${esc(S.quickCountryLabel)}</button>
+    <div class="shd">
+      <div class="ttl"><span class="icb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg></span> Active numbers · <span class="mono">${d.active_otps.length}</span></div>
+      <button class="chip" onclick="openServiceSheet(S.quickSvc)">${flagImg(S.quickIso === "BEST" ? "un" : S.quickIso, S.quickFlag || "🌐")}<span>${esc(S.quickCountryLabel)}</span></button>
     </div>
 
-    <div class="bar">
-      <div style="display:flex;align-items:center;gap:6px;padding-left:6px">
-        <span class="new-tag" style="background:var(--aS);border-color:rgba(255,74,90,.3);color:var(--ok)">SERVICE</span>
-        <button class="pill sm" onclick="openQuickSheet()">${esc(svcObj.name)} · ${esc(svcObj.price.display)}</button>
-      </div>
-      <button class="pill sm c" onclick="allocateOtp(S.quickSvc, S.quickIso, 'auto')">+ ${svcObj.price.free ? "Get Free" : "Buy"}</button>
+    <div class="fxsm">
+      <div class="tt">TODAY</div>
+      <div class="s"><b>${d.active_otps.length}</b><small>Active</small></div>
+      <div class="s"><b>${u.otp_done}</b><small>Codes</small></div>
+      <button class="bt" onclick="allocateOtp(S.quickSvc, S.quickIso, 'auto')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>Add</button>
+      <button class="bt g" ${firstAct ? "" : "disabled"} onclick="${firstAct ? `cancelOtp(${firstAct.id})` : ""}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"></path></svg>Remove</button>
     </div>
 
     ${activeHtml}
 
-    <div class="sec-h">
-      <div class="sec-t"><span class="pulse-dot"></span> Live OTP Feed</div>
-      <button class="sec-link" onclick="goTab('live')">all &gt;</button>
+    <div class="agrid rb">
+      <button class="ab" onclick="openServiceSheet(S.quickSvc)"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"></path></svg></i><span>Country</span></button>
+      <button class="ab hl" ${firstAct ? "" : "disabled"} onclick="${firstAct ? `swapOtp(${firstAct.id})` : ""}"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg></i><span>Change</span></button>
+      <button class="ab" ${firstAct ? "" : "disabled"} onclick="${firstAct ? `copyText('${esc(firstAct.phone)}','Number')` : ""}"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M5 15V6a2 2 0 0 1 2-2h9"></path></svg></i><span>Copy</span></button>
+      <button class="ab" ${firstAct ? "" : "disabled"} onclick="${firstAct ? `cancelOtp(${firstAct.id})` : ""}"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16"></path><path d="M9 7V4h6v3"></path><path d="M6 7l1 13h10l1-13"></path><path d="M10 11v6M14 11v6"></path></svg></i><span>Release</span></button>
     </div>
-    ${hitsHtml}
+
+    <button class="big" onclick="openQuickSheet()">
+      ${appIconHtml(svcObj.code, svcObj.name, 26)}
+      <span>${esc(svcObj.name)} · ${esc(svcObj.price.display)}</span>
+      <em><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"></path></svg></em>
+    </button>
+
+    <div class="shd" style="margin-top:20px">
+      <div class="ttl"><span class="icb"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg></span> Live OTP</div>
+      <button class="pill sm" onclick="goTab('live')">all &gt;</button>
+    </div>
+    <div class="fxl">${(d.live_hits || []).slice(0, 3).map((h, i) => renderLiveHitCard(h, i)).join("") || `<div class="card" style="padding:16px;text-align:center"><span class="psub">Waiting for codes... New codes appear here live</span></div>`}</div>
   </div>`;
 }
 
-function renderActiveOtpCard(o) {
-  const mins = Math.floor(o.remaining_sec / 60), secs = String(o.remaining_sec % 60).padStart(2, "0");
-  return `<div class="ncard">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-      <div style="display:flex;align-items:center;gap:9px">
-        ${svcBadgeSvg(o.service_code)}
-        <div>
-          <div style="font-weight:800;font-size:14.5px">${esc(o.service_name)} · ${esc(o.flag)} ${esc(o.country_name)}</div>
-          <div style="font-size:11.5px;color:var(--mu)">Range ${esc(o.range_rid)}XXX · ${esc(o.price.display)} · ⏱ <span class="tabnum">${mins}:${secs}</span></div>
+function renderActiveTicket(o) {
+  const m = Math.floor(o.remaining_sec / 60), s = String(o.remaining_sec % 60).padStart(2, "0");
+  return `<div class="nk ${o.code ? "rcv" : ""}">
+    <div class="stp"><b class="tl">${m}:${s}</b><small>${esc(o.price.display)}</small></div>
+    <div class="nb">
+      <div class="nt">
+        ${appIconHtml(o.service_code, o.service_name, 34)}
+        <div class="nm">
+          <div class="num">${esc(o.phone)}</div>
+          <div class="sub">${flagImg(o.country_id, o.flag || "🌐")}<span>${esc(o.country_name)} · ${esc(o.range_rid)}XXX</span></div>
+        </div>
+        <div class="ia"><button class="cpb" onclick="copyText('${esc(o.phone)}','Number')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2.5"></rect><path d="M5 15V6a2 2 0 0 1 2-2h9"></path></svg></button></div>
+      </div>
+      ${o.code ? `<div class="otr"><span class="cd" onclick="copyText('${esc(o.code)}','OTP')">${esc(o.code)}</span><span class="cpl grn">Received</span></div>` : ""}
+      <div class="ft">
+        <span class="cpl mut">${o.swaps_left} swaps left</span>
+        <div class="fxch">
+          <button onclick="checkOtp(${o.id})">Check</button>
+          <button onclick="swapOtp(${o.id})">Swap</button>
+          <button class="rel" onclick="cancelOtp(${o.id})">Release</button>
         </div>
       </div>
-      <span class="new-tag">${o.swaps_left} swaps</span>
     </div>
-    <div style="margin-top:12px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:16px;background:var(--card2);border:1px solid var(--line)">
-      <code style="font-size:15px;font-weight:800;letter-spacing:.03em" class="tabnum">${esc(o.phone)}</code>
-      <button class="pill sm c" onclick="copyText('${esc(o.phone)}','Number')">Copy</button>
+  </div>`;
+}
+
+function renderLiveHitCard(h, idx = 0) {
+  const hue = hashHue(h.code || h.name);
+  const letter = ((h.name || "O")[0] || "O").toUpperCase();
+  return `<div class="fxc" style="--h:${hue};--i:${idx}">
+    <div class="w">${esc(letter)}</div>
+    <div class="t">
+      ${appIconHtml(h.code, h.name, 36)}
+      <div class="n">
+        <b>${esc(h.name)} · <span style="color:var(--gold)">${esc(h.price.display)}</span></b>
+        <small>${flagImg(h.iso, h.flag || "🌐")} ${esc(h.country)}</small>
+      </div>
+      <span class="tm">${esc(h.range_rid || h.rid)}XXX</span>
     </div>
-    ${o.code ? `<div class="otp-code-box"><div><div style="font-size:11px;color:var(--mu)">RECEIVED CODE</div><div class="otp-code-val tabnum">${esc(o.code)}</div></div><button class="pill sm c" onclick="copyText('${esc(o.code)}','OTP')">Copy Code</button></div>` : `<div style="margin-top:10px;font-size:12px;color:var(--mu);display:flex;align-items:center;gap:7px"><span class="pulse-dot"></span> Waiting for SMS... checks automatically</div>`}
-    <div class="act-grid">
-      <button class="ab pr" onclick="checkOtp(${o.id})"><span>🔄</span><span>Check</span></button>
-      <button class="ab" onclick="swapOtp(${o.id})"><span>⚡️</span><span>Swap</span></button>
-      <button class="ab" onclick="copyText('${esc(o.phone)}','Phone')"><span>📋</span><span>Copy</span></button>
-      <button class="ab" onclick="cancelOtp(${o.id})"><span>✕</span><span>Cancel</span></button>
+    <div class="b">
+      <span class="no">${esc(h.phone_masked)}</span>
+      <button class="use" onclick="allocateOtp('${esc(h.code)}','${esc(h.iso || "BEST")}','${esc(h.rid || "auto")}')">Use <i>›</i></button>
     </div>
+    <blockquote>OTP delivered <i>${esc(h.otp_masked)}</i></blockquote>
+  </div>`;
+}
+
+function viewLive() {
+  const d = S.data;
+  const chart = d.live_chart || { total: 0, buckets: Array(19).fill(1), legend: [] };
+  const top1 = chart.legend[0] || { code: "tt", name: "TikTok", pct: 100 };
+  const maxB = Math.max(1, ...(chart.buckets || [1]));
+  const stepX = 300 / 18;
+  const pts = (chart.buckets || []).map((v, i) => {
+    const x = 10 + i * stepX;
+    const h = Math.max(8, Math.round((v / maxB) * 78));
+    return { x, y: 90 - h, h, up: i === 0 || v >= (chart.buckets[i - 1] || 0) };
+  });
+  const areaD = `M10 90 ${pts.map(p => `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")} L310 90 Z`;
+
+  return `<div class="pg">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+      <div><div class="pt">Watches</div><div class="psub">Live traffic · top active routes</div></div>
+      <button class="pill sm" onclick="boot()">Refresh</button>
+    </div>
+
+    <div class="fxh an">
+      <div class="hd">
+        <div class="l"><small><i></i>LIVE · 30m</small><div class="tot">${chart.total} <span>OTP</span></div></div>
+        <div class="top1">🔥 ${appIconHtml(top1.code, top1.name, 20)} ${esc(top1.name)}</div>
+      </div>
+      <div class="pn">
+        <svg viewBox="0 0 320 96" style="width:100%;display:block;overflow:visible">
+          <defs>
+            <linearGradient id="fxu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4ade80"/><stop offset="1" stop-color="#059669"/></linearGradient>
+            <linearGradient id="fxd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#e11d2e"/></linearGradient>
+            <linearGradient id="fxa" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f9061c" stop-opacity=".16"/><stop offset="1" stop-color="#f9061c" stop-opacity="0"/></linearGradient>
+          </defs>
+          <path d="M10 94H310" stroke="#eceef2" stroke-width="1"/>
+          <path d="${areaD}" fill="url(#fxa)"/>
+          ${pts.map((p, i) => `<g class="cd ${i === pts.length - 1 ? "lv" : ""}" style="animation-delay:${(i * 0.04).toFixed(2)}s"><rect x="${(p.x - 4).toFixed(1)}" y="${p.y.toFixed(1)}" width="8" height="${p.h}" rx="4" fill="url(#${p.up ? "fxu" : "fxd"})"/></g>`).join("")}
+        </svg>
+      </div>
+      <div class="lg">
+        ${chart.legend.map((l, i) => `<div class="${i === 0 ? "on" : ""}" onclick="openServiceSheet('${esc(l.code)}')">${appIconHtml(l.code, l.name, 18)} ${esc(l.name)} ${l.pct}%</div>`).join("")}
+      </div>
+    </div>
+
+    <div class="fxl">${(d.live_hits || []).map((h, i) => renderLiveHitCard(h, i)).join("") || `<div class="card" style="padding:18px;text-align:center"><span class="psub">Streaming Voltx console feed...</span></div>`}</div>
   </div>`;
 }
 
 function viewOtp() {
   const all = S.data.otp_services || [];
   const q = S.otpSearch.trim().toLowerCase();
-  let list = S.otpViewMode === "popular" && !q ? all.filter(s => s.popular) : all;
+  let list = (S.otpViewMode === "popular" && !q) ? all.filter(s => s.popular) : all;
   if (!list.length && !q) list = all;
   if (q) list = all.filter(s => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q));
   return `<div class="pg">
-    <div class="pt">OTP Store</div>
-    <div class="psub">${all.length} high-traffic apps live · Instant allocation &amp; free swaps</div>
+    <div class="pt">My Ranges</div>
+    <div class="psub">${all.length} live OTP services · Instant allocation &amp; free swaps</div>
 
-    <div class="segs" style="margin-top:12px">
+    <div class="segs" style="margin:12px 0 10px">
       <button class="seg ${S.otpViewMode === "popular" ? "on" : ""}" onclick="S.otpViewMode='popular';render()">Popular Apps</button>
       <button class="seg ${S.otpViewMode === "all" ? "on" : ""}" onclick="S.otpViewMode='all';render()">All Live (${all.length})</button>
     </div>
 
-    <div class="inp-wrap" style="margin-top:10px">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--mu)" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+    <div class="inp-wrap" style="margin-bottom:12px">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--mu)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input placeholder="Search app (WhatsApp, TikTok, IMO...)" value="${esc(S.otpSearch)}" oninput="S.otpSearch=this.value;render()" />
     </div>
 
-    <div class="svc-grid" style="margin-top:12px">
-      ${list.map(s => `
-        <button class="svc-card" onclick="openServiceSheet('${esc(s.code)}')">
-          <div class="svc-top">${svcBadgeSvg(s.code)}<span class="svc-rate ${s.price.free ? "free" : ""}">${esc(s.price.display)}</span></div>
-          <div class="svc-name">${esc(s.name)}</div>
-          <div class="svc-meta">${s.hits_15m ? `🔥 ${s.hits_15m} hits/15m` : `📶 ${s.range_count} routes`}</div>
-        </button>`).join("") || `<div class="card empty" style="grid-column:1/-1"><p>No service matched "${esc(S.otpSearch)}"</p></div>`}
-    </div>
+    ${list.map(s => `
+      <div class="rcard">
+        <h4>${appIconHtml(s.code, s.name, 30)} <span>${esc(s.name)}</span> ${s.hits_15m ? `<span class="cpl grn" style="margin-inline-start:auto">🔥 ${s.hits_15m} hits</span>` : ""}</h4>
+        <div class="kv"><span>Your Rate</span><div><b class="${s.price.free ? "" : "mono"}" style="color:${s.price.free ? "#2ad185" : "var(--gold)"}">${esc(s.price.display)}</b></div></div>
+        <div class="kv"><span>Live Routes</span><div><b class="mono">${s.range_count}</b></div></div>
+        ${s.top_route ? `<div class="kv"><span>Top Route</span><div style="display:flex;align-items:center;gap:6px">${flagImg(s.top_route.iso, s.top_route.flag)}<span class="cpl mut">${esc(s.top_route.iso)}${esc(s.top_route.dial)}</span></div></div>` : ""}
+        <div class="acts">
+          <button class="g" onclick="allocateOtp('${esc(s.code)}','BEST','auto')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="gni"><g class="gb"><rect x="6.5" y="2.5" width="11" height="19" rx="3"></rect><path class="gp" d="M12 8.2v6.6M8.7 11.5h6.6"></path></g></svg>Get number</button>
+          <button onclick="openServiceSheet('${esc(s.code)}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"></rect><path d="M3.5 7.5l8.5 6 8.5-6"></path></svg>Regions</button>
+        </div>
+      </div>`).join("") || `<div class="card" style="padding:20px;text-align:center"><span class="psub">No service matched</span></div>`}
   </div>`;
 }
 
@@ -808,250 +1049,217 @@ function viewTg() {
   if (S.tgSelectedCountry && S.tgOffers) {
     const items = S.tgOffers.items || [];
     body = `
-      <button class="pill sm" style="margin-top:10px" onclick="S.tgSelectedCountry=null;S.tgOffers=null;render()">← Back to Regions</button>
-      <div class="sec-h"><div class="sec-t">${esc(S.tgSelectedCountry.flag)} ${esc(S.tgSelectedCountry.name)} Accounts</div><span class="new-tag">${items.length} loaded</span></div>
+      <button class="pill sm" style="margin:10px 0" onclick="S.tgSelectedCountry=null;S.tgOffers=null;render()">← Regions</button>
+      <div class="shd"><div class="ttl">${flagImg(S.tgSelectedCountry.code, S.tgSelectedCountry.flag, true)} <span>${esc(S.tgSelectedCountry.name)}</span></div><span class="cpl pur">${items.length} offers</span></div>
       ${items.map(it => `
-        <div class="ncard">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <div>
-              <div style="font-weight:800;font-size:15px">#${esc(it.item_id)} · <span style="color:var(--gold)">${esc(it.price.display)}</span></div>
-              <div style="font-size:11.5px;color:var(--mu);margin-top:3px">${esc(it.origin)} · Spam: ${esc(it.spam)} · 2FA: ${it.twofa ? "Yes" : "No"} · ${it.devices} device</div>
-              <div style="font-size:11px;color:var(--mu);margin-top:2px">Chats: ${esc(it.chats)} · Email: ${it.email ? "Yes" : "No"}</div>
-            </div>
+        <div class="rcard">
+          <h4>#${esc(it.item_id)} <span class="cpl pur" style="margin-inline-start:auto">${esc(it.price.display)}</span></h4>
+          <div class="kv"><span>Origin</span><div><b>${esc(it.origin)}</b></div></div>
+          <div class="kv"><span>Spam / 2FA / Email</span><div><span class="cpl ${it.spam === "Clean" ? "grn" : "mut"}">${esc(it.spam)}</span> · 2FA: ${it.twofa ? "Yes" : "No"} · Email: ${it.email ? "Yes" : "No"}</div></div>
+          <div class="acts">
+            <button onclick="openTgDetail('${esc(it.item_id)}')">Specs</button>
+            <button onclick="recheckTgOffer('${esc(it.item_id)}')">Re-Check</button>
+            <button class="g" onclick="buyTgOffer('${esc(it.item_id)}','${esc(S.tgTier)}')">Buy ${esc(it.price.display)}</button>
           </div>
-          <div style="display:flex;gap:8px;margin-top:12px">
-            <button class="pill sm" style="flex:1" onclick="openTgDetail('${esc(it.item_id)}')">Specs</button>
-            <button class="pill sm" style="flex:1" onclick="recheckTgOffer('${esc(it.item_id)}')">Re-Check</button>
-            <button class="pill sm c" style="flex:2" onclick="buyTgOffer('${esc(it.item_id)}','${esc(S.tgTier)}')">Buy · ${esc(it.price.display)}</button>
-          </div>
-        </div>`).join("") || `<div class="card empty"><p>No accounts available right now.</p></div>`}`;
+        </div>`).join("") || `<div class="card" style="padding:20px;text-align:center"><span class="psub">No accounts in stock right now.</span></div>`}`;
   } else {
     const cs = (S.tgCountries || []).filter(c => !S.tgSearch || c.name.toLowerCase().includes(S.tgSearch.toLowerCase()) || c.code.toLowerCase().includes(S.tgSearch.toLowerCase()));
     body = `
-      <div class="inp-wrap" style="margin-top:10px">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--mu)" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <div class="inp-wrap" style="margin:10px 0 12px">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--mu)" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input placeholder="Search country (BD, IN, MM, US...)" value="${esc(S.tgSearch)}" oninput="S.tgSearch=this.value;render()" />
       </div>
-      <div style="margin-top:12px">
-        ${S.tgCountries === null ? `<div class="card empty"><p>Loading live TG inventory...</p></div>` : cs.map(c => `
-          <div class="lrow" onclick="loadTgOffers('${esc(c.code)}','${esc(c.name)}','${esc(c.flag)}')">
-            <div class="lrow-l">
-              <span class="lrow-ic">${esc(c.flag || "🌐")}</span>
-              <div><div class="lrow-t">${esc(c.name)} (${esc(c.code)}${esc(c.dial)})</div><div class="lrow-s">${c.count} accounts ready</div></div>
-            </div>
-            <span class="pill sm gold tabnum">${esc(c.min_price.display)}</span>
-          </div>`).join("") || `<div class="card empty"><p>No regions matched.</p></div>`}
+      <div class="sheet sl" style="position:static;transform:none;background:none!important;border:0!important;box-shadow:none!important;padding:0;margin:0">
+        ${S.tgCountries === null ? `<div class="card" style="padding:20px;text-align:center"><span class="psub">Loading live TG inventory...</span></div>` : cs.map(c => `
+          <button class="row" onclick="loadTgOffers('${esc(c.code)}','${esc(c.name)}','${esc(c.flag)}')">
+            <span class="ic" style="background:none">${flagImg(c.code, c.flag, true)}</span>
+            <span class="nm" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.name)}<small>${esc(c.code)}${esc(c.dial)} · ${c.count} accounts</small></span>
+            <span class="ct" style="background:rgba(227,185,90,.16);color:var(--gold)">${esc(c.min_price.display)}</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"></path></svg>
+          </button>`).join("") || `<div class="card" style="padding:20px;text-align:center"><span class="psub">No regions matched.</span></div>`}
       </div>`;
   }
   return `<div class="pg">
     <div class="pt">TG Sessions</div>
-    <div class="psub">Ready Telegram TData / String Session accounts with instant OTP reader</div>
-    <div class="segs" style="margin-top:12px">
-      ${tiers.map(t => `<button class="seg ${S.tgTier === t.id ? "on" : ""}" onclick="S.tgTier='${t.id}';S.tgSelectedCountry=null;S.tgOffers=null;loadTgCountries()">${t.lbl}</button>`).join("")}
-    </div>
+    <div class="psub">Instant Telegram Session / TData delivery + built-in OTP reader</div>
+    <div class="segs" style="margin-top:12px">${tiers.map(t => `<button class="seg ${S.tgTier === t.id ? "on" : ""}" onclick="S.tgTier='${t.id}';S.tgSelectedCountry=null;S.tgOffers=null;loadTgCountries()">${t.lbl}</button>`).join("")}</div>
     ${body}
   </div>`;
 }
 
-function viewLive() {
-  const hits = S.data.live_hits || [];
-  const topSvcs = (S.data.otp_services || []).slice(0, 8);
-  return `<div class="pg">
-    <div style="display:flex;align-items:center;justify-content:space-between">
-      <div><div class="pt">Live Radar</div><div class="psub">Real-time traffic velocity &amp; masked SMS feed</div></div>
-      <button class="pill sm g" onclick="boot()">Refresh</button>
-    </div>
-
-    <div class="sec-h"><div class="sec-t"><span class="bico">⚡️</span> Top Velocity Apps</div></div>
-    <div class="svc-grid">
-      ${topSvcs.map(s => `
-        <button class="svc-card" onclick="openServiceSheet('${esc(s.code)}')">
-          <div class="svc-top">${svcBadgeSvg(s.code)}<span class="svc-rate ${s.price.free ? "free" : ""}">${esc(s.price.display)}</span></div>
-          <div class="svc-name">${esc(s.name)}</div>
-          <div class="svc-meta">${s.top_route ? `${esc(s.top_route.flag)} ${esc(s.top_route.iso)} · ` : ""}🔥 ${s.hits_15m}h</div>
-        </button>`).join("")}
-    </div>
-
-    <div class="sec-h"><div class="sec-t"><span class="pulse-dot"></span> Latest Masked Hits</div></div>
-    ${hits.map(h => `
-      <div class="lrow" onclick="quickBuyFromHit('${esc(h.code)}','${esc(h.iso || "BEST")}','${esc(h.rid || "auto")}')">
-        <div class="lrow-l">
-          <span class="lrow-ic">${esc(h.flag || "🌐")}</span>
-          <div>
-            <div class="lrow-t">${esc(h.name)} · <span style="color:var(--gold)">${esc(h.price.display)}</span></div>
-            <div class="lrow-s">${esc(h.country)} · <code>${esc(h.phone_masked)}</code> · OTP <code>${esc(h.otp_masked)}</code></div>
-          </div>
-        </div>
-        <span class="pill sm c">Get Route</span>
-      </div>`).join("") || `<div class="card empty"><p>Waiting for next live SMS wave...</p></div>`}
-  </div>`;
-}
-
 function viewWallet() {
-  const u = S.data.user;
-  const w = S.walletInfo;
-  const curIsUsd = u.currency === "USD";
+  const u = S.data.user, w = S.walletInfo;
+  const methods = [
+    { id: "upi", name: "UPI Pay", sub: "Instant INR", ic: "⚡️" },
+    { id: "crypto", name: "USDT", sub: "BEP20/TRC20", ic: "🪙" },
+    { id: "binance", name: "Binance", sub: "Zero Fee", ic: "💵" },
+  ];
   return `<div class="pg">
     <div class="pt">Wallet</div>
-    <div class="psub">Multi-currency balance · Live FX: <code>1 USD = ₹${Number(u.usd_rate).toFixed(2)}</code></div>
+    <div class="psub">FX Sync: <span class="mono">1 USD = ₹${Number(u.usd_rate).toFixed(2)}</span></div>
 
-    <div class="prof-hero" style="margin-top:12px">
-      <div style="font-size:11.5px;color:var(--mu);font-weight:700">AVAILABLE BALANCE</div>
-      <div class="stat-val gold tabnum" style="font-size:32px;margin-top:4px">${esc(u.balance.display)}</div>
-      <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="pill sm ${curIsUsd ? "c" : ""}" style="flex:1" onclick="setCurrency('USD')">USD ($)</button>
-        <button class="pill sm ${!curIsUsd ? "c" : ""}" style="flex:1" onclick="setCurrency('INR')">INR (₹)</button>
+    <div class="fxpc" style="margin-top:12px">
+      <div class="fxcv">
+        <span class="fxsp" style="left:16%;width:6px;height:6px;--dx:14px;animation-duration:3.2s"></span>
+        <span class="fxsp" style="left:45%;width:5px;height:5px;--dx:-12px;animation-duration:2.6s"></span>
+        <span class="fxsp" style="left:78%;width:7px;height:7px;--dx:18px;animation-duration:3.5s"></span>
+        <div class="fxgl"></div>
+        <span class="id">UID ${u.id}</span>
+      </div>
+      <div style="padding:16px">
+        <div class="fxmn" style="margin-top:0">
+          <div><small>AVAILABLE BALANCE</small><b>${esc(u.balance.display)}</b></div>
+          <button class="fxwd" onclick="openCurrencySheet()">${u.currency}</button>
+        </div>
+        <div class="fxs3" style="padding:10px 0 0">
+          <div><small>Deposited</small>${esc(u.deposited.display)}</div>
+          <div><small>Spent</small>${esc(u.spent.display)}</div>
+        </div>
       </div>
     </div>
 
-    <div class="stats">
-      <div class="stat"><div class="stat-lbl">Deposited</div><div class="stat-val tabnum">${esc(u.deposited.display)}</div></div>
-      <div class="stat"><div class="stat-lbl">Spent</div><div class="stat-val red tabnum">${esc(u.spent.display)}</div></div>
+    <div class="wmt-grid">
+      ${methods.map(m => `<button class="wmt ${S.payMethod === m.id ? "on" : ""}" onclick="S.payMethod='${m.id}';render()"><span style="font-size:22px">${m.ic}</span><b>${m.name}</b><small style="font-size:10.5px;opacity:.75">${m.sub}</small>${S.payMethod === m.id ? `<u><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M8 12.5l3 3 5-6"></path></svg></u>` : ""}</button>`).join("")}
     </div>
 
-    <div class="sec-h"><div class="sec-t"><span class="bico">💳</span> Add Funds</div></div>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
-      <button class="svc-card" style="align-items:center;text-align:center;padding:12px 8px" onclick="openDepositSheet('upi')"><div style="font-size:20px">⚡️</div><div style="font-size:12.5px;font-weight:800">UPI Pay</div></button>
-      <button class="svc-card" style="align-items:center;text-align:center;padding:12px 8px" onclick="openDepositSheet('crypto')"><div style="font-size:20px">🪙</div><div style="font-size:12.5px;font-weight:800">USDT</div></button>
-      <button class="svc-card" style="align-items:center;text-align:center;padding:12px 8px" onclick="openDepositSheet('binance')"><div style="font-size:20px">💵</div><div style="font-size:12.5px;font-weight:800">Binance</div></button>
-    </div>
+    <div class="wwarn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3.5l9.5 16.5h-19z"></path><path d="M12 10v4.5M12 17.4v.1"></path></svg><span>Auto-credit verified deposits appear in your wallet instantly.</span></div>
 
-    <div class="sec-h"><div class="sec-t">Recent Ledger</div><button class="pill sm" onclick="loadWalletInfo()">Refresh</button></div>
-    ${!w ? `<div class="card empty"><p>Loading wallet history...</p></div>` : (w.transactions || []).slice(0, 12).map(tx => `
-      <div class="lrow">
-        <div><div class="lrow-t">${esc(tx.type.toUpperCase())} ${tx.method ? "· " + esc(tx.method) : ""}</div><div class="lrow-s">${esc(tx.ref || "Wallet entry")}</div></div>
-        <span class="pill sm ${tx.amount.inr >= 0 ? "g" : ""}">${esc(tx.amount.display)}</span>
-      </div>`).join("") || `<div class="card empty"><p>No wallet transactions yet.</p></div>`}
+    <button class="pill c" style="width:100%;height:46px;margin-top:12px" onclick="openDepositSheet(S.payMethod)">Add Funds via ${methods.find(x => x.id === S.payMethod)?.name}</button>
+
+    <div class="shd" style="margin-top:18px"><div class="ttl">Recent Ledger</div><button class="pill sm" onclick="loadWalletInfo()">Refresh</button></div>
+    ${!w ? `<div class="card" style="padding:16px;text-align:center"><span class="psub">Loading ledger...</span></div>` : (w.transactions || []).slice(0, 12).map(tx => `
+      <div class="tli">
+        <span class="sv">${tx.amount.inr >= 0 ? "↙" : "↗"}</span>
+        <div class="tm"><b>${esc(tx.type.toUpperCase())} ${tx.method ? "· " + esc(tx.method) : ""}</b><small>${esc(tx.ref || "Wallet entry")}</small></div>
+        <span class="cpl ${tx.amount.inr >= 0 ? "grn" : "mut"}">${esc(tx.amount.display)}</span>
+      </div>`).join("") || `<div class="card" style="padding:16px;text-align:center"><span class="psub">No wallet transactions yet.</span></div>`}
   </div>`;
 }
 
 function viewProfile() {
   const u = S.data.user, st = S.data.store;
   const orders = S.ordersList || [];
-  return `<div class="pg">
+  return `<div class="pg fxp">
     <div class="pt">My Profile</div>
-    <div class="psub">Account, order vault &amp; referrals</div>
+    <div class="psub">Account, wallet &amp; order vault</div>
 
-    <div class="prof-hero" style="margin-top:12px">
-      <div class="prof-id tabnum">ID ${u.id}</div>
-      <div style="display:flex;align-items:center;gap:12px;margin-top:4px">
-        ${u.photo_url ? `<img src="${esc(u.photo_url)}" style="width:52px;height:52px;border-radius:18px;object-fit:cover;border:2px solid rgba(255,255,255,.2)" />` : `<span class="av-fallback" style="width:52px;height:52px;border-radius:18px;font-size:20px">${esc((u.first_name || "U")[0])}</span>`}
-        <div>
-          <div style="font-family:var(--fh);font-size:19px;font-weight:800">${esc(u.first_name)}</div>
-          <div style="font-size:12.5px;color:var(--mu)">${u.username ? "@" + esc(u.username) : "Verified User"}</div>
-        </div>
+    <div class="fxpc">
+      <div class="fxcv">
+        <span class="fxsp" style="left:14%;width:6px;height:6px;--dx:12px;animation-duration:3s"></span>
+        <span class="fxsp" style="left:38%;width:5px;height:5px;--dx:-14px;animation-duration:2.5s"></span>
+        <span class="fxsp" style="left:65%;width:7px;height:7px;--dx:16px;animation-duration:3.4s"></span>
+        <span class="fxsp" style="left:85%;width:5px;height:5px;--dx:-10px;animation-duration:2.8s"></span>
+        <div class="fxgl"></div>
+        <span class="id">ID ${u.id}</span>
       </div>
-      <div class="prof-bal">
-        <div><div style="font-size:10.5px;color:var(--mu);font-weight:700">BALANCE</div><div style="font-family:var(--fh);font-size:22px;font-weight:800;color:var(--gold)" class="tabnum">${esc(u.balance.display)}</div></div>
-        <button class="pill sm c" onclick="goTab('wallet')">Top Up</button>
+      <div class="fxav">${u.photo_url ? `<img src="${esc(u.photo_url)}" alt="" />` : esc((u.first_name || "U")[0])}</div>
+      <div class="fxbd">
+        <div class="nm">${esc(u.first_name)}</div>
+        <div class="sm">${u.username ? "@" + esc(u.username) : "Verified User"}</div>
+        <div class="fxmn">
+          <div><small>BALANCE</small><b>${esc(u.balance.display)}</b></div>
+          <button class="fxwd" onclick="goTab('wallet')">Top Up</button>
+        </div>
       </div>
     </div>
 
-    <div class="sec-h"><div class="sec-t">Order Vault</div></div>
+    <div class="fxgp">
+      <div class="fxs3">
+        <div><svg viewBox="0 0 24 24" stroke-width="2"><rect x="7" y="2.5" width="10" height="19" rx="2.5"></rect><path d="M11 18.5h2"></path></svg>${u.orders_count}<small>total orders</small></div>
+        <div><svg viewBox="0 0 24 24" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M8 12.5l3 3 5-6"></path></svg>${u.otp_done}<small>OTP done</small></div>
+      </div>
+      <div class="fxhh">ACCOUNT &amp; REFER</div>
+      <button class="fxli" onclick="copyText('${esc(u.referral_link)}','Invite Link')">
+        <span class="ic"><svg viewBox="0 0 24 24" stroke-width="2"><path d="M8 21h8M12 17v4"></path><path d="M7 4h10v5a5 5 0 0 1-10 0z"></path></svg></span>
+        <span class="tx"><b>Refer &amp; Earn (${u.referrals_count} invited)</b><small>Earn ${esc(u.referral_reward.display)} per verified friend</small></span>
+        <span class="go">›</span>
+      </button>
+      <button class="fxli" onclick="openPoliciesSheet()">
+        <span class="ic"><svg viewBox="0 0 24 24" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg></span>
+        <span class="tx"><b>Terms, Privacy &amp; Refund</b><small>Store policies &amp; rules</small></span>
+        <span class="go">›</span>
+      </button>
+      <a class="fxli" href="${esc(st.traffic_group_url)}" target="_blank">
+        <span class="ic"><svg viewBox="0 0 24 24" stroke-width="2"><path d="M3 10v4h3l7 4V6L6 10z"></path><path d="M16.5 9a4 4 0 0 1 0 6"></path></svg></span>
+        <span class="tx"><b>OTP Live Group</b><small>Real-time traffic alerts</small></span>
+        <span class="go">›</span>
+      </a>
+      <a class="fxli" href="https://t.me/${esc(st.support_username)}" target="_blank">
+        <span class="ic"><svg viewBox="0 0 24 24" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"></path></svg></span>
+        <span class="tx"><b>Support @${esc(st.support_username)}</b><small>Ask the team anything</small></span>
+        <span class="go">›</span>
+      </a>
+    </div>
+
+    <div class="shd"><div class="ttl">Order Vault</div></div>
     <div class="segs">
       <button class="seg ${S.ordersTab === "ok" ? "on" : ""}" onclick="loadOrders('ok')">Success</button>
       <button class="seg ${S.ordersTab === "ref" ? "on" : ""}" onclick="loadOrders('ref')">Refunded (Masked)</button>
     </div>
-    <div style="margin-top:10px">
-      ${orders.slice(0, 8).map(o => `
-        <div class="ncard" style="padding:14px">
-          <div style="display:flex;justify-content:space-between;align-items:center">
-            <div style="font-weight:800">#${o.id} · ${esc(o.category)}</div>
-            <span class="pill sm ${o.price.free ? "g" : "gold"}">${esc(o.price.display)}</span>
-          </div>
-          <div style="font-size:12px;color:var(--mu);margin-top:4px">${esc(o.country_name)} (${esc(o.country_code)})</div>
-          <pre style="margin-top:8px;padding:9px;border-radius:12px;background:var(--card2);font-size:11.5px;white-space:pre-wrap;word-break:break-all;font-family:ui-monospace,monospace">${esc(o.delivery_data)}</pre>
-          ${o.has_session ? `<button class="pill sm c" style="margin-top:8px;width:100%" onclick="fetchTgOrderOtp(${o.id})">Fetch TG Login OTP</button>` : ""}
-        </div>`).join("") || `<div class="card empty"><p>No ${S.ordersTab === "ref" ? "refunded" : "completed"} orders yet.</p></div>`}
-    </div>
-
-    <div class="grp-lbl">REFER &amp; LINKS</div>
-    <div class="grp-card">
-      <button class="grp-row" onclick="copyText('${esc(u.referral_link)}','Referral Link')">
-        <span class="grp-l"><span class="grp-ic">🎁</span><span><div style="font-weight:700;font-size:13.5px">Invite Link (${u.referrals_count} invited)</div><div style="font-size:11.5px;color:var(--mu)">Earn ${esc(u.referral_reward.display)} per verified friend</div></span></span>
-        <span>Copy</span>
-      </button>
-      <button class="grp-row" onclick="openPoliciesSheet()">
-        <span class="grp-l"><span class="grp-ic">📜</span><span><div style="font-weight:700;font-size:13.5px">Terms, Privacy &amp; Refund Policy</div><div style="font-size:11.5px;color:var(--mu)">Store protection rules</div></span></span>
-        <span>›</span>
-      </button>
-      <a class="grp-row" href="${esc(st.traffic_group_url)}" target="_blank" style="text-decoration:none">
-        <span class="grp-l"><span class="grp-ic">🔥</span><span><div style="font-weight:700;font-size:13.5px">Live OTP Traffic Group</div><div style="font-size:11.5px;color:var(--mu)">Real-time hits &amp; routes</div></span></span>
-        <span>↗</span>
-      </a>
-      <a class="grp-row" href="https://t.me/${esc(st.support_username)}" target="_blank" style="text-decoration:none">
-        <span class="grp-l"><span class="grp-ic">💬</span><span><div style="font-weight:700;font-size:13.5px">Helpdesk @${esc(st.support_username)}</div><div style="font-size:11.5px;color:var(--mu)">24/7 Support</div></span></span>
-        <span>↗</span>
-      </a>
-    </div>
+    ${orders.slice(0, 8).map(o => `
+      <div class="rcard">
+        <h4>#${o.id} · ${esc(o.category)} <span class="cpl ${o.price.free ? "grn" : "pur"}" style="margin-inline-start:auto">${esc(o.price.display)}</span></h4>
+        <div class="kv"><span>Region</span><div>${flagImg(o.country_code, "🌐")} <b>${esc(o.country_name)}</b></div></div>
+        <pre style="margin-top:8px;padding:10px;border-radius:14px;background:var(--card2);font-size:11.5px;white-space:pre-wrap;word-break:break-all;font-family:'IBM Plex Mono',monospace">${esc(o.delivery_data)}</pre>
+        ${o.has_session ? `<div class="acts"><button class="g" onclick="fetchTgOrderOtp(${o.id})">Fetch TG Login OTP</button></div>` : ""}
+      </div>`).join("") || `<div class="card" style="padding:18px;text-align:center"><span class="psub">No ${S.ordersTab === "ref" ? "refunded" : "completed"} orders yet.</span></div>`}
   </div>`;
 }
 
-// ---------- Actions & Modals ----------
+// ---------- Modals, Sheets, Drawer & Popover ----------
 function openSheet(html) {
   closeAllOverlays(false);
   const sh = document.getElementById("sheet");
-  sh.innerHTML = `<div class="gh"></div>${html}`;
+  sh.innerHTML = `<div class="gh"></div>${html}<button class="fsx" onclick="closeAllOverlays()"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"></path></svg></button>`;
   document.getElementById("ov").classList.add("on");
   sh.classList.add("on");
 }
 
-function closeAllOverlays(withBackdrop = true) {
+function closeAllOverlays(withBg = true) {
   document.getElementById("sheet").classList.remove("on");
   document.getElementById("drw").classList.remove("on");
   document.getElementById("pdd").classList.remove("on");
-  if (withBackdrop) document.getElementById("ov").classList.remove("on");
+  document.getElementById("hp")?.classList.remove("open");
+  if (withBg) document.getElementById("ov").classList.remove("on");
 }
 
 function openQuickSheet() {
   if (!S.data) return;
-  const svcs = (S.data.otp_services || []).slice(0, 10);
+  const svcs = (S.data.otp_services || []).slice(0, 12);
   openSheet(`
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-      <div class="pt" style="font-size:21px">Get a number</div>
-      <button class="icbtn" onclick="closeAllOverlays()">✕</button>
-    </div>
-    ${svcs.map(s => `
-      <div class="lrow" onclick="selectQuickSvc('${esc(s.code)}')">
-        <div class="lrow-l">
-          ${svcBadgeSvg(s.code)}
-          <div><div class="lrow-t">${esc(s.name)}</div><div class="lrow-s">${s.hits_15m ? `🔥 High traffic · ${s.hits_15m} hits` : `${s.range_count} live routes`}</div></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:7px">
-          <span class="svc-rate ${s.price.free ? "free" : ""}">${esc(s.price.display)}</span>
-          <button class="pill sm c" onclick="event.stopPropagation();allocateOtp('${esc(s.code)}','BEST','auto')">Get #</button>
-        </div>
-      </div>`).join("")}
-  `);
+    <h2 class="pt" style="font-size:21px;margin:0">Get a number</h2>
+    <div class="sl">
+      ${svcs.map(s => `
+        <button class="row ${s.hits_15m ? "hot" : ""}" onclick="selectQuickSvc('${esc(s.code)}')">
+          <span class="ic">${appIconHtml(s.code, s.name, 42)}</span>
+          <span class="nm">${esc(s.name)}${s.hits_15m ? `<small class="hotl"><s></s>High traffic · ${s.hits_15m}</small>` : `<small>${s.range_count} live routes</small>`}</span>
+          <span class="ct">${esc(s.price.display)}</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"></path></svg>
+        </button>`).join("")}
+    </div>`);
 }
 
-function selectQuickSvc(code) {
-  S.quickSvc = code; S.quickIso = "BEST"; S.quickCountryLabel = "Best Traffic";
-  closeAllOverlays();
-  openServiceSheet(code);
-}
+function selectQuickSvc(code) { S.quickSvc = code; S.quickIso = "BEST"; S.quickFlag = ""; S.quickCountryLabel = "Best Traffic"; openServiceSheet(code); }
 
 async function openServiceSheet(svc) {
-  openSheet(`<div class="pt" style="font-size:21px">Loading ${esc(svc.toUpperCase())}...</div><p class="psub">Fetching highest-traffic countries &amp; ranges</p>`);
+  openSheet(`<h2 class="pt" style="font-size:21px;margin:0">Loading ${esc(svc.toUpperCase())}...</h2><p class="psub">Fetching active regions...</p>`);
   try {
     const res = await api(`/api/otp/countries?svc=${encodeURIComponent(svc)}`);
     S.otpCountriesCache[svc] = res;
     const cs = res.countries || [];
     openSheet(`
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <div><div class="pt" style="font-size:21px">${esc(res.service.name)}</div><div class="psub">Rate: <b>${esc(res.price.display)}</b> · ${cs.length} active regions</div></div>
-        <button class="icbtn" onclick="closeAllOverlays()">✕</button>
-      </div>
-      <button class="pill c" style="width:100%;padding:13px;margin-bottom:12px" onclick="allocateOtp('${esc(svc)}','BEST','auto')">⚡️ Auto Best Country · ${esc(res.price.display)}</button>
-      ${cs.slice(0, 20).map(c => `
-        <div class="lrow" onclick="openRangePicker('${esc(svc)}','${esc(c.country_id)}')">
-          <div class="lrow-l">
-            <span class="lrow-ic">${esc(c.flag || "🌐")}</span>
-            <div><div class="lrow-t">${esc(c.name)} (${esc(c.iso)}${esc(c.dial)})</div><div class="lrow-s">${c.hits ? `🔥 ${c.hits} hits · ` : ""}${c.range_count} ranges</div></div>
-          </div>
-          <button class="pill sm c" onclick="event.stopPropagation();allocateOtp('${esc(svc)}','${esc(c.country_id)}','auto')">${res.price.free ? "Get Free" : "Buy"}</button>
-        </div>`).join("") || `<div class="card empty"><p>No live ranges active right now.</p></div>`}
-    `);
+      <h2 class="pt" style="font-size:21px;margin:0">${esc(res.service.name)}</h2>
+      <p class="psub">Rate: <b>${esc(res.price.display)}</b> · ${cs.length} active regions</p>
+      <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="allocateOtp('${esc(svc)}','BEST','auto')">⚡️ Auto Best · ${esc(res.price.display)}</button>
+      <div class="sl">
+        ${cs.slice(0, 20).map(c => `
+          <button class="row ${c.hits ? "hot" : ""}" onclick="openRangePicker('${esc(svc)}','${esc(c.country_id)}')">
+            <span class="ic" style="background:none">${flagImg(c.iso, c.flag, true)}</span>
+            <span class="nm cn">${esc(c.name)}<small>${esc(c.iso)}${esc(c.dial)}</small>${c.hits ? `<small class="hotl"><s></s>High traffic · ${c.hits} hits</small>` : ""}</span>
+            <span class="ct">${c.range_count} ranges</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"></path></svg>
+          </button>`).join("")}
+      </div>`);
   } catch (e) { toast(e.message); closeAllOverlays(); }
 }
 
@@ -1059,24 +1267,19 @@ function openRangePicker(svc, cid) {
   const res = S.otpCountriesCache[svc];
   const c = (res && res.countries || []).find(x => x.country_id === cid);
   if (!c) return;
+  S.quickSvc = svc; S.quickIso = cid; S.quickFlag = c.flag; S.quickCountryLabel = c.name;
   openSheet(`
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <div><div class="pt" style="font-size:20px">${esc(c.flag)} ${esc(c.name)} Ranges</div><div class="psub">Pick a prefix or Auto Best</div></div>
-      <button class="icbtn" onclick="openServiceSheet('${esc(svc)}')">←</button>
-    </div>
-    <button class="pill c" style="width:100%;padding:12px;margin-bottom:12px" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','auto')">⚡️ Best Range · ${esc(res.price.display)}</button>
-    <div class="svc-grid">
-      ${(c.ranges || []).map(r => `<button class="svc-card" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','${esc(r.rid)}')"><div class="svc-name"><code>${esc(r.label)}</code></div><div class="svc-meta">${r.hits ? `🔥 ${r.hits} hits` : "Active"}</div></button>`).join("")}
-    </div>
-  `);
-}
-
-function openCountryPickerModal() {
-  openServiceSheet(S.quickSvc);
-}
-
-function quickBuyFromHit(code, iso, rid) {
-  allocateOtp(code, iso || "BEST", rid || "auto");
+    <h2 class="pt" style="font-size:20px;margin:0">${esc(c.name)} Ranges</h2>
+    <p class="psub">Select a range or allocate Auto Best</p>
+    <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','auto')">⚡️ Best Range · ${esc(res.price.display)}</button>
+    <div class="sl">
+      ${(c.ranges || []).map(r => `
+        <button class="row ${r.hits ? "hot" : ""}" onclick="allocateOtp('${esc(svc)}','${esc(cid)}','${esc(r.rid)}')">
+          <span class="ic" style="background:none">${flagImg(c.iso, c.flag, true)}</span>
+          <span class="nm mono">${esc(r.label)}${r.hits ? `<small class="hotl"><s></s>${r.hits} live hits</small>` : `<small>Active route</small>`}</span>
+          <span class="ct">${esc(res.price.display)}</span>
+        </button>`).join("")}
+    </div>`);
 }
 
 async function allocateOtp(svc, iso, rid) {
@@ -1084,179 +1287,142 @@ async function allocateOtp(svc, iso, rid) {
   closeAllOverlays();
   try {
     const res = await api("/api/otp/buy", { method: "POST", body: JSON.stringify({ svc, iso, rid }) });
-    beep(740, 60);
+    beep(760, 60);
     toast(`Issued: ${res.order.phone}`);
     S.data.user.balance = res.balance;
     S.data.active_otps.unshift(res.order);
     S.tab = "home";
-    updateChrome();
     render();
+    updateNavLens();
   } catch (e) { toast(e.message); }
 }
 
-async function checkOtp(orderId) {
+async function checkOtp(id) {
   try {
-    const res = await api("/api/otp/check", { method: "POST", body: JSON.stringify({ order_id: orderId }) });
-    const o = res.order;
-    if (o.status === "completed" && o.code) {
-      beep(880, 90);
-      toast(`OTP Received: ${o.code}`);
-      await boot();
-    } else {
-      toast("No SMS yet — keep waiting or tap Swap");
-    }
+    const res = await api("/api/otp/check", { method: "POST", body: JSON.stringify({ order_id: id }) });
+    if (res.order && res.order.code) { beep(880, 90); toast(`OTP: ${res.order.code}`); await boot(); }
+    else toast("No SMS yet — keep waiting or tap Swap");
   } catch (e) { toast(e.message); }
 }
 
-async function swapOtp(orderId) {
-  toast("Swapping to fresh route...");
+async function swapOtp(id) {
+  toast("Swapping route...");
   try {
-    const res = await api("/api/otp/swap", { method: "POST", body: JSON.stringify({ order_id: orderId }) });
-    const idx = S.data.active_otps.findIndex(x => x.id === orderId);
+    const res = await api("/api/otp/swap", { method: "POST", body: JSON.stringify({ order_id: id }) });
+    const idx = S.data.active_otps.findIndex(x => x.id === id);
     if (idx >= 0) S.data.active_otps[idx] = res.order;
-    beep(640, 50);
-    toast(`Swapped: ${res.order.phone}`);
-    render();
+    beep(640, 50); toast(`Swapped: ${res.order.phone}`); render();
   } catch (e) { toast(e.message); }
 }
 
-async function cancelOtp(orderId) {
+async function cancelOtp(id) {
   try {
-    const res = await api("/api/otp/cancel", { method: "POST", body: JSON.stringify({ order_id: orderId }) });
-    S.data.active_otps = S.data.active_otps.filter(x => x.id !== orderId);
+    const res = await api("/api/otp/cancel", { method: "POST", body: JSON.stringify({ order_id: id }) });
+    S.data.active_otps = S.data.active_otps.filter(x => x.id !== id);
     S.data.user.balance = res.balance;
-    toast(res.refunded.free ? "Cancelled (Free OTP)" : `Refunded ${res.refunded.display}`);
-    updateChrome();
+    toast(res.refunded.free ? "Released (Free OTP)" : `Refunded ${res.refunded.display}`);
     render();
   } catch (e) { toast(e.message); }
 }
 
 async function loadTgCountries() {
-  try {
-    const r = await api(`/api/tg/countries?tier=${encodeURIComponent(S.tgTier)}`);
-    S.tgCountries = r.countries || [];
-    if (S.tab === "tg") render();
-  } catch (e) { toast(e.message); }
+  try { const r = await api(`/api/tg/countries?tier=${encodeURIComponent(S.tgTier)}`); S.tgCountries = r.countries || []; if (S.tab === "tg") render(); }
+  catch (e) { toast(e.message); }
 }
 
 async function loadTgOffers(cc, name, flag) {
-  S.tgSelectedCountry = { code: cc, name, flag };
-  S.tgOffers = null;
-  render();
-  try {
-    S.tgOffers = await api(`/api/tg/offers?tier=${encodeURIComponent(S.tgTier)}&cc=${encodeURIComponent(cc)}`);
-    render();
-  } catch (e) { toast(e.message); }
+  S.tgSelectedCountry = { code: cc, name, flag }; S.tgOffers = null; render();
+  try { S.tgOffers = await api(`/api/tg/offers?tier=${encodeURIComponent(S.tgTier)}&cc=${encodeURIComponent(cc)}`); render(); }
+  catch (e) { toast(e.message); }
 }
 
 async function openTgDetail(itemId) {
-  openSheet(`<div class="pt" style="font-size:20px">Account Specs #${esc(itemId)}</div><p class="psub">Fetching full account audit...</p>`);
+  openSheet(`<h2 class="pt" style="font-size:20px;margin:0">Account #${esc(itemId)}</h2><p class="psub">Auditing live specs...</p>`);
   try {
     const r = await api(`/api/tg/detail?item_id=${encodeURIComponent(itemId)}`);
     const d = r.detail;
     openSheet(`
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <div class="pt" style="font-size:20px">${esc(d.flag)} ${esc(d.country_name)} #${esc(d.item_id)}</div>
-        <button class="icbtn" onclick="closeAllOverlays()">✕</button>
-      </div>
-      <div class="card" style="padding:14px;font-size:13px;line-height:1.7">
-        <div>Price: <b style="color:var(--gold)">${esc(d.price.display)}</b></div>
-        <div>Origin: <b>${esc(d.origin)}</b> · Spam: <b>${esc(d.spam)}</b></div>
-        <div>2FA: <b>${d.twofa ? "Yes" : "No"}</b> · Email: <b>${d.email ? "Yes" : "No"}</b> · Premium: <b>${d.premium ? "Yes" : "No"}</b></div>
-        <div>Devices: <b>${d.devices}</b> · Chats: <b>${esc(d.chats)}</b></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:12px">
-        <button class="pill" style="flex:1" onclick="recheckTgOffer('${esc(d.item_id)}')">Re-Check</button>
-        <button class="pill c" style="flex:2" onclick="buyTgOffer('${esc(d.item_id)}','${esc(S.tgTier)}')">Instant Buy · ${esc(d.price.display)}</button>
-      </div>
-    `);
+      <h2 class="pt" style="font-size:20px;margin:0">${flagImg(d.country_name.slice(0,2), d.flag, true)} ${esc(d.country_name)} #${esc(d.item_id)}</h2>
+      <div class="rcard" style="margin-top:12px">
+        <div class="kv"><span>Price</span><b style="color:var(--gold)">${esc(d.price.display)}</b></div>
+        <div class="kv"><span>Origin / Spam</span><b>${esc(d.origin)} · ${esc(d.spam)}</b></div>
+        <div class="kv"><span>2FA / Email / Premium</span><b>${d.twofa ? "Yes" : "No"} / ${d.email ? "Yes" : "No"} / ${d.premium ? "Yes" : "No"}</b></div>
+        <div class="kv"><span>Devices / Chats</span><b>${d.devices} device · ${esc(d.chats)}</b></div>
+        <div class="acts">
+          <button onclick="recheckTgOffer('${esc(d.item_id)}')">Re-Check</button>
+          <button class="g" onclick="buyTgOffer('${esc(d.item_id)}','${esc(S.tgTier)}')">Instant Buy · ${esc(d.price.display)}</button>
+        </div>
+      </div>`);
   } catch (e) { toast(e.message); closeAllOverlays(); }
 }
 
 async function recheckTgOffer(itemId) {
   toast("Checking live stock...");
-  try {
-    const r = await api("/api/tg/recheck", { method: "POST", body: JSON.stringify({ item_id: itemId }) });
-    toast(r.available ? `✓ Available (${r.reason})` : `Unavailable: ${r.reason}`);
-  } catch (e) { toast(e.message); }
+  try { const r = await api("/api/tg/recheck", { method: "POST", body: JSON.stringify({ item_id: itemId }) }); toast(r.available ? `✓ ${r.reason}` : r.reason); }
+  catch (e) { toast(e.message); }
 }
 
 async function buyTgOffer(itemId, tier) {
   toast("Purchasing account...");
   try {
     const r = await api("/api/tg/buy", { method: "POST", body: JSON.stringify({ item_id: itemId, tier }) });
-    beep(820, 75);
-    S.data.user.balance = r.balance;
-    updateChrome();
+    beep(820, 75); S.data.user.balance = r.balance;
     openSheet(`
-      <div class="pt" style="font-size:21px;color:#4af0a3">Purchase Complete #${r.order.id}</div>
-      <div class="psub">${esc(r.order.country_name)} · ${esc(r.order.price.display)}</div>
-      <pre style="margin-top:12px;padding:12px;border-radius:16px;background:var(--card2);font-size:12px;white-space:pre-wrap;word-break:break-all">${esc(r.order.delivery_data)}</pre>
+      <h2 class="pt" style="font-size:21px;margin:0">Order #${r.order.id} Completed</h2>
+      <p class="psub">${esc(r.order.country_name)} · ${esc(r.order.price.display)}</p>
+      <pre style="margin-top:12px;padding:12px;border-radius:16px;background:var(--card2);font-size:12px;white-space:pre-wrap">${esc(r.order.delivery_data)}</pre>
       <div style="display:flex;gap:8px;margin-top:12px">
         <button class="pill c" style="flex:1" onclick="copyText('${esc(r.order.phone)}','Phone')">Copy Phone</button>
-        ${r.order.has_session ? `<button class="pill gold" style="flex:1" onclick="fetchTgOrderOtp(${r.order.id})">Fetch OTP</button>` : ""}
-      </div>
-    `);
+        ${r.order.has_session ? `<button class="pill" style="flex:1" onclick="fetchTgOrderOtp(${r.order.id})">Fetch OTP</button>` : ""}
+      </div>`);
   } catch (e) { toast(e.message); }
 }
 
 async function fetchTgOrderOtp(oid) {
-  toast("Reading login code...");
+  toast("Reading Telegram OTP...");
   try {
     const r = await api("/api/orders/otp", { method: "POST", body: JSON.stringify({ order_id: oid }) });
     beep(880, 90);
-    openSheet(`<div class="pt" style="font-size:21px">Telegram Login OTP</div><div class="otp-code-box" style="margin-top:12px"><div class="otp-code-val">${esc(r.code)}</div><button class="pill sm c" onclick="copyText('${esc(r.code)}','OTP')">Copy</button></div><pre style="margin-top:10px;font-size:12px;color:var(--mu);white-space:pre-wrap">${esc(r.message)}</pre>`);
+    openSheet(`<h2 class="pt" style="font-size:21px;margin:0">Login Code: ${esc(r.code)}</h2><pre style="margin-top:10px;font-size:12px;color:var(--mu);white-space:pre-wrap">${esc(r.message)}</pre><button class="pill c" style="width:100%;margin-top:12px" onclick="copyText('${esc(r.code)}','OTP')">Copy Code</button>`);
   } catch (e) { toast(e.message); }
 }
 
 async function loadOrders(tab) {
   S.ordersTab = tab;
-  try {
-    const r = await api(`/api/orders?tab=${encodeURIComponent(tab)}`);
-    S.ordersList = r.orders || [];
-    if (S.tab === "profile") render();
-  } catch (e) { toast(e.message); }
+  try { const r = await api(`/api/orders?tab=${encodeURIComponent(tab)}`); S.ordersList = r.orders || []; if (S.tab === "profile") render(); }
+  catch (e) { toast(e.message); }
 }
 
 async function loadWalletInfo() {
-  try {
-    S.walletInfo = await api("/api/wallet/info");
-    if (S.tab === "wallet") render();
-  } catch (e) { toast(e.message); }
+  try { S.walletInfo = await api("/api/wallet/info"); if (S.tab === "wallet") render(); }
+  catch (e) { toast(e.message); }
 }
 
 async function setCurrency(c) {
-  try {
-    await api("/api/currency", { method: "POST", body: JSON.stringify({ currency: c }) });
-    toast(`Currency set to ${c}`);
-    await boot();
-    if (S.tab === "wallet") loadWalletInfo();
-    closeAllOverlays();
-  } catch (e) { toast(e.message); }
+  try { await api("/api/currency", { method: "POST", body: JSON.stringify({ currency: c }) }); toast(`Currency set to ${c}`); await boot(); if (S.tab === "wallet") loadWalletInfo(); closeAllOverlays(); }
+  catch (e) { toast(e.message); }
 }
 
 function openCurrencySheet() {
-  const u = S.data.user;
+  const u = S.data ? S.data.user : { currency: "USD", usd_rate: 93.5 };
   openSheet(`
-    <div class="pt" style="font-size:21px">Select Currency</div>
+    <h2 class="pt" style="font-size:21px;margin:0">Select Currency</h2>
     <p class="psub">Live auto-sync: 1 USD = ₹${Number(u.usd_rate).toFixed(2)}</p>
     <div style="display:flex;gap:10px;margin-top:14px">
-      <button class="pill ${u.currency === "USD" ? "c" : ""}" style="flex:1;padding:14px" onclick="setCurrency('USD')">💵 USD ($)</button>
-      <button class="pill ${u.currency === "INR" ? "c" : ""}" style="flex:1;padding:14px" onclick="setCurrency('INR')">🇮🇳 INR (₹)</button>
-    </div>
-  `);
+      <button class="pill ${u.currency === "USD" ? "c" : ""}" style="flex:1;height:46px" onclick="setCurrency('USD')">USD ($)</button>
+      <button class="pill ${u.currency === "INR" ? "c" : ""}" style="flex:1;height:46px" onclick="setCurrency('INR')">${flagImg("in","🇮🇳")} INR (₹)</button>
+    </div>`);
 }
 
 function openDepositSheet(method) {
   const label = method === "upi" ? "UPI Auto-Pay (INR ₹)" : (method === "crypto" ? "USDT Deposit" : "Binance Pay");
   const placeholder = method === "upi" ? "50" : "5";
   openSheet(`
-    <div class="pt" style="font-size:21px">${label}</div>
-    <p class="psub">Enter deposit amount (${method === "upi" ? "INR ₹" : (S.data.user.currency)})</p>
-    <div class="inp-wrap" style="margin-top:12px"><input id="dep-amt" type="number" step="0.01" placeholder="e.g. ${placeholder}" value="${placeholder}" /></div>
-    <button class="pill c" style="width:100%;margin-top:12px;padding:13px" onclick="createDeposit('${method}')">Continue →</button>
-    <div id="dep-result" style="margin-top:12px"></div>
-  `);
+    <h2 class="pt" style="font-size:21px;margin:0">${label}</h2>
+    <p class="psub">Enter deposit amount (${method === "upi" ? "INR ₹" : S.data.user.currency})</p>
+    <div class="inp-wrap" style="margin-top:12px"><input id="dep-amt" type="number" step="0.01" value="${placeholder}" /></div>
+    <button class="pill c" style="width:100%;height:44px;margin-top:12px" onclick="createDeposit('${method}')">Continue →</button>
+    <div id="dep-result" style="margin-top:12px"></div>`);
 }
 
 async function createDeposit(method) {
@@ -1266,24 +1432,12 @@ async function createDeposit(method) {
   try {
     const r = await api("/api/wallet/deposit", { method: "POST", body: JSON.stringify({ method, amount: amt, currency: S.data.user.currency }) });
     if (r.mode === "upi_api") {
-      box.innerHTML = `
-        ${r.qr_data_url ? `<img src="${r.qr_data_url}" style="width:190px;height:190px;border-radius:18px;display:block;margin:8px auto;background:#fff;padding:8px" />` : ""}
-        ${r.vpa ? `<div class="lrow"><div class="lrow-t"><code>${esc(r.vpa)}</code></div><button class="pill sm" onclick="copyText('${esc(r.vpa)}','UPI')">Copy</button></div>` : ""}
-        <div class="inp-wrap" style="margin-top:8px"><input id="dep-utr" placeholder="Optional 12-digit UTR" /></div>
-        <button class="pill c" style="width:100%;margin-top:10px;padding:12px" onclick="verifyDeposit(${r.dep_id},${r.tid},'upi_api',${r.amount_inr})">Verify Payment</button>`;
+      box.innerHTML = `${r.qr_data_url ? `<img src="${r.qr_data_url}" style="width:190px;height:190px;border-radius:18px;display:block;margin:8px auto;background:#fff;padding:8px" />` : ""}${r.vpa ? `<div class="tli"><div class="tm"><b>${esc(r.vpa)}</b></div><button class="pill sm" onclick="copyText('${esc(r.vpa)}','UPI')">Copy</button></div>` : ""}<div class="inp-wrap"><input id="dep-utr" placeholder="Optional 12-digit UTR" /></div><button class="pill c" style="width:100%;height:44px;margin-top:10px" onclick="verifyDeposit(${r.dep_id},${r.tid},'upi_api',${r.amount_inr})">Verify Payment</button>`;
     } else if (r.mode === "crypto_api") {
-      box.innerHTML = `
-        <div class="lrow"><div><div class="lrow-s">${esc(r.network)} · Send Exact</div><div class="lrow-t"><code>${esc(r.crypto_amount)} USDT</code></div></div></div>
-        <div class="lrow"><div class="lrow-t" style="font-size:11.5px;word-break:break-all">${esc(r.address)}</div><button class="pill sm" onclick="copyText('${esc(r.address)}','Address')">Copy</button></div>
-        <div class="inp-wrap" style="margin-top:8px"><input id="dep-utr" placeholder="TXID / Hash" /></div>
-        <button class="pill c" style="width:100%;margin-top:10px;padding:12px" onclick="verifyDeposit(${r.dep_id},${r.tid},'crypto_api',${r.amount_inr})">Submit / Check Status</button>`;
+      box.innerHTML = `<div class="tli"><div class="tm"><small>${esc(r.network)} · Send Exact</small><b>${esc(r.crypto_amount)} USDT</b></div></div><div class="tli"><div class="tm" style="word-break:break-all"><b>${esc(r.address)}</b></div><button class="pill sm" onclick="copyText('${esc(r.address)}','Address')">Copy</button></div><div class="inp-wrap"><input id="dep-utr" placeholder="TXID / Hash" /></div><button class="pill c" style="width:100%;height:44px;margin-top:10px" onclick="verifyDeposit(${r.dep_id},${r.tid},'crypto_api',${r.amount_inr})">Submit / Check Status</button>`;
     } else {
       const target = r.upi_id || r.address || r.binance_pay_id;
-      box.innerHTML = `
-        ${r.qr_data_url ? `<img src="${r.qr_data_url}" style="width:190px;height:190px;border-radius:18px;display:block;margin:8px auto;background:#fff;padding:8px" />` : ""}
-        <div class="lrow"><div class="lrow-t" style="word-break:break-all">${esc(target)}</div><button class="pill sm" onclick="copyText('${esc(target)}','Pay Target')">Copy</button></div>
-        <div class="inp-wrap" style="margin-top:8px"><input id="dep-utr" placeholder="Enter UTR / TXID / Order ID" /></div>
-        <button class="pill c" style="width:100%;margin-top:10px;padding:12px" onclick="verifyDeposit(0,0,'${method}',${r.amount_inr})">Submit Reference</button>`;
+      box.innerHTML = `${r.qr_data_url ? `<img src="${r.qr_data_url}" style="width:190px;height:190px;border-radius:18px;display:block;margin:8px auto;background:#fff;padding:8px" />` : ""}<div class="tli"><div class="tm" style="word-break:break-all"><b>${esc(target)}</b></div><button class="pill sm" onclick="copyText('${esc(target)}','Pay Target')">Copy</button></div><div class="inp-wrap"><input id="dep-utr" placeholder="Enter UTR / TXID / Order ID" /></div><button class="pill c" style="width:100%;height:44px;margin-top:10px" onclick="verifyDeposit(0,0,'${method}',${r.amount_inr})">Submit Reference</button>`;
     }
   } catch (e) { box.innerHTML = `<p style="color:var(--ok);font-size:12.5px">${esc(e.message)}</p>`; }
 }
@@ -1293,103 +1447,85 @@ async function verifyDeposit(depId, tid, method, amountInr) {
   try {
     const r = await api("/api/wallet/verify", { method: "POST", body: JSON.stringify({ dep_id: depId, tid, method, amount_inr: amountInr, utr }) });
     toast(r.message);
-    if (r.credited) {
-      beep(880, 90);
-      await boot();
-      loadWalletInfo();
-      closeAllOverlays();
-    }
+    if (r.credited) { beep(880, 90); await boot(); loadWalletInfo(); closeAllOverlays(); }
   } catch (e) { toast(e.message); }
 }
 
 function openAlertsSheet() {
   const hits = (S.data && S.data.live_hits) || [];
   openSheet(`
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-      <div class="pt" style="font-size:21px">Live Alerts</div>
-      <button class="icbtn" onclick="closeAllOverlays()">✕</button>
-    </div>
-    ${hits.slice(0, 8).map(h => `
-      <div class="lrow" onclick="quickBuyFromHit('${esc(h.code)}','${esc(h.iso || "BEST")}','${esc(h.rid || "auto")}')">
-        <div class="lrow-l"><span class="lrow-ic">${esc(h.flag || "🌐")}</span><div><div class="lrow-t">${esc(h.name)} · ${esc(h.price.display)}</div><div class="lrow-s">${esc(h.phone_masked)} · OTP ${esc(h.otp_masked)}</div></div></div>
-        <span class="pill sm c">Get</span>
-      </div>`).join("") || `<div class="empty"><div class="empty-ic">🔔</div><h4>No notifications yet</h4><p>Live SMS traffic hits appear here automatically</p></div>`}
-  `);
+    <h2 class="pt" style="font-size:21px;margin:0">Live Alerts</h2>
+    <div class="sl">
+      ${hits.slice(0, 8).map(h => `
+        <button class="row hot" onclick="allocateOtp('${esc(h.code)}','${esc(h.iso || "BEST")}','${esc(h.rid || "auto")}')">
+          <span class="ic">${appIconHtml(h.code, h.name, 40)}</span>
+          <span class="nm">${esc(h.name)} · ${esc(h.country)}<small>${esc(h.phone_masked)} · OTP ${esc(h.otp_masked)}</small></span>
+          <span class="ct">${esc(h.price.display)}</span>
+        </button>`).join("") || `<div class="emp-inner"><div class="emp-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"></path><path d="M10 20a2 2 0 0 0 4 0"></path></svg></div><h4>No notifications yet</h4></div>`}
+    </div>`);
 }
 
 async function openPoliciesSheet() {
-  openSheet(`<div class="pt" style="font-size:20px">Loading Policies...</div>`);
+  openSheet(`<h2 class="pt" style="font-size:20px;margin:0">Policies</h2><p class="psub">Loading...</p>`);
   try {
     const p = await api("/api/policies");
     openSheet(`
-      <div class="pt" style="font-size:21px">${esc(p.store_name)}</div>
-      <div class="grp-lbl">TERMS OF SERVICE</div>
-      <div class="card" style="padding:14px;font-size:12.5px;line-height:1.5">${p.tos.map(x => `• ${esc(x)}`).join("<br/>")}</div>
-      <div class="grp-lbl">PRIVACY POLICY</div>
-      <div class="card" style="padding:14px;font-size:12.5px;line-height:1.5">${p.privacy.map(x => `• ${esc(x)}`).join("<br/>")}</div>
-      <div class="grp-lbl">REFUND POLICY</div>
-      <div class="card" style="padding:14px;font-size:12.5px;line-height:1.5">${p.refund.map(x => `• ${esc(x)}`).join("<br/>")}</div>
-    `);
+      <h2 class="pt" style="font-size:21px;margin:0">${esc(p.store_name)}</h2>
+      <div class="rcard" style="margin-top:12px"><h4>Terms of Service</h4><p class="psub">${p.tos.map(esc).join("<br/>")}</p></div>
+      <div class="rcard"><h4>Privacy Policy</h4><p class="psub">${p.privacy.map(esc).join("<br/>")}</p></div>
+      <div class="rcard"><h4>Refund Policy</h4><p class="psub">${p.refund.map(esc).join("<br/>")}</p></div>`);
   } catch (e) { toast(e.message); }
 }
 
 function toggleDrawer(open, focusSearch = false) {
   const drw = document.getElementById("drw");
   if (!open) { closeAllOverlays(); return; }
-  const st = S.data ? S.data.store : { name: "SGXCODEX", support_username: "Zucms", sales_url: "#", traffic_group_url: "#" };
+  const st = S.data ? S.data.store : { support_username: "Zucms", traffic_group_url: "#" };
   drw.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-      <div style="display:flex;align-items:center;gap:8px"><span class="brand-ic"><svg width="17" height="17" viewBox="0 0 64 64"><path d="M57 9L7 29.5L26.5 36.5L35 55L57 9Z" fill="#ff4a5a"/></svg></span><span class="brand-tx">${esc(st.name)}</span></div>
-      <button class="icbtn" onclick="closeAllOverlays()">✕</button>
-    </div>
-    <div class="inp-wrap" style="margin-bottom:12px"><input id="drw-q" placeholder="Search apps or pages..." oninput="if(this.value){S.otpSearch=this.value;goTab('otp')}" /></div>
-    <div class="grp-lbl">STORE</div>
-    <button class="drw-it ${S.tab === "home" ? "on" : ""}" onclick="goTab('home')"><span>🏠 Dashboard</span><span>›</span></button>
-    <button class="drw-it ${S.tab === "otp" ? "on" : ""}" onclick="goTab('otp')"><span>📱 OTP Store</span><span>›</span></button>
-    <button class="drw-it ${S.tab === "tg" ? "on" : ""}" onclick="goTab('tg')"><span>✈️ TG Sessions</span><span>›</span></button>
-    <button class="drw-it ${S.tab === "live" ? "on" : ""}" onclick="goTab('live')"><span>📊 Live Radar</span><span>›</span></button>
-    <div class="grp-lbl">ACCOUNT</div>
-    <button class="drw-it ${S.tab === "wallet" ? "on" : ""}" onclick="goTab('wallet')"><span>💳 Wallet &amp; Add Funds</span><span>›</span></button>
-    <button class="drw-it ${S.tab === "profile" ? "on" : ""}" onclick="goTab('profile')"><span>👤 Profile &amp; Orders</span><span>›</span></button>
-    <button class="drw-it" onclick="openCurrencySheet()"><span>💱 Currency (${S.data ? S.data.user.currency : "USD"})</span><span>›</span></button>
-    <button class="drw-it" onclick="cycleMode()"><span>🎨 Appearance: ${S.mode}</span><span>›</span></button>
-    <button class="drw-it" onclick="openPoliciesSheet()"><span>📜 Policies &amp; ToS</span><span>›</span></button>
-    <a class="drw-it" href="${esc(st.traffic_group_url)}" target="_blank" style="text-decoration:none"><span>🔥 OTP Traffic Group</span><span>↗</span></a>
-    <a class="drw-it" href="https://t.me/${esc(st.support_username)}" target="_blank" style="text-decoration:none"><span>💬 Support</span><span>↗</span></a>
-  `;
+    <div class="dh">${planeLogoHtml()}<b>SGX<i>CODEX</i></b></div>
+    <div class="ds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><input id="drw-q" type="search" placeholder="Search" oninput="if(this.value){S.otpSearch=this.value;goTab('otp')}" /></div>
+    <div class="sec"><span>STORE</span></div>
+    <button class="it ${S.tab === "home" ? "on" : ""}" onclick="goTab('home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="3.5" width="7" height="7" rx="2.2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2.2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2.2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2.2"></rect></svg><span>Dashboard</span></button>
+    <button class="it ${S.tab === "otp" ? "on" : ""}" onclick="goTab('otp')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4.5h14a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5h-6l-4.5 3v-3H5A2.5 2.5 0 0 1 2.5 15V7A2.5 2.5 0 0 1 5 4.5z"></path><path d="M7.5 9.5h9M7.5 13h5.5"></path></svg><span>OTP Ranges</span></button>
+    <button class="it ${S.tab === "tg" ? "on" : ""}" onclick="goTab('tg')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l9 5-9 5-9-5z"></path><path d="M3 12.5l9 5 9-5"></path><path d="M3 16.5l9 5 9-5"></path></svg><span>TG Sessions</span></button>
+    <button class="it ${S.tab === "live" ? "on" : ""}" onclick="goTab('live')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3.2"></circle></svg><span>Live Watches</span></button>
+    <div class="sec"><span>ACCOUNT</span></div>
+    <button class="it ${S.tab === "wallet" ? "on" : ""}" onclick="goTab('wallet')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19M6.5 15h4"></path></svg><span>Wallet &amp; Deposit</span></button>
+    <button class="it ${S.tab === "profile" ? "on" : ""}" onclick="goTab('profile')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.2 18.2c1.4-2.2 3.4-3.2 5.8-3.2s4.4 1 5.8 3.2"></path></svg><span>My Profile &amp; Orders</span></button>
+    <button class="it" onclick="openCurrencySheet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18"></path><path d="M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"></path></svg><span>Currency: ${S.data ? S.data.user.currency : "USD"}</span></button>
+    <button class="it" onclick="cycleMode()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v18"></path><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"></path></svg><span>Appearance: ${S.mode}</span></button>
+    <button class="it" onclick="openPoliciesSheet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"></path><path d="M14 3v5h5"></path></svg><span>Policies &amp; ToS</span></button>
+    <a class="it" href="${esc(st.traffic_group_url)}" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10v4h3l7 4V6L6 10z"></path><path d="M16.5 9a4 4 0 0 1 0 6"></path></svg><span>Our channel</span></a>
+    <a class="it" href="https://t.me/${esc(st.support_username)}" target="_blank"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"></path></svg><span>Support group</span></a>`;
   closeAllOverlays(false);
   document.getElementById("ov").classList.add("on");
   drw.classList.add("on");
-  if (focusSearch) setTimeout(() => document.getElementById("drw-q")?.focus(), 200);
+  if (focusSearch) setTimeout(() => document.getElementById("drw-q")?.focus(), 220);
 }
 
-function cycleMode() {
-  const next = S.mode === "dark" ? "light" : (S.mode === "light" ? "system" : "dark");
-  applyThemeMode(next);
-  toggleDrawer(true);
-}
+function cycleMode() { applyThemeMode(S.mode === "dark" ? "light" : (S.mode === "light" ? "system" : "dark")); toggleDrawer(true); }
 
 function togglePdd() {
   const p = document.getElementById("pdd");
   if (p.classList.contains("on")) { closeAllOverlays(); return; }
   p.innerHTML = `
-    <button class="drw-it" onclick="goTab('profile')"><span>👤 My Profile</span><span>›</span></button>
-    <button class="drw-it" onclick="goTab('wallet')"><span>💳 Wallet</span><span>›</span></button>
-    <div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--mu);margin:8px 6px 5px">APPEARANCE</div>
-    <div class="segs">
-      <button class="seg ${S.mode === "light" ? "on" : ""}" onclick="applyThemeMode('light');togglePdd()">Light</button>
-      <button class="seg ${S.mode === "dark" ? "on" : ""}" onclick="applyThemeMode('dark');togglePdd()">Dark</button>
-      <button class="seg ${S.mode === "system" ? "on" : ""}" onclick="applyThemeMode('system');togglePdd()">Auto</button>
+    <button class="pi" onclick="goTab('profile')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><circle cx="12" cy="10" r="3"></circle><path d="M6.2 18.2c1.4-2.2 3.4-3.2 5.8-3.2s4.4 1 5.8 3.2"></path></svg><span>My Profile</span></button>
+    <button class="pi" onclick="goTab('wallet')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2.5" y="5" width="19" height="14" rx="3"></rect><path d="M2.5 10h19M6.5 15h4"></path></svg><span>Wallet</span></button>
+    <hr><h6>APPEARANCE</h6>
+    <div class="sg3">
+      <button class="${S.mode === "light" ? "on" : ""}" onclick="applyThemeMode('light');togglePdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg><span>Light</span></button>
+      <button class="${S.mode === "dark" ? "on" : ""}" onclick="applyThemeMode('dark');togglePdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg><span>Dark</span></button>
+      <button class="${S.mode === "system" ? "on" : ""}" onclick="applyThemeMode('system');togglePdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="12" rx="2.5"></rect><path d="M8 20h8M12 16v4"></path></svg><span>System</span></button>
     </div>
-    <div style="font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--mu);margin:10px 6px 5px">SOUNDS</div>
-    <div class="segs">
-      <button class="seg ${S.sound ? "on" : ""}" onclick="S.sound=true;localStorage.setItem('sgx_sound','on');togglePdd()">On</button>
-      <button class="seg ${!S.sound ? "on" : ""}" onclick="S.sound=false;localStorage.setItem('sgx_sound','off');togglePdd()">Off</button>
+    <h6>SOUNDS</h6>
+    <div class="sg3 row2">
+      <button class="${S.sound ? "on" : ""}" onclick="S.sound=true;localStorage.setItem('sgx_sound','on');togglePdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9"></path><path d="M10.3 21a2 2 0 0 0 3.4 0"></path></svg><span>On</span></button>
+      <button class="${!S.sound ? "on" : ""}" onclick="S.sound=false;localStorage.setItem('sgx_sound','off');togglePdd()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.7 3A6 6 0 0 1 18 8c0 2.4.3 4.2.8 5.5M6.3 6.3C6.1 6.8 6 7.4 6 8c0 7-3 8-3 9h14"></path><path d="M10.3 21a2 2 0 0 0 3.4 0M2 2l20 20"></path></svg><span>Off</span></button>
     </div>
-    <button class="pill" style="width:100%;margin-top:10px" onclick="tg && tg.close ? tg.close() : closeAllOverlays()">Close App</button>
-  `;
+    <hr><button class="pi" onclick="tg && tg.close ? tg.close() : closeAllOverlays()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3"></path><path d="M16 17l5-5-5-5M21 12H9"></path></svg><span>Close app</span></button>`;
   closeAllOverlays(false);
   document.getElementById("ov").classList.add("on");
+  document.getElementById("hp")?.classList.add("open");
   p.classList.add("on");
 }
 
@@ -1404,10 +1540,7 @@ function startPollLoop() {
       try {
         const res = await api("/api/otp/check", { method: "POST", body: JSON.stringify({ order_id: o.id }) });
         if (res.order && res.order.code && res.order.code !== o.code) {
-          Object.assign(o, res.order);
-          beep(880, 100);
-          toast(`OTP Arrived: ${o.code}`);
-          changed = true;
+          Object.assign(o, res.order); beep(880, 100); toast(`OTP Arrived: ${o.code}`); changed = true;
         }
       } catch (e) {}
     }
@@ -1415,7 +1548,7 @@ function startPollLoop() {
   }, 5000);
 }
 
-window.addEventListener("resize", moveNavPill);
+window.addEventListener("resize", () => updateNavLens());
 boot();
 </script>
 </body>

@@ -26,6 +26,8 @@ logger = logging.getLogger("blaze-store.webapp")
 WEB_DIR = Path(__file__).resolve().parent / "web"
 _runner: Optional[web.AppRunner] = None
 _bot_ref: Optional[Bot] = None
+_flag_svg_cache: dict[str, bytes] = {}
+_FALLBACK_FLAG_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 20"><rect width="28" height="20" rx="3" fill="#2c2224"/><circle cx="14" cy="10" r="5.5" fill="none" stroke="#9d9192" stroke-width="1.4"/><path d="M8.5 10h11M14 4.5c2 2 2 9 0 11M14 4.5c-2 2-2 9 0 11" fill="none" stroke="#9d9192" stroke-width="1.2"/></svg>'
 
 
 def verify_telegram_init_data(init_data: str, bot_token: str, max_age_sec: int = 86400) -> Optional[dict[str, Any]]:
@@ -189,6 +191,35 @@ async def handle_index(_request: web.Request) -> web.Response:
     )
 
 
+async def handle_plane_png(_request: web.Request) -> web.Response:
+    p = WEB_DIR / "plane.png"
+    if not p.exists():
+        return web.Response(status=404)
+    return web.Response(
+        body=p.read_bytes(),
+        content_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+async def handle_flag_svg(request: web.Request) -> web.Response:
+    iso = re.sub(r"[^a-z]", "", (request.match_info.get("iso") or "").lower())
+    if not iso or iso == "un" or len(iso) != 2:
+        return web.Response(body=_FALLBACK_FLAG_SVG, content_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+    cached = _flag_svg_cache.get(iso)
+    if cached:
+        return web.Response(body=cached, content_type="image/svg+xml", headers={"Cache-Control": "public, max-age=604800"})
+    try:
+        client = await voltx._get_client()
+        r = await client.get(f"https://flagcdn.com/{iso}.svg", timeout=6.0)
+        if r.status_code == 200 and b"<svg" in r.content[:200].lower():
+            _flag_svg_cache[iso] = r.content
+            return web.Response(body=r.content, content_type="image/svg+xml", headers={"Cache-Control": "public, max-age=604800"})
+    except Exception:
+        pass
+    return web.Response(body=_FALLBACK_FLAG_SVG, content_type="image/svg+xml", headers={"Cache-Control": "public, max-age=3600"})
+
+
 async def handle_health(_request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "service": "sgxcodex-webapp"})
 
@@ -270,7 +301,7 @@ async def api_bootstrap(request: web.Request) -> web.Response:
     def_otp_inr, _ = voltx.get_cached_prices()
     min_otp, max_otp = voltx.price_range_inr(otp_cat, def_otp_inr)
 
-    # Recent console hits (masked)
+    # Recent console hits (masked) + 30m bucketed sparkline telemetry
     live_hits = []
     try:
         raw_hits = await voltx._req("GET", "/console")
@@ -298,6 +329,34 @@ async def api_bootstrap(request: web.Request) -> web.Response:
             })
     except Exception:
         pass
+
+    # Build 19-bucket 30m sparkline + legend from live rolling telemetry & catalog
+    now_s = time.time()
+    buckets = [0] * 19
+    svc_counts: dict[str, int] = {}
+    for (sc, _rid), hit_map in list(getattr(voltx, "_rolling_hits", {}).items()):
+        for ts in list(hit_map.values()):
+            age = now_s - float(ts)
+            if 0 <= age <= 1800:
+                idx = min(18, max(0, 18 - int((age / 1800.0) * 19)))
+                buckets[idx] += 1
+                svc_counts[sc] = svc_counts.get(sc, 0) + 1
+    if sum(buckets) == 0 and otp_cat:
+        for i, x in enumerate(otp_cat[:8]):
+            hv = int(x.get("hits_15m") or x.get("range_count") or 1)
+            svc_counts[x["code"]] = svc_counts.get(x["code"], 0) + hv
+            buckets[min(18, 10 + i)] += hv
+    tot_hits_30m = max(sum(svc_counts.values()), sum(buckets))
+    svc_name_map = {x["code"]: x["name"] for x in otp_cat}
+    legend = [
+        {
+            "code": c,
+            "name": svc_name_map.get(c) or voltx.service_display_name(c, otp_cat),
+            "pct": max(1, round((cnt / max(1, tot_hits_30m)) * 100)),
+            "hits": cnt,
+        }
+        for c, cnt in sorted(svc_counts.items(), key=lambda kv: -kv[1])[:6]
+    ]
 
     return _json_ok({
         "store": {
@@ -336,6 +395,11 @@ async def api_bootstrap(request: web.Request) -> web.Response:
         "recent_otps": [_serialize_otp_row(r, curr) for r in recent_otp_rows],
         "otp_services": services_json,
         "live_hits": live_hits,
+        "live_chart": {
+            "total": tot_hits_30m,
+            "buckets": buckets,
+            "legend": legend,
+        },
         "tg_preview_countries": [
             {
                 "code": c["code"],
@@ -1290,6 +1354,8 @@ async def start_web_server(bot: Bot) -> None:
     app = web.Application(middlewares=[_json_error_middleware])
     app.router.add_get("/", handle_index)
     app.router.add_get("/app", handle_index)
+    app.router.add_get("/plane.png", handle_plane_png)
+    app.router.add_get("/flag/{iso}.svg", handle_flag_svg)
     app.router.add_get("/healthz", handle_health)
     app.router.add_get("/api/bootstrap", api_bootstrap)
     app.router.add_post("/api/fsub/verify", api_fsub_verify)
