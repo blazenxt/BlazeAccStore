@@ -191,14 +191,14 @@ async def handle_index(_request: web.Request) -> web.Response:
     )
 
 
-async def handle_plane_png(_request: web.Request) -> web.Response:
-    p = WEB_DIR / "plane.png"
+async def handle_sgx_logo(_request: web.Request) -> web.Response:
+    p = WEB_DIR / "sgx-logo.svg"
     if not p.exists():
         return web.Response(status=404)
     return web.Response(
         body=p.read_bytes(),
-        content_type="image/png",
-        headers={"Cache-Control": "public, max-age=86400"},
+        content_type="image/svg+xml",
+        headers={"Cache-Control": "no-cache, must-revalidate"},
     )
 
 
@@ -1356,7 +1356,7 @@ async def start_web_server(bot: Bot) -> None:
     app = web.Application(middlewares=[_json_error_middleware])
     app.router.add_get("/", handle_index)
     app.router.add_get("/app", handle_index)
-    app.router.add_get("/plane.png", handle_plane_png)
+    app.router.add_get("/sgx-logo.svg", handle_sgx_logo)
     app.router.add_get("/flag/{iso}.svg", handle_flag_svg)
     app.router.add_get("/healthz", handle_health)
     app.router.add_get("/api/bootstrap", api_bootstrap)
