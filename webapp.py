@@ -223,7 +223,7 @@ async def api_bootstrap(request: web.Request) -> web.Response:
     async def _get_tg_summary() -> tuple[int, list[dict]]:
         try:
             cs = await cheap_api.fetch_countries("cheap", {"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""}, "price_asc")
-            return sum(int(x.get("count") or 0) for x in cs), cs[:12]
+            return sum(int(x.get("stock") or x.get("count") or 0) for x in cs), cs[:12]
         except Exception:
             return 0, []
 
@@ -342,7 +342,7 @@ async def api_bootstrap(request: web.Request) -> web.Response:
                 "name": c["name"],
                 "flag": c["flag"],
                 "dial": c["dial"],
-                "count": int(c["count"]),
+                "count": int(c.get("stock") or c.get("count") or 0),
                 "min_price": _fmt_price_obj(c["min_price_inr"], curr),
             }
             for c in tg_top_countries
@@ -755,7 +755,7 @@ async def api_tg_countries(request: web.Request) -> web.Response:
                 "name": c["name"],
                 "flag": c["flag"],
                 "dial": c["dial"],
-                "count": int(c["count"]),
+                "count": int(c.get("stock") or c.get("count") or 0),
                 "min_price": _fmt_price_obj(c["min_price_inr"], curr),
             }
             for c in countries
@@ -773,6 +773,8 @@ async def api_tg_offers(request: web.Request) -> web.Response:
     page = max(1, int(request.query.get("page") or 1))
     curr = await db.get_user_currency(uid)
     empty_f = {"spam": "any", "premium": "any", "origin": "any", "email": "any", "keyword": ""}
+    from services.countries import country_info
+    iso, cname, flag, dial = country_info(cc)
 
     if tier == "manual":
         conn = await db.get_db()
@@ -784,15 +786,15 @@ async def api_tg_offers(request: web.Request) -> web.Response:
             {
                 "item_id": f"m_{r['id']}",
                 "country_code": cc,
-                "country_name": r["country_name"],
-                "flag": r["flag"],
-                "dial": r["dial_code"],
+                "country_name": r["country_name"] or cname,
+                "flag": r["flag"] or flag,
+                "dial": r["dial_code"] or dial,
                 "price": _fmt_price_obj(float(r["price_inr"]), curr),
                 "origin": r["origin"] or "Vault",
                 "spam": "Clean",
                 "premium": bool(r["premium"]),
                 "twofa": bool(r["twofa"]),
-                "email": False,
+                "email": bool(r["has_email"]) if "has_email" in r.keys() else False,
                 "devices": 1,
                 "chats": f"{int(r['channels_count'] or 0)}ch · {int(r['groups_count'] or 0)}grp",
             }
@@ -809,27 +811,79 @@ async def api_tg_offers(request: web.Request) -> web.Response:
     for it in res.get("items") or []:
         items.append({
             "item_id": str(it["item_id"]),
-            "country_code": it["country_code"],
-            "country_name": it.get("country_name") or cc,
-            "flag": it.get("flag") or "",
-            "dial": it.get("dial") or "",
+            "country_code": it.get("country_code") or iso,
+            "country_name": cname,
+            "flag": flag,
+            "dial": dial,
             "price": _fmt_price_obj(float(it["price_inr"]), curr),
             "origin": it.get("origin") or "Unknown",
-            "spam": "Clean" if not it.get("spam") else str(it.get("spam")),
+            "spam": "Restricted" if it.get("spam") else "Clean",
             "premium": bool(it.get("premium")),
             "twofa": bool(it.get("twofa")),
-            "email": bool(it.get("email")),
-            "devices": int(it.get("sessions_count") or 1),
-            "chats": f"{int(it.get('channels_count') or 0)}ch · {int(it.get('groups_count') or 0)}grp",
+            "email": bool(it.get("has_email")),
+            "devices": 1,
+            "chats": "Tap Specs",
         })
     return _json_ok({
         "tier": tier,
         "cc": cc,
-        "page": int(res.get("page") or 1),
+        "page": page,
         "total_pages": int(res.get("total_pages") or 1),
-        "total": int(res.get("total") or len(items)),
+        "total": int(res.get("total_items") or len(items)),
         "items": items,
     })
+
+
+async def api_tg_detail(request: web.Request) -> web.Response:
+    auth, err = await _auth_user(request, check_gate=True)
+    if err:
+        return err
+    uid = auth["uid"]
+    item_id = (request.query.get("item_id") or "").strip()
+    curr = await db.get_user_currency(uid)
+    if not item_id:
+        return _json_err("Missing item_id.", "BAD_REQUEST", 400)
+    if item_id.startswith("m_"):
+        conn = await db.get_db()
+        r = await (await conn.execute("SELECT * FROM manual_accounts WHERE id = ?", (int(item_id[2:]),))).fetchone()
+        if not r:
+            return _json_err("Account not found.", "NOT_FOUND", 404)
+        return _json_ok({
+            "detail": {
+                "item_id": item_id,
+                "country_name": r["country_name"],
+                "flag": r["flag"],
+                "dial": r["dial_code"],
+                "price": _fmt_price_obj(float(r["price_inr"]), curr),
+                "origin": r["origin"] or "Vault",
+                "spam": "Clean",
+                "premium": bool(r["premium"]),
+                "twofa": bool(r["twofa"]),
+                "email": bool(r["has_email"]) if "has_email" in r.keys() else False,
+                "devices": 1,
+                "chats": f"{int(r['channels_count'] or 0)} Ch · {int(r['groups_count'] or 0)} Grp · {int(r['admin_count'] or 0)} Adm",
+            }
+        })
+    try:
+        it = await cheap_api.fetch_offer_detail(item_id)
+        return _json_ok({
+            "detail": {
+                "item_id": str(it["item_id"]),
+                "country_name": it["country_name"],
+                "flag": it["flag"],
+                "dial": it["dial"],
+                "price": _fmt_price_obj(float(it["price_inr"]), curr),
+                "origin": it["origin"],
+                "spam": "Restricted" if it.get("spam") else "Clean",
+                "premium": bool(it.get("premium")),
+                "twofa": bool(it.get("twofa")),
+                "email": bool(it.get("has_email")),
+                "devices": it.get("active_sessions") if it.get("active_sessions") is not None else 1,
+                "chats": f"{it.get('channels', 0)} Ch · {it.get('groups', 0)} Grp · {it.get('admin', 0)} Adm",
+            }
+        })
+    except Exception as e:
+        return _json_err(str(e), "UNAVAILABLE", 404)
 
 
 async def api_tg_recheck(request: web.Request) -> web.Response:
@@ -1217,10 +1271,23 @@ async def api_policies(request: web.Request) -> web.Response:
     })
 
 
+@web.middleware
+async def _json_error_middleware(request: web.Request, handler):
+    try:
+        return await handler(request)
+    except web.HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Unhandled webapp error on %s", request.path)
+        if request.path.startswith("/api/"):
+            return _json_err(str(e) or "Internal server error", "SERVER_ERROR", 500)
+        return web.Response(text=f"Server error: {e}", status=500)
+
+
 async def start_web_server(bot: Bot) -> None:
     global _runner, _bot_ref
     _bot_ref = bot
-    app = web.Application()
+    app = web.Application(middlewares=[_json_error_middleware])
     app.router.add_get("/", handle_index)
     app.router.add_get("/app", handle_index)
     app.router.add_get("/healthz", handle_health)
@@ -1235,6 +1302,7 @@ async def start_web_server(bot: Bot) -> None:
     app.router.add_post("/api/otp/cancel", api_otp_cancel)
     app.router.add_get("/api/tg/countries", api_tg_countries)
     app.router.add_get("/api/tg/offers", api_tg_offers)
+    app.router.add_get("/api/tg/detail", api_tg_detail)
     app.router.add_post("/api/tg/recheck", api_tg_recheck)
     app.router.add_post("/api/tg/buy", api_tg_buy)
     app.router.add_get("/api/orders", api_orders)

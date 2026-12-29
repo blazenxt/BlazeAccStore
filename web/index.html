@@ -291,12 +291,12 @@ button{cursor:pointer}
   -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
   -webkit-mask-composite:xor;mask-composite:exclude;
 }
-.glsc{width:100%;height:100%;overflow-x:auto;scrollbar-width:none;padding:0 6px}
+.glsc{width:100%;height:100%;overflow-x:auto;scrollbar-width:none;padding:0 4px}
 .glsc::-webkit-scrollbar{display:none}
-.glin{position:relative;display:flex;align-items:center;height:100%;min-width:100%}
+.glin{position:relative;display:flex;align-items:center;height:100%;width:100%}
 .gll{
-  flex:1 0 64px;height:54px;border-radius:99px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-  font-size:10px;font-weight:700;color:var(--mu);position:relative;z-index:2;transition:color .2s ease,transform .15s ease;
+  flex:1 1 0;min-width:46px;height:54px;border-radius:99px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  font-size:9.5px;font-weight:700;color:var(--mu);position:relative;z-index:2;transition:color .2s ease,transform .15s ease;white-space:nowrap;
 }
 .gll:active{transform:scale(.92)}
 .gll.on{color:var(--ok)}
@@ -560,10 +560,17 @@ async function api(path, opts = {}) {
   const initData = tg ? tg.initData : "";
   const headers = { "Content-Type": "application/json", "X-Telegram-Init-Data": initData, ...(opts.headers || {}) };
   const res = await fetch(path, { ...opts, headers });
-  const json = await res.json();
-  if (!res.ok || !json.ok) {
-    const err = new Error(json.error || "Request failed");
-    err.code = json.code || "ERR";
+  let json = null;
+  try {
+    json = await res.json();
+  } catch (parseErr) {
+    const err = new Error(`Server error (HTTP ${res.status})`);
+    err.code = `HTTP_${res.status}`;
+    throw err;
+  }
+  if (!res.ok || !json || !json.ok) {
+    const err = new Error((json && json.error) || `Request failed (${res.status})`);
+    err.code = (json && json.code) || "ERR";
     err.extra = json;
     throw err;
   }
@@ -808,8 +815,9 @@ function viewTg() {
             </div>
           </div>
           <div style="display:flex;gap:8px;margin-top:12px">
+            <button class="pill sm" style="flex:1" onclick="openTgDetail('${esc(it.item_id)}')">Specs</button>
             <button class="pill sm" style="flex:1" onclick="recheckTgOffer('${esc(it.item_id)}')">Re-Check</button>
-            <button class="pill sm c" style="flex:2" onclick="buyTgOffer('${esc(it.item_id)}','${esc(S.tgTier)}')">Instant Buy · ${esc(it.price.display)}</button>
+            <button class="pill sm c" style="flex:2" onclick="buyTgOffer('${esc(it.item_id)}','${esc(S.tgTier)}')">Buy · ${esc(it.price.display)}</button>
           </div>
         </div>`).join("") || `<div class="card empty"><p>No accounts available right now.</p></div>`}`;
   } else {
@@ -1134,6 +1142,30 @@ async function loadTgOffers(cc, name, flag) {
     S.tgOffers = await api(`/api/tg/offers?tier=${encodeURIComponent(S.tgTier)}&cc=${encodeURIComponent(cc)}`);
     render();
   } catch (e) { toast(e.message); }
+}
+
+async function openTgDetail(itemId) {
+  openSheet(`<div class="pt" style="font-size:20px">Account Specs #${esc(itemId)}</div><p class="psub">Fetching full account audit...</p>`);
+  try {
+    const r = await api(`/api/tg/detail?item_id=${encodeURIComponent(itemId)}`);
+    const d = r.detail;
+    openSheet(`
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <div class="pt" style="font-size:20px">${esc(d.flag)} ${esc(d.country_name)} #${esc(d.item_id)}</div>
+        <button class="icbtn" onclick="closeAllOverlays()">✕</button>
+      </div>
+      <div class="card" style="padding:14px;font-size:13px;line-height:1.7">
+        <div>Price: <b style="color:var(--gold)">${esc(d.price.display)}</b></div>
+        <div>Origin: <b>${esc(d.origin)}</b> · Spam: <b>${esc(d.spam)}</b></div>
+        <div>2FA: <b>${d.twofa ? "Yes" : "No"}</b> · Email: <b>${d.email ? "Yes" : "No"}</b> · Premium: <b>${d.premium ? "Yes" : "No"}</b></div>
+        <div>Devices: <b>${d.devices}</b> · Chats: <b>${esc(d.chats)}</b></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="pill" style="flex:1" onclick="recheckTgOffer('${esc(d.item_id)}')">Re-Check</button>
+        <button class="pill c" style="flex:2" onclick="buyTgOffer('${esc(d.item_id)}','${esc(S.tgTier)}')">Instant Buy · ${esc(d.price.display)}</button>
+      </div>
+    `);
+  } catch (e) { toast(e.message); closeAllOverlays(); }
 }
 
 async function recheckTgOffer(itemId) {
