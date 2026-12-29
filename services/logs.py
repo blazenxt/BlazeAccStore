@@ -241,8 +241,13 @@ async def post_live_traffic_compact(
             f"{key_pe} OTP  ›  <code>{esc(masked_otp)}</code>  ·  <b>₹{price_inr:.0f}</b>  ·  {pe('fire', '🔥')} <b>{hits_15m}h/15m</b>"
         )
 
+        range_url = (
+            f"https://t.me/{uname}?start=otpr_{code}_{iso}_{rid}"
+            if (iso and iso != "UN" and rid)
+            else (f"https://t.me/{uname}?start=otpr_{code}_{iso}" if (iso and iso != "UN") else f"https://t.me/{uname}?start=otp_{code}")
+        )
         rows = [
-            [btn(f"OTP: {masked_otp}", url=f"https://t.me/{uname}?start=otp_{code}", style="success", icon=_COMPACT_OTP_ICON)],
+            [btn("Get This Range", url=range_url, style="success", icon=PACK_ICONS["bolt"])],
             [
                 btn("Buy Number", url=f"https://t.me/{uname}?start=otp_{code}", style="primary", icon=app_eid or _COMPACT_NUM_ICON),
                 btn("SGXCODEX Bot", url=f"https://t.me/{uname}?start=browse", style="danger", icon=_COMPACT_BOT_ICON),

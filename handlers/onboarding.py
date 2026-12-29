@@ -258,6 +258,16 @@ async def cmd_start(message: Message, bot: Bot) -> None:
     if await ensure_gate(bot, message.from_user.id, message, edit=False):
         if deep_arg == "browse":
             await cb_browse_start_msg(message)
+        elif deep_arg.startswith("otpr_"):
+            from handlers.browse_otp import show_range_detail_msg
+            rparts = deep_arg.split("_", 3)
+            if len(rparts) >= 3:
+                svc = rparts[1].strip().lower()
+                iso_arg = rparts[2].strip().upper()
+                rid_arg = rparts[3].strip() if len(rparts) > 3 else ""
+                await show_range_detail_msg(message, svc, iso_arg, rid_arg)
+            else:
+                await show_main_menu(message, message.from_user.id, edit=False)
         elif deep_arg.startswith("otp_") and len(deep_arg) > 4:
             from handlers.browse_otp import show_service_countries_msg
             await show_service_countries_msg(message, deep_arg[4:].strip().lower())

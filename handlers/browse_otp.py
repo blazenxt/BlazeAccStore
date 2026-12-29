@@ -320,6 +320,11 @@ async def show_service_countries_msg(message: Message, svc: str) -> None:
     await _render_service_countries(message, message.from_user.id, svc, 1, "t", edit=False)
 
 
+async def show_range_detail_msg(message: Message, svc: str, iso: str, rid: str = "") -> None:
+    clear_user_state(message.from_user.id)
+    await _render_country_detail(message, message.from_user.id, svc, iso, rid=rid, edit=False)
+
+
 @router.callback_query(F.data.startswith("otp:svc:"))
 async def cb_otp_service_countries(call: CallbackQuery) -> None:
     parts = call.data.split(":")
@@ -343,10 +348,15 @@ async def cb_otp_country_search(call: CallbackQuery) -> None:
     await edit_and_answer(call, text, kb([[btn("Back", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])]]))
 
 
-@router.callback_query(F.data.startswith("otp:c:"))
-async def cb_otp_country_detail(call: CallbackQuery) -> None:
-    uid = call.from_user.id
-    _, _, svc, iso = call.data.split(":", 3)
+async def _render_country_detail(
+    target: Message,
+    uid: int,
+    svc: str,
+    iso: str,
+    rid: str = "",
+    edit: bool = True,
+    call: Optional[CallbackQuery] = None,
+) -> None:
     try:
         (countries, otp_price), (catalog, _), curr = await asyncio.gather(
             voltx.fetch_service_countries(svc),
@@ -354,13 +364,17 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
             db.get_user_currency(uid),
         )
     except Exception as e:
-        await _show_voltx_error(call, e, f"otp:svc:{svc}:1:t")
+        if call is not None:
+            await _show_voltx_error(call, e, f"otp:svc:{svc}:1:t")
+        else:
+            await safe_send(target, f"{pe('warning', '⚠️')} {esc(e)}", kb([[btn("Back", cb=f"otp:svc:{svc}:1:t", style="success", icon=ICONS["back"])]]))
         return
 
-    c = next((x for x in countries if x["country_id"] == iso), None)
+    c = next((x for x in countries if x["country_id"].upper() == iso.upper()), None)
     if not c:
-        await safe_answer(call, "Country range no longer active — pick another!", show_alert=True)
-        await _render_service_countries(call.message, uid, svc, call=call)
+        if call is not None:
+            await safe_answer(call, "Country range no longer active — pick another!", show_alert=True)
+        await _render_service_countries(target, uid, svc, edit=edit, call=call)
         return
 
     svc_name = voltx.service_display_name(svc, catalog)
@@ -371,7 +385,11 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
     best_r = c["ranges"][0]
     c_hits = c["hits"]
     c_rcnt = c["range_count"]
-    best_lbl = best_r["label"]
+    picked_r = next((r for r in c["ranges"] if rid and r["rid"] == rid), None)
+    shown_r = picked_r or best_r
+    range_spec_lbl = "Target Range" if (picked_r and picked_r["rid"] != best_r["rid"]) else "Best Range"
+    range_spec_val = shown_r["label"]
+    buy_rid = picked_r["rid"] if picked_r else "auto"
     fire_ico = pe("fire", "🔥")
     hits_line = f"{spec('Live Hits (15m)', f'{fire_ico} <b>{c_hits} hits</b>')}\n" if c_hits > 0 else ""
 
@@ -382,18 +400,31 @@ async def cb_otp_country_detail(call: CallbackQuery) -> None:
         f"{spec('Region', region_s)}\n"
         f"{spec('Active Ranges', f'<code>{c_rcnt}</code> live routes')}\n"
         f"{hits_line}"
-        f"{spec('Best Range', f'<code>{esc(best_lbl)}</code>')}\n"
+        f"{spec(range_spec_lbl, f'<code>{esc(range_spec_val)}</code>')}\n"
         f"{spec('Price', f'<b>{price_disp}</b>')}\n"
         f"{spec('Protection', 'Free Swap + Auto-Refund (30m)')}"
         f"</blockquote>\n"
         f"<i>Tap <b>Get Best Number</b> to allocate immediately from the top traffic range.</i>"
     )
 
-    rows = [[btn(f"Get Best Number  •  {price_disp}", cb=f"otp:b:{svc}:{iso}:auto", style="success", icon=PACK_ICONS["bolt"])]]
+    rows = [[btn(f"Get Best Number  •  {price_disp}", cb=f"otp:b:{svc}:{c['country_id']}:{buy_rid}", style="success", icon=PACK_ICONS["bolt"])]]
     if c["range_count"] > 1:
-        rows.append([btn(f"Choose Range ({c['range_count']} routes)", cb=f"otp:r:{svc}:{iso}", style="primary", icon=PACK_ICONS["signal"])])
+        rows.append([btn(f"Choose Range ({c['range_count']} routes)", cb=f"otp:r:{svc}:{c['country_id']}", style="primary", icon=PACK_ICONS["signal"])])
     rows.append([btn("Countries", cb=f"otp:svc:{svc}:1:t", style="primary", icon=ICONS["back"])])
-    await edit_and_answer(call, text, kb(rows))
+    mk = kb(rows)
+    if call is not None:
+        await edit_and_answer(call, text, mk)
+    elif edit:
+        await safe_edit(target, text, mk)
+    else:
+        await safe_send(target, text, mk)
+
+
+@router.callback_query(F.data.startswith("otp:c:"))
+async def cb_otp_country_detail(call: CallbackQuery) -> None:
+    uid = call.from_user.id
+    _, _, svc, iso = call.data.split(":", 3)
+    await _render_country_detail(call.message, uid, svc, iso, edit=True, call=call)
 
 
 @router.callback_query(F.data.startswith("otp:r:"))
