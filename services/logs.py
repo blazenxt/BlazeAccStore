@@ -257,7 +257,7 @@ async def post_live_traffic_compact(
                 btn("Open Catalog", url=f"https://t.me/{uname}?start=browse", style="danger", icon=ICONS["browse"]),
             ],
         ]
-        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="@SGTGSTORELOGS")
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719")
     except Exception as e:
         logger.warning("post_live_traffic_compact error: %s", e)
 
@@ -330,7 +330,7 @@ async def post_live_traffic_hits(
                 rows.append(app_row)
         rows.append([btn("All Live Apps", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
-        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="@SGTGSTORELOGS")
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719")
     except Exception as e:
         logger.warning("post_live_traffic_hits error: %s", e)
 
@@ -422,6 +422,6 @@ async def post_live_traffic_radar(
             rows.append(row)
         rows.append([btn("Open Store Catalog", url=f"https://t.me/{uname}?start=browse", style="primary", icon=ICONS["browse"])])
 
-        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="@SGTGSTORELOGS")
+        await _send_to_channel(bot, "traffic_logs_chat_id", text, kb(rows), default_val="-1003753345719")
     except Exception as e:
         logger.warning("post_live_traffic_radar error: %s", e)

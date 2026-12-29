@@ -16,7 +16,7 @@ DEFAULT_SETTINGS = {
     "founder_username": os.getenv("FOUNDER_USERNAME", "Zucms"),
     "sales_url": os.getenv("SALES_URL", "https://t.me/+U3m7OgzFHxszNGRh"),
     "logs_chat_id": os.getenv("LOGS_CHAT_ID", "-1005923382402"),
-    "traffic_logs_chat_id": os.getenv("TRAFFIC_LOGS_CHAT_ID", "@SGTGSTORELOGS"),
+    "traffic_logs_chat_id": os.getenv("TRAFFIC_LOGS_CHAT_ID", "-1003753345719"),
     "fsub_enabled": "1",
     "captcha_enabled": "1",
     "referral_reward": "0.01",
@@ -68,9 +68,9 @@ DEFAULT_FSUB_CHANNELS = [
         "sort_order": 3,
     },
     {
-        "chat_id": -1006072015613,
-        "title": "SG LIVE TG STORE LOGS",
-        "invite_link": "https://t.me/SGTGSTORELOGS",
+        "chat_id": -1003753345719,
+        "title": "OTP GROUP",
+        "invite_link": "https://t.me/+ZRSESrNOkBVlMmM1",
         "sort_order": 4,
     },
 ]

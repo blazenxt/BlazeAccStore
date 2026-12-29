@@ -209,27 +209,14 @@ async def _render_country_list(
     slice_c = countries[(page - 1) * COUNTRIES_PER_PAGE: page * COUNTRIES_PER_PAGE]
 
     globe_pe = pe("globe", "🌐")
-    reg_tbl = rich_table(
-        ["Region", "From", "Stock"],
-        [
-            [
-                f"{pe_flag(c['flag'])} <code>{c['code']}{c['dial']}</code>",
-                f"<b>{fx.fmt_money(c['min_price_inr'], curr, compact=True)}</b>",
-                f"<code>{c['stock']}</code>",
-            ]
-            for c in slice_c
-        ],
-        alignments=["left", "right", "right"],
-    )
     text = (
-        f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}<br/>"
-        f"{DIVIDER}"
+        f"{card_head('fire', '🔥', store_name, _tier_tag(tier))}\n"
+        f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr, compact=True)}</code>')}<br/>"
-        f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}<br/>"
+        f"{spec('Wallet', f'<code>{fx.fmt_money(bal, curr, compact=True)}</code>')}\n"
+        f"{spec('Stock', f'<code>{total_accounts:,}</code>  •  {globe_pe} <code>{total_countries} Regions</code>')}\n"
         f"{spec('Page', f'<code>{page} / {total_pages}</code>')}"
         f"</blockquote>"
-        f"{reg_tbl}"
     )
 
     rows = []
@@ -237,7 +224,8 @@ async def _render_country_list(
         row = []
         for c in slice_c[i:i + 2]:
             f_eid = flag_icon_id(c["flag"])
-            lbl = f"{c['code']}{c['dial']}" if f_eid else f"{c['flag']} {c['code']}{c['dial']}"
+            p_lbl = fx.fmt_money(c["min_price_inr"], curr, compact=True)
+            lbl = f"{c['code']}{c['dial']} • {p_lbl}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • {p_lbl}"
             row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
         rows.append(row)
 
@@ -246,7 +234,7 @@ async def _render_country_list(
         end_p = min(total_pages, start_p + 6)
         start_p = max(1, end_p - 6)
         prow = [
-            btn(f"[{p}]" if p == page else str(p), cb=f"cl:{p}:{tier}", style="danger")
+            btn(f"• {p} •" if p == page else str(p), cb=f"cl:{p}:{tier}", style="danger")
             for p in range(start_p, end_p + 1)
         ]
         rows.append(prow)
@@ -368,35 +356,23 @@ async def _render_country_items(
                 await safe_edit(msg, empty_txt, empty_kb)
             return
 
-    shown_items = items[:ITEMS_PER_PAGE]
-    lot_tbl_rows: list[list[str]] = []
-    for i in range(0, len(shown_items), 2):
-        left = shown_items[i]
-        right = shown_items[i + 1] if (i + 1) < len(shown_items) else None
-        lot_tbl_rows.append([
-            f"<code>#{left['item_id']}</code>",
-            f"<b>{fx.fmt_money(left['price_inr'], curr, compact=True)}</b>",
-            f"<code>#{right['item_id']}</code>" if right else "—",
-            f"<b>{fx.fmt_money(right['price_inr'], curr, compact=True)}</b>" if right else "—",
-        ])
-    lot_tbl = rich_table(["Offer", "Price", "Offer", "Price"], lot_tbl_rows, alignments=["left", "right", "left", "right"])
     text = (
-        f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>  ·  <code>{esc(_tier_tag(tier))}</code><br/>"
-        f"{DIVIDER}"
+        f"<b>{pe_flag(flag)}  {mbold(cname.upper())}</b>  ·  <code>{esc(_tier_tag(tier))}</code>\n"
+        f"{DIVIDER}\n"
         f"<blockquote>"
-        f"{spec('Available', f'<b>{total_items:,}</b>')}<br/>"
-        f"{spec('Total Acc', f'<b>{total_acc:,}</b>')}<br/>"
-        f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}<br/>"
+        f"{spec('Available', f'<b>{total_items:,}</b>')}\n"
+        f"{spec('Total Acc', f'<b>{total_acc:,}</b>')}\n"
+        f"{spec('From', f'<b>{fx.fmt_price_short(min_p, curr)}</b>')}\n"
         f"{spec('Page', f'{page} / {total_pages}')}"
         f"</blockquote>"
-        f"{lot_tbl}"
     )
     rows = []
     f_eid = flag_icon_id(flag)
-    for i in range(0, len(shown_items), 2):
+    for i in range(0, min(len(items), ITEMS_PER_PAGE), 2):
         row = []
-        for it in shown_items[i:i + 2]:
-            lbl = f"#{it['item_id']}" if f_eid else f"{flag} #{it['item_id']}"
+        for it in items[i:i + 2]:
+            p_lbl = fx.fmt_money(it["price_inr"], curr, compact=True)
+            lbl = f"{iso}{dial} • {p_lbl}" if f_eid else f"{flag} {iso}{dial} • {p_lbl}"
             row.append(btn(lbl, cb=f"ad:{it['item_id']}:{iso}:{page}:{tier}", style="primary", icon=f_eid or None))
         rows.append(row)
 
@@ -405,7 +381,7 @@ async def _render_country_items(
         end_p = min(total_pages, start_p + 6)
         start_p = max(1, end_p - 6)
         prow = [
-            btn(f"[{p}]" if p == page else str(p), cb=f"cy:{iso}:{p}:{tier}", style="danger")
+            btn(f"• {p} •" if p == page else str(p), cb=f"cy:{iso}:{p}:{tier}", style="danger")
             for p in range(start_p, end_p + 1)
         ]
         rows.append(prow)
@@ -423,10 +399,10 @@ async def _render_country_items(
 
 def _server_menu_markup():
     return kb([
-        [btn("Tier 1 (Budget)", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
-        [btn("Tier 2 (Verified)", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
-        [btn("Tier 3 (Vault)", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
-        [btn("Telegram Live OTP", cb="otp:svc:tg:1:t", style="success", icon=app_icon_id("tg") or PACK_ICONS["phone"])],
+        [btn("Tier 1  •  Budget Drops (Sessions)", cb="bcat:cheap", style="primary", icon=PACK_ICONS["bolt"])],
+        [btn("Tier 2  •  Verified Quality (Sessions)", cb="bcat:good", style="primary", icon=PACK_ICONS["diamond"])],
+        [btn("Tier 3  •  In-House Vault (Sessions)", cb="bcat:manual", style="primary", icon=PACK_ICONS["box"])],
+        [btn("Telegram OTP Numbers  •  Live", cb="otp:svc:tg:1:t", style="success", icon=app_icon_id("tg") or PACK_ICONS["phone"])],
         [
             btn("Catalog", cb="browse:start", style="primary", icon=ICONS["back"]),
             btn("Home", cb="menu:main", style="success", icon=ICONS["back"]),
@@ -948,7 +924,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
             f"</blockquote>"
         )
         markup = kb([
-            [btn("Instant Buy", cb=f"buy:confirm:{item_id}:{price:.2f}:{tier}", style="success", icon=PACK_ICONS["check"])],
+            [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}:{tier}", style="success", icon=PACK_ICONS["check"])],
             [
                 btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}:{tier}", style="primary", icon=PACK_ICONS["refresh"]),
                 btn("Region", cb=f"cy:{iso}:{page_str}:{tier}", style="success", icon=ICONS["back"]),
@@ -1017,7 +993,7 @@ async def cb_account_detail(call: CallbackQuery) -> None:
         f"</blockquote>"
     )
     markup = kb([
-        [btn("Instant Buy", cb=f"buy:confirm:{item_id}:{price:.2f}:{tier}", style="success", icon=PACK_ICONS["check"])],
+        [btn(f"Instant Buy  •  {p_disp}", cb=f"buy:confirm:{item_id}:{price:.2f}:{tier}", style="success", icon=PACK_ICONS["check"])],
         [
             btn("Re-Check", cb=f"ad:{item_id}:{iso}:{page_str}:{tier}", style="primary", icon=PACK_ICONS["refresh"]),
             btn("Region", cb=f"cy:{iso}:{page_str}:{tier}", style="success", icon=ICONS["back"]),
@@ -1607,28 +1583,15 @@ async def handle_tg_text(message: Message, bot: Bot, state: dict) -> bool:
             return True
         rows = []
         shown = matched[:16]
-        curr = await db.get_user_currency(uid)
-        tbl = rich_table(
-            ["Region", "From", "Stock"],
-            [
-                [
-                    f"{pe_flag(c['flag'])} <code>{c['code']}{c['dial']}</code>",
-                    f"<b>{fx.fmt_money(c['min_price_inr'], curr, compact=True)}</b>",
-                    f"<code>{c['stock']}</code>",
-                ]
-                for c in shown
-            ],
-            alignments=["left", "right", "right"],
-        )
         for i in range(0, len(shown), 2):
             row = []
             for c in shown[i:i + 2]:
                 f_eid = flag_icon_id(c["flag"])
-                lbl = f"{c['code']}{c['dial']}" if f_eid else f"{c['flag']} {c['code']}{c['dial']}"
+                lbl = f"{c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}" if f_eid else f"{c['flag']} {c['code']}{c['dial']} • ₹{c['min_price_inr']:.2f}"
                 row.append(btn(lbl, cb=f"cy:{c['code']}:1:{tier}", style="primary", icon=f_eid or None))
             rows.append(row)
         rows.append([btn("Regions", cb=f"cl:1:{tier}", style="success", icon=ICONS["back"])])
-        await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b><br/>{DIVIDER}<br/>Matches for <code>{esc(raw)}</code>:{tbl}", kb(rows))
+        await safe_send(message, f"<b>{mbold('SEARCH RESULTS')}</b>\n{DIVIDER}\nMatches for <code>{esc(raw)}</code>:", kb(rows))
         return True
 
     if mode == "tg_filter_kw":
