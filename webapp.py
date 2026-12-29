@@ -323,7 +323,7 @@ async def api_bootstrap(request: web.Request) -> web.Response:
                 "flag": flag,
                 "dial": dial,
                 "phone_masked": logs_svc.mask_phone(str(h.get("number") or rid)),
-                "otp_masked": logs_svc.mask_otp_code(str(h.get("otp") or h.get("message") or "")),
+                "otp_masked": logs_svc.mask_otp_code(voltx.extract_otp_code(str(h.get("otp") or h.get("message") or "")) or str(h.get("otp") or "")),
                 "price": _fmt_price_obj(p_inr, curr, is_otp=True),
                 "ts": int(h.get("time") or 0),
             })

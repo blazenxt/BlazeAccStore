@@ -42,14 +42,20 @@ def mask_phone(phone_or_text: str) -> str:
 
 
 def mask_otp_code(code: str) -> str:
-    raw = re.sub(r"[^A-Za-z0-9]", "", str(code or ""))
+    s = str(code or "")
+    # If full SMS prose is passed, extract the numeric/alphanumeric OTP token first
+    if len(s) > 12 or " " in s.strip():
+        m = re.search(r"\b(\d{4,8})\b", s) or re.search(r"\b([A-Za-z0-9]{4,8})\b", s)
+        if m:
+            s = m.group(1)
+    raw = re.sub(r"[^A-Za-z0-9]", "", s)
     if not raw:
         return "•••"
     if len(raw) <= 3:
         return raw[0] + "••"
     if len(raw) <= 6:
         return f"{raw[:2]}{'•' * (len(raw) - 2)}"
-    return f"{raw[:3]}{'•' * (len(raw) - 3)}"
+    return f"{raw[:3]}{'•' * min(5, len(raw) - 3)}"
 
 
 def _resolve_chat_targets(raw_id: str) -> list[Any]:
