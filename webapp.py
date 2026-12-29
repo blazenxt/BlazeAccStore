@@ -915,6 +915,7 @@ async def api_tg_detail(request: web.Request) -> web.Response:
         return _json_ok({
             "detail": {
                 "item_id": item_id,
+                "country_code": r["country_code"] or "",
                 "country_name": r["country_name"],
                 "flag": r["flag"],
                 "dial": r["dial_code"],
@@ -933,6 +934,7 @@ async def api_tg_detail(request: web.Request) -> web.Response:
         return _json_ok({
             "detail": {
                 "item_id": str(it["item_id"]),
+                "country_code": it.get("country_code") or "",
                 "country_name": it["country_name"],
                 "flag": it["flag"],
                 "dial": it["dial"],

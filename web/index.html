@@ -316,13 +316,14 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 .fxc .no{font:800 15.5px ui-monospace,Menlo,monospace;letter-spacing:.4px;white-space:nowrap}
 .fxc .use{display:flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 13px;border:0;border-radius:99px;background:linear-gradient(135deg,#f9061c,#d3121f);color:#fff;font-weight:800;font-size:11.5px;box-shadow:0 8px 16px rgba(249,6,28,.35)}
 .fxc .use i{width:22px;height:22px;border-radius:50%;background:#fff;color:#f9061c;display:grid;place-items:center;font-style:normal;font-size:13px}
-.fxc blockquote{position:relative;margin:8px 0 0;padding:6px 10px;border-left:3px solid hsl(var(--h),70%,48%);border-radius:4px 10px 10px 4px;background:hsla(var(--h),60%,50%,.1);font-size:11.5px;line-height:1.5;color:#4b4e59}
+.fxc blockquote{position:relative;margin:8px 0 0;padding:6px 10px;border-left:3px solid hsl(var(--h),70%,48%);border-radius:4px 10px 10px 4px;background:hsla(var(--h),60%,50%,.1);font-size:11.5px;line-height:1.5;color:#4b4e59;display:flex;align-items:center;gap:6px;max-width:100%;overflow:hidden}
 :root[data-mode=dark] .fxc blockquote{color:#c9cbd3}
-.fxc blockquote i{font-style:normal;letter-spacing:2px;font-weight:800;padding:1px 7px;border-radius:99px;background:rgba(31,200,120,.16);color:#16a765}
+.fxc blockquote>span{flex:none;white-space:nowrap}
+.fxc blockquote i{font-style:normal;letter-spacing:1.2px;font-weight:800;padding:1px 7px;border-radius:99px;background:rgba(31,200,120,.16);color:#16a765;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
 
 /* ---- Profile Cover Card (.fxp) ---- */
 .fxp{display:flex;flex-direction:column;gap:12px;font-weight:700}
-.fxpc{position:relative;border-radius:26px;overflow:hidden;background:#1a1c23;box-shadow:0 12px 28px rgba(0,0,0,.4);animation:fxup .55s both;border:1px solid var(--line)}
+.fxpc{position:relative;border-radius:26px;overflow:hidden;background:#1a1c23;box-shadow:0 12px 28px rgba(0,0,0,.4);animation:fxup .22s cubic-bezier(.2,.9,.3,1) both;border:1px solid var(--line)}
 :root[data-mode=light] .fxpc{background:#fff;box-shadow:0 12px 28px rgba(20,20,40,.12)}
 .fxcv{height:96px;position:relative;overflow:hidden;background:radial-gradient(120% 160% at 0 0,#ff3a4c,#d3121f 70%)}
 .fxcv>span.id{position:absolute;right:16px;top:12px;color:#fff;font-size:12px;font-weight:800;z-index:2}
@@ -338,7 +339,7 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 .fxmn b{font-size:28px;display:block;line-height:1.2;color:var(--gold)}
 .fxwd{height:44px;padding:0 20px;border:0;border-radius:14px;background:#f9061c;color:#fff;font-weight:800}
 :root[data-mode=light] .fxwd{background:#16171c}
-.fxgp{background:#1a1c23;border-radius:26px;box-shadow:0 10px 24px rgba(0,0,0,.35);overflow:hidden;animation:fxup .6s .08s both;border:1px solid var(--line)}
+.fxgp{background:#1a1c23;border-radius:26px;box-shadow:0 10px 24px rgba(0,0,0,.35);overflow:hidden;animation:fxup .24s cubic-bezier(.2,.9,.3,1) both;border:1px solid var(--line)}
 :root[data-mode=light] .fxgp{background:#fff;box-shadow:0 10px 24px rgba(20,20,40,.1)}
 .fxs3{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;padding:12px}
 .fxs3>div{background:#262830;border-radius:16px;text-align:center;padding:10px 4px;font-size:15px;font-weight:800;line-height:1.3}
@@ -390,23 +391,22 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 .glbr:before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1.5px;background:linear-gradient(165deg,rgba(255,255,255,.7) 0,rgba(255,255,255,.35) 14%,rgba(255,255,255,.08) 40%,rgba(255,255,255,.06) 62%,rgba(255,255,255,.4) 90%,rgba(255,255,255,.2));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
 .glsc{position:absolute;inset:0;overflow:hidden;border-radius:inherit}
 .glin{position:relative;height:100%;width:100%}
-.gll{position:absolute;inset:0 6px;display:grid;grid-template-columns:repeat(7,1fr);pointer-events:none;z-index:2}
-.gll>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:700;color:#c9c4c6;white-space:nowrap;transition:transform .25s cubic-bezier(.3,1.6,.5,1);cursor:pointer;pointer-events:auto}
+.gll{position:absolute;inset:0 6px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));pointer-events:none;z-index:2}
+.gll>div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10px;font-weight:700;color:#c9c4c6;white-space:nowrap;transition:transform .25s cubic-bezier(.3,1.6,.5,1),opacity .14s;cursor:pointer;pointer-events:auto;min-width:0}
 :root[data-mode=light] .gll>div{color:#4a4a50}
 .gll>div.gmid{transform:scale(1.14)}
 .gll svg{width:21px;height:21px;fill:currentColor}
-.gll.glhi>div{color:#ff4a5a}
+.gll.gllo>div.act{opacity:0}
+.glbr.drag .gll.gllo>div.act{opacity:1}
+.gll.glhi{z-index:3;pointer-events:none;clip-path:inset(6px 100% 6px 0 round 99px);transition:clip-path .34s cubic-bezier(.25,.9,.3,1)}
+.gll.glhi>div{color:#ff4a5a;pointer-events:none}
 :root[data-mode=light] .gll.glhi>div{color:#e11d2e}
-.glpd,.glls,.glhc{position:absolute;left:0;will-change:transform;pointer-events:none}
-.glpd,.glls{top:6px;height:56px;border-radius:99px}
-.glpd{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 1px 1px rgba(255,255,255,.35),inset 0 -1px 1px rgba(255,255,255,.12)}
+.glpd,.glls{position:absolute;left:0;will-change:transform;pointer-events:none;top:6px;height:56px;border-radius:99px}
+.glpd{background:linear-gradient(180deg,rgba(255,255,255,.2),rgba(255,255,255,.07));box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 1px 1px rgba(255,255,255,.35),inset 0 -1px 1px rgba(255,255,255,.12);z-index:1}
 :root[data-mode=light] .glpd{background:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.32));box-shadow:0 4px 12px rgba(20,24,44,.16),inset 0 1.5px 1px #fff,inset 0 -1.5px 1px #fff}
-.glhc{top:6px;bottom:6px;overflow:hidden;border-radius:99px;z-index:2}
-.glhc>.gll.glhi{inset:auto;left:0;top:-6px;height:68px;pointer-events:none}
-.glhc>.gll.glhi>div{pointer-events:none}
-.glin,.glpd,.glhc,.glhc>.gll.glhi{transition:transform .34s cubic-bezier(.25,.9,.3,1)}
-.glls{z-index:3;transition:transform .34s cubic-bezier(.25,.9,.3,1),top .14s,height .14s,box-shadow .14s}
-.glbr.drag .glin,.glbr.drag .glpd,.glbr.drag .glhc,.glbr.drag .glhc>.gll.glhi{transition:none}
+.glin,.glpd{transition:transform .34s cubic-bezier(.25,.9,.3,1)}
+.glls{z-index:4;transition:transform .34s cubic-bezier(.25,.9,.3,1),top .14s,height .14s,box-shadow .14s}
+.glbr.drag .glin,.glbr.drag .glpd,.glbr.drag .gll.glhi{transition:none}
 .glbr.drag .glls{top:-9px;height:86px;backdrop-filter:brightness(1.06) saturate(200%);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5),inset 0 8px 12px rgba(255,255,255,.18),inset 12px 0 14px -4px rgba(90,170,255,.3),inset -12px 0 14px -4px rgba(255,100,130,.3),0 14px 30px rgba(0,0,0,.5);background:rgba(255,255,255,.06)}
 .glbr.drag .glpd{opacity:0}
 
@@ -438,22 +438,22 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 .fsx{position:absolute;top:14px;inset-inline-end:14px;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.1);display:grid;place-items:center}
 :root[data-mode=light] .fsx{background:rgba(255,255,255,.7);border-color:rgba(120,120,140,.25)}
 .fsx svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
-.sheet .sl{display:flex;flex-direction:column;gap:9px;margin-top:12px}
-.sheet .sl .row{
+#sheet .sl,.sheet .sl{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+#sheet .sl .row,.sheet .sl .row{
   display:flex;align-items:center;gap:12px;padding:12px 13px;border-radius:18px;width:100%;text-align:start;
   background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
 }
-:root[data-mode=light] .sheet .sl .row{background:rgba(255,255,255,.78);border-color:rgba(255,255,255,.92)!important;box-shadow:0 6px 16px rgba(20,24,44,.08)}
-.sheet .sl .row.hot{border-color:rgba(225,29,46,.5)!important;background:linear-gradient(135deg,rgba(225,29,46,.22),rgba(255,255,255,.04))}
-:root[data-mode=light] .sheet .sl .row.hot{background:linear-gradient(135deg,rgba(225,29,46,.12),rgba(255,255,255,.78))}
-.sheet .row .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--card2)}
-.sheet .row .nm{flex:1;min-width:0;font-weight:800;font-size:15px}
-.sheet .row .nm small{display:block;font-size:11.5px;color:var(--mu);font-weight:700}
+:root[data-mode=light] #sheet .sl .row,:root[data-mode=light] .sheet .sl .row{background:rgba(255,255,255,.78);border-color:rgba(255,255,255,.92)!important;box-shadow:0 6px 16px rgba(20,24,44,.08)}
+#sheet .sl .row.hot,.sheet .sl .row.hot{border-color:rgba(225,29,46,.5)!important;background:linear-gradient(135deg,rgba(225,29,46,.22),rgba(255,255,255,.04))}
+:root[data-mode=light] #sheet .sl .row.hot,:root[data-mode=light] .sheet .sl .row.hot{background:linear-gradient(135deg,rgba(225,29,46,.12),rgba(255,255,255,.78))}
+#sheet .row .ic,.sheet .row .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--card2)}
+#sheet .row .nm,.sheet .row .nm{flex:1;min-width:0;font-weight:800;font-size:15px}
+#sheet .row .nm small,.sheet .row .nm small{display:block;font-size:11.5px;color:var(--mu);font-weight:700}
 .hotl{display:flex!important;align-items:center;gap:5px;margin-top:2px;color:#ff4a5a!important;font-weight:800!important;font-size:11.5px!important}
 .hotl s{width:6px;height:6px;border-radius:50%;background:currentColor;position:relative;display:inline-block}
 .hotl s:after{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(255,255,255,.8);animation:smr 1.4s infinite}
-.sheet .row .ct{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800;background:rgba(31,138,91,.16);color:#2ad185;flex:none}
-.sheet .row>svg{width:17px;height:17px;color:var(--mu);flex:none}
+#sheet .row .ct,.sheet .row .ct{padding:4px 10px;border-radius:99px;font-size:12px;font-weight:800;background:rgba(31,138,91,.16);color:#2ad185;flex:none}
+#sheet .row>svg,.sheet .row>svg{width:17px;height:17px;color:var(--mu);flex:none}
 
 /* Glass Drawer (#drw) */
 #drw{
@@ -523,7 +523,7 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
 @keyframes glbob{to{transform:translateY(-7px) rotate(3deg)}}
 @keyframes glpop{from{transform:scale(.3) rotate(-20deg);opacity:0}}
 @keyframes ptsh{0%{background-position:0 0}25%,100%{background-position:100% 0}}
-@keyframes fxup{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes fxup{from{opacity:.88;transform:translateY(8px) scale(.99)}to{opacity:1;transform:none}}
 @keyframes fxgr{from{transform:scaleY(0);opacity:0}to{transform:none;opacity:1}}
 @keyframes fxtk{to{opacity:.45}}
 @keyframes fxsu{0%{transform:translate(0,0);opacity:0}15%{opacity:1}100%{transform:translate(var(--dx),-105px) scale(.3);opacity:0}}
@@ -575,16 +575,14 @@ button.big em svg{width:18px;height:18px;transform:rotate(-90deg)}
           <div data-tab="wallet" onclick="goTab('wallet')"><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3H5.5v10H21V8h-3v-1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Wallet</span></div>
           <div data-tab="profile" onclick="goTab('profile')"><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.5"></circle><path d="M3.5 21c.6-4.6 4.2-7 8.5-7s7.9 2.4 8.5 7z"></path></svg><span>Profile</span></div>
         </div>
-        <div class="glhc" id="glhc">
-          <div class="gll glhi" id="glhi">
-            <div><svg viewBox="0 0 24 24"><path d="M3 11.2 12 4l9 7.2V20a1.5 1.5 0 0 1-1.5 1.5H15V15H9v6.5H4.5A1.5 1.5 0 0 1 3 20z"></path></svg><span>Home</span></div>
-            <div><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4A2.5 2.5 0 0 1 3 14.5z"></path></svg><span>OTP</span></div>
-            <div class="gmid"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.4 5.5v3.1H7.5v2.8h3.1v3.1h2.8v-3.1h3.1v-2.8h-3.1V7.5z"></path></svg><span>Get #</span></div>
-            <div><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg><span>TG Accs</span></div>
-            <div><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4.5" height="9" rx="1.5"></rect><rect x="9.75" y="7" width="4.5" height="14" rx="1.5"></rect><rect x="16.5" y="3" width="4.5" height="18" rx="1.5"></rect></svg><span>Live</span></div>
-            <div><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3H5.5v10H21V8h-3v-1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Wallet</span></div>
-            <div><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.5"></circle><path d="M3.5 21c.6-4.6 4.2-7 8.5-7s7.9 2.4 8.5 7z"></path></svg><span>Profile</span></div>
-          </div>
+        <div class="gll glhi" id="glhi">
+          <div><svg viewBox="0 0 24 24"><path d="M3 11.2 12 4l9 7.2V20a1.5 1.5 0 0 1-1.5 1.5H15V15H9v6.5H4.5A1.5 1.5 0 0 1 3 20z"></path></svg><span>Home</span></div>
+          <div><svg viewBox="0 0 24 24"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-5 4v-4A2.5 2.5 0 0 1 3 14.5z"></path></svg><span>OTP</span></div>
+          <div class="gmid"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.4 5.5v3.1H7.5v2.8h3.1v3.1h2.8v-3.1h3.1v-2.8h-3.1V7.5z"></path></svg><span>Get #</span></div>
+          <div><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect></svg><span>TG Accs</span></div>
+          <div><svg viewBox="0 0 24 24"><rect x="3" y="12" width="4.5" height="9" rx="1.5"></rect><rect x="9.75" y="7" width="4.5" height="14" rx="1.5"></rect><rect x="16.5" y="3" width="4.5" height="18" rx="1.5"></rect></svg><span>Live</span></div>
+          <div><svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3H5.5v10H21V8h-3v-1h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Wallet</span></div>
+          <div><svg viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="4.5"></circle><path d="M3.5 21c.6-4.6 4.2-7 8.5-7s7.9 2.4 8.5 7z"></path></svg><span>Profile</span></div>
         </div>
       </div>
     </div>
@@ -754,42 +752,57 @@ function updateNavLens(idxOverride = null) {
   const idx = idxOverride !== null ? idxOverride : Math.max(0, NAV_TABS.indexOf(S.tab));
   const glin = document.getElementById("glin");
   const glpd = document.getElementById("glpd");
-  const glhc = document.getElementById("glhc");
+  const gllo = document.getElementById("gllo");
   const glhi = document.getElementById("glhi");
   const glls = document.getElementById("glls");
-  if (!glin || !glpd || !glhc || !glhi || !glls) return;
+  if (!glin || !glpd || !gllo || !glhi || !glls) return;
   const totalW = glin.clientWidth;
   if (!totalW) return;
   const gridW = totalW - 12;
   const colW = gridW / 7;
   const pillW = Math.max(46, colW + 4);
   const x = Math.max(4, Math.min(totalW - pillW - 4, 6 + idx * colW - 2));
+  gllo.style.gridTemplateColumns = glhi.style.gridTemplateColumns = `repeat(7, ${colW}px)`;
+  Array.from(gllo.children).forEach((el, k) => el.classList.toggle("act", k === idx));
   glpd.style.width = `${pillW}px`;
   glpd.style.transform = `translate3d(${x}px,0,0)`;
   glls.style.width = `${pillW}px`;
   glls.style.transform = `translate3d(${x}px,0,0)`;
-  glhc.style.width = `${pillW}px`;
-  glhc.style.transform = `translate3d(${x}px,0,0)`;
-  glhi.style.width = `${gridW}px`;
-  glhi.style.transform = `translate3d(${6 - x}px,0,0)`;
+  const leftClip = Math.max(0, x - 6);
+  const rightClip = Math.max(0, gridW - ((x - 6) + pillW));
+  glhi.style.clipPath = `inset(6px ${rightClip}px 6px ${leftClip}px round 99px)`;
 }
 
-// Liquid-glass drag gesture on bottom nav
+window.addEventListener("resize", () => updateNavLens());
+document.fonts?.ready?.then(() => updateNavLens());
+
+// Liquid-glass drag gesture on bottom nav (only activates drag past 6px so taps use smooth transition)
 (function setupNavDrag() {
   const br = document.getElementById("glbr");
-  let dragging = false;
+  let down = false, moved = false, startX = 0;
   function pickAt(clientX) {
     const r = document.getElementById("glin").getBoundingClientRect();
     const rel = Math.max(0, Math.min(r.width - 1, clientX - r.left));
     return Math.min(6, Math.max(0, Math.floor((rel / r.width) * 7)));
   }
-  br.addEventListener("pointerdown", e => { dragging = true; br.classList.add("drag"); updateNavLens(pickAt(e.clientX)); });
-  window.addEventListener("pointermove", e => { if (dragging) updateNavLens(pickAt(e.clientX)); });
+  br.addEventListener("pointerdown", e => { down = true; moved = false; startX = e.clientX; });
+  window.addEventListener("pointermove", e => {
+    if (!down) return;
+    if (!moved && Math.abs(e.clientX - startX) > 6) {
+      moved = true;
+      br.classList.add("drag");
+    }
+    if (moved) updateNavLens(pickAt(e.clientX));
+  });
   window.addEventListener("pointerup", e => {
-    if (!dragging) return;
-    dragging = false; br.classList.remove("drag");
-    const i = pickAt(e.clientX);
-    if (NAV_TABS[i] === "quick") openQuickSheet(); else goTab(NAV_TABS[i]);
+    if (!down) return;
+    down = false;
+    br.classList.remove("drag");
+    if (moved) {
+      moved = false;
+      const i = pickAt(e.clientX);
+      if (NAV_TABS[i] === "quick") openQuickSheet(); else goTab(NAV_TABS[i]);
+    }
   });
 })();
 
@@ -956,7 +969,7 @@ function renderLiveHitCard(h, idx = 0) {
       <span class="no">${esc(h.phone_masked)}</span>
       <button class="use" onclick="allocateOtp('${esc(h.code)}','${esc(h.iso || "BEST")}','${esc(h.rid || "auto")}')">Use <i>›</i></button>
     </div>
-    <blockquote>OTP delivered <i>${esc(h.otp_masked)}</i></blockquote>
+    <blockquote><span>OTP delivered</span> <i>${esc(h.otp_masked)}</i></blockquote>
   </div>`;
 }
 
@@ -1342,7 +1355,7 @@ async function openTgDetail(itemId) {
     const r = await api(`/api/tg/detail?item_id=${encodeURIComponent(itemId)}`);
     const d = r.detail;
     openSheet(`
-      <h2 class="pt" style="font-size:20px;margin:0">${flagImg(d.country_name.slice(0,2), d.flag, true)} ${esc(d.country_name)} #${esc(d.item_id)}</h2>
+      <h2 class="pt" style="font-size:20px;margin:0">${flagImg(d.country_code || (S.tgSelectedCountry && S.tgSelectedCountry.code) || "", d.flag, true)} ${esc(d.country_name)} #${esc(d.item_id)}</h2>
       <div class="rcard" style="margin-top:12px">
         <div class="kv"><span>Price</span><b style="color:var(--gold)">${esc(d.price.display)}</b></div>
         <div class="kv"><span>Origin / Spam</span><b>${esc(d.origin)} · ${esc(d.spam)}</b></div>
