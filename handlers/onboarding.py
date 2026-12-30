@@ -44,19 +44,27 @@ def invalidate_gate_cache(user_id: Optional[int] = None) -> None:
         _gate_ok_cache.pop(user_id, None)
 
 
-def _build_captcha_view(user_id: int) -> tuple[str, object]:
+def create_captcha_challenge(user_id: int) -> dict:
     a = random.randint(15, 79)
     b = random.randint(10, 49)
     ans = a + b
-    _captcha_state[user_id] = {"ans": ans, "attempts": 2}
     wrongs = set()
     while len(wrongs) < 3:
         delta = random.choice([-11, -9, -8, -4, -3, 3, 4, 7, 9, 10, 12])
         cand = ans + delta
         if cand > 0 and cand != ans:
             wrongs.add(cand)
-    opts = [(ans, f"cap:ok:{ans}")] + [(w, f"cap:no:{ans}") for w in wrongs]
+    opts = [ans] + list(wrongs)
     random.shuffle(opts)
+    state = {"a": a, "b": b, "ans": ans, "opts": opts, "attempts": 2}
+    _captcha_state[user_id] = state
+    return state
+
+
+def _build_captcha_view(user_id: int) -> tuple[str, object]:
+    st = create_captcha_challenge(user_id)
+    a, b, ans, raw_opts = st["a"], st["b"], st["ans"], st["opts"]
+    opts = [(o, f"cap:ok:{ans}" if o == ans else f"cap:no:{ans}") for o in raw_opts]
 
     text = (
         f"{card_head('lock', '🔒', 'HUMAN VERIFICATION')}\n"

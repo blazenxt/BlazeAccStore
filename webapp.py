@@ -17,7 +17,7 @@ from aiogram import Bot
 import config
 import db
 from handlers import browse_otp, browse_tg, wallet as wallet_handler
-from handlers.onboarding import check_fsub_missing
+from handlers.onboarding import _captcha_state, check_fsub_missing, create_captcha_challenge
 from services import cheap_api, fx, logs as logs_svc, payments, policies, tg_sessions, voltx
 from ui import mask_phone, mask_refunded_credentials
 
@@ -89,6 +89,20 @@ async def _auth_user(request: web.Request, check_gate: bool = True, fresh_gate: 
     s = await db.get_all_settings()
     if s.get("maintenance_mode", "0") == "1" and not await db.is_admin(uid):
         return None, _json_err("Store is under maintenance right now. Try again shortly.", "MAINTENANCE", 503)
+
+    if check_gate and s.get("captcha_enabled", "1") == "1" and (not u or not u["captcha_ok"]):
+        st = _captcha_state.get(uid) or create_captcha_challenge(uid)
+        return None, _json_err(
+            "Complete human verification to enter the store.",
+            "CAPTCHA_REQUIRED",
+            403,
+            extra={
+                "store_name": s.get("store_name", "SGXCODEX Acc Store"),
+                "question": f"{st['a']} + {st['b']} = ?",
+                "options": list(st["opts"]),
+                "attempts": int(st["attempts"]),
+            },
+        )
 
     if check_gate and _bot_ref is not None:
         missing = await check_fsub_missing(_bot_ref, uid, use_cache=not fresh_gate)
@@ -223,6 +237,69 @@ async def handle_flag_svg(request: web.Request) -> web.Response:
 async def handle_health(_request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "service": "sgxcodex-webapp"})
 
+
+
+async def api_captcha_verify(request: web.Request) -> web.Response:
+    auth, err = await _auth_user(request, check_gate=False)
+    if err:
+        return err
+    uid = auth["uid"]
+    s = auth["settings"]
+    store_name = s.get("store_name", "SGXCODEX Acc Store")
+    if s.get("captcha_enabled", "1") != "1":
+        return _json_ok({"verified": True})
+    u = auth.get("user")
+    if u and u["captcha_ok"]:
+        return _json_ok({"verified": True})
+
+    try:
+        body = await request.json()
+        ans = int(body.get("answer"))
+    except Exception:
+        return _json_err("Choose an answer option.", "BAD_INPUT", 400)
+
+    state = _captcha_state.get(uid)
+    if not state:
+        st = create_captcha_challenge(uid)
+        return _json_ok({
+            "verified": False,
+            "regenerated": True,
+            "message": "Session expired, solve the new check.",
+            "store_name": store_name,
+            "question": f"{st['a']} + {st['b']} = ?",
+            "options": list(st["opts"]),
+            "attempts": int(st["attempts"]),
+        })
+
+    if ans == int(state["ans"]):
+        _captcha_state.pop(uid, None)
+        conn = await db.get_db()
+        await conn.execute("UPDATE users SET captcha_ok = 1 WHERE user_id = ?", (uid,))
+        await conn.commit()
+        return _json_ok({"verified": True})
+
+    state["attempts"] -= 1
+    if state["attempts"] <= 0:
+        st = create_captcha_challenge(uid)
+        return _json_ok({
+            "verified": False,
+            "regenerated": True,
+            "message": "Incorrect! New security problem generated.",
+            "store_name": store_name,
+            "question": f"{st['a']} + {st['b']} = ?",
+            "options": list(st["opts"]),
+            "attempts": int(st["attempts"]),
+        })
+
+    return _json_ok({
+        "verified": False,
+        "regenerated": False,
+        "message": f"Wrong answer! {state['attempts']} attempt remaining.",
+        "store_name": store_name,
+        "question": f"{state['a']} + {state['b']} = ?",
+        "options": list(state["opts"]),
+        "attempts": int(state["attempts"]),
+    })
 
 async def api_fsub_verify(request: web.Request) -> web.Response:
     auth, err = await _auth_user(request, check_gate=False)
@@ -1361,11 +1438,13 @@ async def api_wallet_verify(request: web.Request) -> web.Response:
 
 
 async def api_policies(request: web.Request) -> web.Response:
-    auth, err = await _auth_user(request, check_gate=False)
-    if err:
-        return err
-    s = auth["settings"]
-    curr = await db.get_user_currency(auth["uid"])
+    auth, _ = await _auth_user(request, check_gate=False)
+    if auth:
+        s = auth["settings"]
+        curr = await db.get_user_currency(auth["uid"])
+    else:
+        s = await db.get_all_settings()
+        curr = "USD"
     thr = f"{fx.fmt_money(14.0, 'USD')} (~₹14)" if curr == "USD" else "₹14"
     return _json_ok({
         "store_name": s.get("store_name", "SGXCODEX Acc Store"),
@@ -1409,6 +1488,7 @@ async def start_web_server(bot: Bot) -> None:
     app.router.add_get("/flag/{iso}.svg", handle_flag_svg)
     app.router.add_get("/healthz", handle_health)
     app.router.add_get("/api/bootstrap", api_bootstrap)
+    app.router.add_post("/api/captcha/verify", api_captcha_verify)
     app.router.add_post("/api/fsub/verify", api_fsub_verify)
     app.router.add_post("/api/currency", api_currency)
     app.router.add_get("/api/otp/catalog", api_otp_catalog)

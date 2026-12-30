@@ -227,6 +227,17 @@ pm2 logs blaze-store-bot
 
 ---
 
+## <img src="docs/icons/lock.svg" alt="" width="22" height="22" align="absmiddle" /> Security &amp; Store Policies
+
+Full security controls &amp; storefront policies are published in **[SECURITY.md](SECURITY.md)** and on the **[Live Docs Site](https://blazenxt.github.io/BlazeAccStore/#policies)**:
+
+- **Terms of Service:** Automated digital Telegram sessions and virtual OTP numbers for legitimate use only. Single-session delivery (secure the account &amp; update 2FA after login). Wallet deposits are non-withdrawable store credits with live USD/INR auto-sync.
+- **Privacy Policy:** Only Telegram UID, public `@username`, currency preference, wallet ledger, and order records are stored. Cancelled/expired/refunded numbers are masked automatically (e.g. `+223•••178`).
+- **Refund Policy:** OTP numbers cancelled before SMS or expired after 30 mins auto-refund 100% (or no deduction on FREE OTPs). Delivered OTP codes or account credentials are final sale. Budget TG accounts under `$0.15` (`~₹14`) carry no warranty/replacement.
+- **Synced Onboarding Gates:** Human Verification (`captcha_ok`) + Force-Join (`fsub_channels`) are synchronized in real time across both the Telegram Bot and the Web Mini App.
+
+---
+
 ## <img src="docs/icons/handshake.svg" alt="" width="22" height="22" align="absmiddle" /> Contributing & Support
 
 <div align="center">

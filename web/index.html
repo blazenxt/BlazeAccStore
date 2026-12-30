@@ -560,6 +560,15 @@ body.gated #app{padding:0 16px}
 .fgate-go{width:min(100%,355px);height:48px;font-size:15px;margin-top:4px}
 .fgate-go.busy{opacity:.72}
 
+.cap-q{display:inline-flex;align-items:center;justify-content:center;padding:12px 24px;border-radius:18px;background:var(--card2);border:1px solid rgba(255,140,150,.32);font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:24px;font-weight:800;letter-spacing:.04em;color:#fff;box-shadow:0 10px 24px rgba(0,0,0,.28)}
+:root[data-mode=light] .cap-q{color:var(--tx);border-color:rgba(184,41,47,.26)}
+.cap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(100%,355px);margin-top:6px}
+.cap-opt{height:54px;border-radius:18px;background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);font-family:"IBM Plex Mono",ui-monospace,monospace;font-size:18px;font-weight:800;transition:transform .14s ease,border-color .14s ease,background .14s ease}
+.cap-opt:hover,.cap-opt:active{border-color:rgba(225,29,46,.55);background:linear-gradient(135deg,rgba(225,29,46,.22),rgba(255,255,255,.04));transform:scale(.97)}
+.cap-opt:disabled{opacity:.6}
+.fgate-links{margin-top:8px;font-size:12px;color:var(--mu)}
+.fgate-links button{color:var(--cr);font-weight:800;text-decoration:underline;text-underline-offset:3px}
+
 </style>
 </head>
 <body>
@@ -933,7 +942,10 @@ async function api(path, opts = {}) {
     const e = new Error((json && json.error) || `HTTP ${res.status}`);
     e.code = code;
     e.extra = json;
-    if (code === "FSUB_REQUIRED" && json && Array.isArray(json.channels)) {
+    if (code === "CAPTCHA_REQUIRED" && json && json.question) {
+      closeAllOverlays();
+      renderCaptchaGate(json);
+    } else if (code === "FSUB_REQUIRED" && json && Array.isArray(json.channels)) {
       closeAllOverlays();
       renderFsubGate(json.channels);
     }
@@ -981,7 +993,8 @@ async function boot() {
     }
   } catch (e) {
     renderTopbar();
-    if (e.code === "FSUB_REQUIRED" && e.extra && e.extra.channels) renderFsubGate(e.extra.channels);
+    if (e.code === "CAPTCHA_REQUIRED" && e.extra && e.extra.question) renderCaptchaGate(e.extra);
+    else if (e.code === "FSUB_REQUIRED" && e.extra && e.extra.channels) renderFsubGate(e.extra.channels);
     else document.getElementById("view").innerHTML = `<div class="card emp-outer" style="margin-top:20px"><div class="emp-inner"><div class="emp-ic">!</div><h4>Unable to Open Store</h4><p class="psub" style="margin-top:6px">${esc(e.message)}</p><button class="pill c" style="margin-top:14px" onclick="boot()">Retry</button></div></div>`;
   }
 }
@@ -1094,6 +1107,46 @@ function render() {
   else if (S.tab === "profile") v.innerHTML = viewProfile();
 }
 
+function renderCaptchaGate(data, errMsg = "") {
+  S.captchaData = data || S.captchaData || {};
+  document.body.classList.add("gated");
+  closeAllOverlays(false);
+  const opts = Array.isArray(S.captchaData.options) ? S.captchaData.options : [];
+  const att = Number(S.captchaData.attempts ?? 2);
+  document.getElementById("view").innerHTML = `
+    <main class="fgate">
+      <div class="fgate-mark"><img src="/sgx-logo.svg" alt="SGXCODEX" /></div>
+      <h1>Human Verification</h1>
+      <p class="sub">Quick security check &mdash; solve below to unlock <b>${esc(S.captchaData.store_name || "SGXCODEX Acc Store")}</b>.</p>
+      <div class="cap-q">${esc(S.captchaData.question || "...")}</div>
+      <span class="cpl pur">Attempts remaining: ${att}</span>
+      ${errMsg ? `<div class="fgate-err" role="alert">${esc(errMsg)}</div>` : ""}
+      <div class="cap-grid">
+        ${opts.map(v => `<button type="button" class="cap-opt" onclick="submitCaptcha(${Number(v)})">${Number(v)}</button>`).join("")}
+      </div>
+      <div class="fgate-links">By continuing you agree to <button type="button" onclick="openPoliciesSheet()">ToS, Privacy &amp; Refund Policy</button></div>
+    </main>`;
+}
+
+async function submitCaptcha(answer) {
+  document.querySelectorAll(".cap-opt").forEach(b => { b.disabled = true; });
+  try {
+    const r = await api("/api/captcha/verify", { method: "POST", body: JSON.stringify({ answer }) });
+    if (r.verified) {
+      try { tg?.HapticFeedback?.notificationOccurred("success"); } catch (e) {}
+      document.body.classList.remove("gated");
+      S.captchaData = null;
+      toast("Human verification passed!");
+      boot();
+    } else {
+      try { tg?.HapticFeedback?.notificationOccurred("warning"); } catch (e) {}
+      renderCaptchaGate(r, r.message || "Incorrect answer, try again.");
+    }
+  } catch (e) {
+    renderCaptchaGate(S.captchaData || {}, e.message);
+  }
+}
+
 function openExternalTg(url) {
   try {
     if (tg && url && url.startsWith("https://t.me/")) { tg.openTelegramLink(url); return; }
@@ -1137,6 +1190,7 @@ function renderFsubGate(channels, errMsg = "") {
       ${removedList.length ? `<p class="sub" style="color:#ff8a96">You were removed from ${esc(removedList.map(x => x.title).join(", "))}. Ask an admin to unban you before joining.</p>` : ""}
       ${errMsg ? `<div class="fgate-err" role="alert">${esc(errMsg)}</div>` : ""}
       <button id="fgate-go" type="button" class="pill c fgate-go" onclick="verifyFsub()">I have joined</button>
+      <div class="fgate-links">Store rules: <button type="button" onclick="openPoliciesSheet()">Terms &middot; Privacy &amp; Refund Policy</button></div>
     </main>`;
 }
 
@@ -1858,14 +1912,32 @@ function openAlertsSheet() {
 
 async function openPoliciesSheet() {
   openSheet(`<h2 class="pt" style="font-size:20px;margin:0">Policies</h2><p class="psub">Loading...</p>`);
-  try {
-    const p = await api("/api/policies");
-    openSheet(`
-      <h2 class="pt" style="font-size:21px;margin:0">${esc(p.store_name)}</h2>
-      <div class="rcard" style="margin-top:12px"><h4>Terms of Service</h4><p class="psub">${p.tos.map(esc).join("<br/>")}</p></div>
-      <div class="rcard"><h4>Privacy Policy</h4><p class="psub">${p.privacy.map(esc).join("<br/>")}</p></div>
-      <div class="rcard"><h4>Refund Policy</h4><p class="psub">${p.refund.map(esc).join("<br/>")}</p></div>`);
-  } catch (e) { toast(e.message); }
+  const fallback = {
+    store_name: "SGXCODEX Acc Store",
+    tos: [
+      "Automated digital Telegram sessions and virtual OTP numbers for legitimate use only.",
+      "Single-session delivery: secure the account & update 2FA after login.",
+      "Wallet deposits are non-withdrawable store credits (live USD/INR auto-sync)."
+    ],
+    privacy: [
+      "Only Telegram UID, public @username, currency preference, wallet ledger, and order records are stored.",
+      "Cancelled/expired/refunded numbers are masked automatically (e.g. +223•••178)."
+    ],
+    refund: [
+      "OTP numbers cancelled before SMS or expired after 30 mins auto-refund 100% (or no deduction on FREE OTPs).",
+      "Delivered OTP codes or account credentials are final sale.",
+      "Budget TG accounts under $0.15 (~₹14) carry no warranty/replacement."
+    ]
+  };
+  let p = fallback;
+  try { p = await api("/api/policies"); } catch (e) {}
+  const listHtml = arr => `<ul style="margin:6px 0 0;padding-left:16px;display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--mu);line-height:1.5">${(arr || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  openSheet(`
+    <h2 class="pt" style="font-size:21px;margin:0;padding-inline-end:36px">${esc(p.store_name || "SGXCODEX Acc Store")}</h2>
+    <p class="psub">Terms, Privacy, Refund &amp; Verification Security</p>
+    <div class="rcard" style="margin-top:12px"><h4>Terms of Service</h4>${listHtml(p.tos)}</div>
+    <div class="rcard"><h4>Privacy Policy</h4>${listHtml(p.privacy)}</div>
+    <div class="rcard"><h4>Refund Policy</h4>${listHtml(p.refund)}</div>`);
 }
 
 function toggleDrawer(open, focusSearch = false) {
